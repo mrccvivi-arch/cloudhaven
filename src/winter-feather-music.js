@@ -6,7 +6,7 @@ const preloadDelay = 750;
 const introFade = 900;
 const leaveFade = 1500;
 const introGain = [.85, 1];
-const labels = { idle: "听一会儿音乐", loading: "取消加载", playing: "暂停音乐", paused: "继续播放" };
+const labels = { idle: "听一会儿音乐", loading: "取消加载", playing: "暂停音乐", paused: "听一会儿音乐" };
 const playbackError = "音乐暂时无法播放，轻触重试";
 
 export function createFeatherMusic(prompt, remote, settings, mixer, cue) {
@@ -21,8 +21,7 @@ export function createFeatherMusic(prompt, remote, settings, mixer, cue) {
     label.textContent = labels[next];
     remote.setAttribute("aria-label", labels[next]);
     remote.title = labels[next];
-    remote.textContent = next === "playing" ? "Ⅱ" : "♪";
-    remote.hidden = !active || next === "idle";
+    remote.classList.toggle("playing",next==="playing");
     status.textContent = message;
   }
 

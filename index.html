@@ -18,6 +18,10 @@
         <button id="settings-toggle" type="button" aria-label="设置">设置</button>
         <button id="bag-toggle" type="button"><span aria-hidden="true">◫</span> 背包</button>
       </div>
+      <div id="feather-prompt" class="feather-music-hud">
+        <button type="button" disabled><span>听一会儿音乐</span></button>
+        <span role="status"></span>
+      </div>
     </div>
     <aside id="minimap" class="minimap" aria-label="小地图" hidden>
       <div id="minimap-panel" class="minimap-panel">
@@ -93,10 +97,7 @@
         <span class="spring-music-hint" aria-hidden="true">听一会儿音乐</span>
       </button>
     </div>
-    <div id="feather-prompt" class="feather-prompt">
-      <button type="button" disabled><span>听一会儿音乐</span></button>
-      <span role="status"></span>
-    </div>
+    <button id="feather-music-control" class="feather-note" type="button" aria-label="听一会儿音乐" disabled><span aria-hidden="true">♫</span></button>
     <div id="lookout-prompt" class="object-tutorial" aria-hidden="true">
       <span class="object-tutorial-instruction">轻触点亮</span>
       <span class="object-tutorial-gesture">☝︎</span>
@@ -114,7 +115,6 @@
     <p id="feedback" class="feedback" role="status"></p>
     <div id="joystick" class="joystick" aria-hidden="true"><span></span></div>
     <div class="actions">
-      <button id="feather-music-control" type="button" aria-label="暂停音乐" hidden>Ⅱ</button>
       <button id="interact" type="button" hidden></button>
       <button id="tower-return" type="button" hidden>回到塔下</button>
       <button id="jump" type="button" aria-label="跳跃">↑ <span>Jump</span></button>

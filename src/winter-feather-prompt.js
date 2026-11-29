@@ -2,8 +2,6 @@ import { Box3, Vector3 } from "three";
 import { createObjectTutorial } from "./object-touch.js";
 
 export function createFeatherPrompt(element, feather, moonMeshes, speech, camera, occludes, layer) {
-  const button = element.querySelector("button");
-  const label = button.querySelector("span");
   const screen = element.parentElement;
   const box = new Box3(), point = new Vector3();
   const gap = 6;
@@ -25,7 +23,7 @@ export function createFeatherPrompt(element, feather, moonMeshes, speech, camera
     return rect;
   }
 
-  const place = projection => {
+  const place = () => {
     const view = screen.getBoundingClientRect();
     const { width, height } = view;
     feather.bounds(box);
@@ -45,20 +43,10 @@ export function createFeatherPrompt(element, feather, moonMeshes, speech, camera
       });
     }
     const halfWidth = element.offsetWidth / 2, halfHeight = element.offsetHeight / 2;
-    const midX = (projection.x + 1) * width / 2, midY = (1 - projection.y) * height / 2;
-    const offset = gap + 2;
-    const low = midY + 7;
-    const right = body.right + offset + halfWidth, left = body.left - offset - halfWidth;
-    const below = body.bottom + offset + halfHeight, above = body.top - offset - halfHeight;
-    const candidates = [
-      [right, low], [left, low], [midX, below], [midX, above],
-      [right, below], [left, below], [right, above], [left, above],
-      [avatar.right + offset + halfWidth, low], [avatar.left - offset - halfWidth, low],
-      [midX, avatar.bottom + offset + halfHeight], [midX, avatar.top - offset - halfHeight],
-    ];
-    const halfLabelHeight = label.offsetHeight / 2;
-    const labelCenter = label.getBoundingClientRect().top - element.getBoundingClientRect().top + halfLabelHeight - halfHeight;
-    const maxGap = label.offsetWidth / 2;
+    if(!Number.isFinite(body.top))return false;
+    const midX=(body.left+body.right)/2;
+    const above=body.top-gap-halfHeight;
+    const candidates=[[midX,above],[midX-25,above],[midX+25,above],[midX,above-43]];
     const margin = 16;
     for (const [cx, cy] of candidates) {
       const x = Math.max(margin + halfWidth, Math.min(width - margin - halfWidth, cx));
@@ -66,10 +54,7 @@ export function createFeatherPrompt(element, feather, moonMeshes, speech, camera
       const overlaps = obstacles.some(rect =>
         x + halfWidth > rect.left - gap && x - halfWidth < rect.right + gap &&
         y + halfHeight > rect.top - gap && y - halfHeight < rect.bottom + gap);
-      const labelY = y + labelCenter;
-      const gapX = Math.max(0, body.left - (x + maxGap), x - maxGap - body.right);
-      const gapY = Math.max(0, body.top - (labelY + halfLabelHeight), labelY - halfLabelHeight - body.bottom);
-      if (overlaps || Math.hypot(gapX, gapY) > maxGap) continue;
+      if(overlaps || y+halfHeight>body.top-gap || body.top-y>halfHeight+gap+46)continue;
       const leftPx = x.toFixed(1) + "px", top = y.toFixed(1) + "px";
       if (element.style.left !== leftPx) element.style.left = leftPx;
       if (element.style.top !== top) element.style.top = top;
@@ -81,6 +66,6 @@ export function createFeatherPrompt(element, feather, moonMeshes, speech, camera
   const tutorial = createObjectTutorial(element, camera, occludes, 0, place);
   return (eligible, time) => {
     const visible = tutorial(eligible, feather.anchor, feather.target, layer, time);
-    if (button.disabled !== !visible) button.disabled = !visible;
+    if (element.disabled !== !visible) element.disabled = !visible;
   };
 }

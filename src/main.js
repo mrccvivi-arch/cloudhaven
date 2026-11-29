@@ -170,7 +170,14 @@ export async function start() {
       return whaleTapped(rect, projected, whaleGuideRay, hit, target, WINTER);
     });
   }
-  const showFeatherPrompt = createFeatherPrompt(featherPrompt, winterFeather, avatar.touchMeshes, speechElement, camera, objectOccludes, WINTER);
+  const projectFeatherNote = createFeatherPrompt(featherControl, winterFeather, avatar.touchMeshes, speechElement, camera, objectOccludes, WINTER);
+  const featherText=featherPrompt.querySelector("button");
+  function showFeatherPrompt(near,time,playing=false){
+    projectFeatherNote(near,time);
+    const visible=near||playing;
+    featherPrompt.classList.toggle("visible",visible);
+    featherText.disabled=!visible;
+  }
   const springTutorial = createObjectTutorial(document.querySelector("#spring-seat-prompt"), camera, objectOccludes);
   const lanternTutorial = createObjectTutorial(document.querySelector("#lantern-prompt"), camera, objectOccludes);
   const lookoutTutorial = createObjectTutorial(document.querySelector("#lookout-prompt"), camera, objectOccludes, .39);
@@ -1542,7 +1549,7 @@ export async function start() {
       if (line) companionBubble.show(line, time, 4200, "gathering");
     }
     companionBubble.update(avatar.root, camera, time, practice || paused());
-    if (winter) showFeatherPrompt(!paused() && winterFeather.near(player), time);
+    if (winter) showFeatherPrompt(!paused() && winterFeather.near(player), time, !paused() && featherMusic.playing);
     if (springSeat.settled) positionSpringMusic(camera);
     refreshInterface();
     materialPrompt.update(nearbyMaterial, camera);
