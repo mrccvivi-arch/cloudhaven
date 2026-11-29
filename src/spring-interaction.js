@@ -1,4 +1,4 @@
-import { SPRING_FALLS, SPRING_POOL, SPRING_REST_ROCK, insideSpringClearing, springPoint } from "./spring-layout.js";
+import { SPRING_FALLS, SPRING_POOL, SPRING_REST_ROCK, insideSpringClearing } from "./spring-layout.js";
 
 export const SPRING_WELCOME = "被你发现啦。";
 
@@ -35,20 +35,13 @@ export const SPRING_ENVIRONMENT_LINES = {
   dawn: "我们好像坐了很久。",
 };
 
-const threshold = springPoint(57.5, 7.4);
-const clearingCenter = springPoint(61, 4.55);
 const facing = Math.atan2(
   SPRING_REST_ROCK.x - (SPRING_FALLS.x * .78 + SPRING_POOL.x * .22),
   SPRING_REST_ROCK.z - (SPRING_FALLS.z * .78 + SPRING_POOL.z * .22),
 );
 
 export function insideSpring(player, alreadyInside = false) {
-  const pad = alreadyInside ? 1.25 : 0;
-  const scale = alreadyInside ? .92 : 1;
-  return player.layer === "ground" &&
-    (player.x >= threshold.x - pad || player.z <= threshold.z + pad) &&
-    insideSpringClearing(clearingCenter.x + (player.x - clearingCenter.x) * scale,
-      clearingCenter.z + (player.z - clearingCenter.z) * scale);
+  return player.layer === "ground" && insideSpringClearing(player.x, player.z, alreadyInside ? .055 : 0);
 }
 
 export function canReachSpringSeat(player) {

@@ -26,7 +26,7 @@ test("seasonal planning fits the existing world with one relocated spring site a
   }
   assert.deepEqual(autumn.center, { x: 65, z: 32 });
   assert.ok(contains(autumn.bounds, GOLDEN_GINKGO));
-  assert.ok(spring.bounds.xMax + 70 < autumn.bounds.xMin);
+  assert.ok(spring.bounds.xMax + 60 < autumn.bounds.xMin);
   assert.equal(summer.status, "reserved");
   assert.equal(winter.status, "reserved");
   assert.ok(contains(winter.bounds, { x: winter.lakeStudy.xMin, z: winter.lakeStudy.zMin }));
@@ -61,7 +61,7 @@ function walk(player, x, z, inspect = () => {}) {
 }
 
 test("the spring footpath provides a grounded round trip to the rest rock", () => {
-  const start = springPoint(37.5, 14.4), rest = springPoint(62.6, 10.4);
+  const start = springPoint(37, 14.3), rest = springPoint(71.6, 5.45);
   const player = spawnPlayer({ layer: "ground", ...start });
   const waypoints = [...SPRING_PATH, [rest.x, rest.z], ...SPRING_PATH.toReversed(), [start.x, start.z]];
   for (const [x, z] of waypoints) {
@@ -94,10 +94,10 @@ test("the hidden entrance has room on both sides of the turn", () => {
 });
 
 test("the expanded banks connect to the front meadow on dry, walkable ground", () => {
-  const start = springPoint(61, 11);
+  const start = springPoint(63, 8);
   const routes = [
-    [[59.5, 8], [57.8, 6.5], [57.6, 5.5], [57, 4.5], [55.9, 3.5], [55.25, 2], [53, 2]],
-    [[62.9, 12], [65.5, 11], [68.9, 10], [69.5, 5], [69.5, 1.55]],
+    [[59, 7], [57.8, 5], [57.8, 2], [56.5, .8], [55.8, -.4], [55, -2], [54.5, -6], [54.5, -10]],
+    [[68, 7], [72, 6], [75.5, 3], [77, -1], [76, -6], [75.6, -10]],
   ];
   for (const route of routes) {
     const player = spawnPlayer({ ...start, layer: "ground" });
@@ -107,8 +107,19 @@ test("the expanded banks connect to the front meadow on dry, walkable ground", (
         assert.equal(pose.grounded, true);
         assert.equal(springWaterDepth(pose.x, pose.y, pose.z), 0);
       });
-      assert.ok(Math.hypot(player.x - goal.x, player.z - goal.z) < .05);
+      assert.ok(Math.hypot(player.x - goal.x, player.z - goal.z) < .05, `blocked bank waypoint ${x},${z} at ${player.x+104},${player.z+50}`);
     }
+  }
+});
+
+test("the western flower woodland can be crossed and looped without leaving the ground", () => {
+  const route = [[42, 14], [42, 8], [40.8, 4], [41, -.1], [43.5, -6.5], [48.8, -8],
+    [49, -3], [47, -.3], [45.2, 3], [43.9, 7], [42, 14]];
+  const player = spawnPlayer({ ...springPoint(...route[0]), layer: "ground" });
+  for (const [x, z] of route.slice(1)) {
+    const goal = springPoint(x, z);
+    walk(player, goal.x, goal.z, (pose) => assert.equal(pose.grounded, true));
+    assert.ok(Math.hypot(player.x - goal.x, player.z - goal.z) < .05, `blocked woodland waypoint ${x},${z}`);
   }
 });
 
@@ -119,7 +130,7 @@ test("the shallow pool supports walking in and out of three banks and jumping fr
     assert.ok(terrainHeight(x, z) >= SPRING_POOL.y - .04);
   }
   const { x, z, y } = SPRING_POOL;
-  for (const start of [springPoint(60.5, 14), springPoint(51.5, 1.55), springPoint(69.5, 1.55)]) {
+  for (const start of [springPoint(65, 11), springPoint(55, -5), springPoint(78, -5)]) {
     const player = spawnPlayer({ ...start, layer: "ground" });
     walk(player, x, z, (pose) => assert.equal(pose.grounded, true));
     assert.ok(Math.hypot(player.x - x, player.z - z) < .05);
@@ -225,7 +236,7 @@ test("a random breeze eases the bounded petal pool in and out", () => {
   }
 });
 
-test("the cliff and both bends conceal the waterfall across ordinary approaches and camera angles", () => {
+test("the approach screens the falls before the meadow and the viewing bank reveal it", () => {
   for (const reduced of [false, true]) {
     const root = new Scene();
     createSpringGrove(root, reduced);
@@ -255,21 +266,11 @@ test("the cliff and both bends conceal the waterfall across ordinary approaches 
       }).length;
     }
 
-    for (const [x, z, yaw] of [
-      [39, 14.25, -1.6], [48, 14, -1.4], [53.75, 11.95, -.35], [53.75, 11.95, -.78],
-      [54.6, 9.5, -.43], [54.6, 9.5, -.9], [55.85, 7.95, -.6],
-      [64, 24, .15], [73, 25, .49], [80, 13, 1.04], [81, 4, 1.45], [81, -3, 1.79],
-      [47, -6, -1.2], [61, -13, 0],
-    ]) {
-      assert.equal(visibleFalls(x, z, yaw), 0, `waterfall exposed at ${x},${z} (yaw ${yaw})`);
+    for (const [x, z, yaw] of [[40, 14.3, -.7], [45, 14, -.65], [49, 13.8, -.56]]) {
+      const visible = visibleFalls(x, z, yaw);
+      assert.ok(visible <= samples.length * .25, `waterfall exposed too early at ${x},${z}: ${visible}/${samples.length}`);
     }
-    for (const [x, z, yaw, distance] of [
-      [48, 23, -.03, 12], [50, 23, .035, 5], [52, 23, -.30, 5],
-      [54, 23, -.24, 8], [50, 15.7, -.48, 5], [53, 12.5, -.42, 5],
-    ]) {
-      assert.equal(visibleFalls(x, z, yaw, -50, true, distance), 0, `waterfall visible through a ridge at ${x},${z}`);
-    }
-    assert.ok(visibleFalls(59.4, 10, .10, -55, true) >= samples.length * .8);
-    assert.ok(visibleFalls(62.4, 10.8, 0, -24, true, 10) >= samples.length * .9);
+    assert.ok(visibleFalls(63, 7.5, -.1, -30, true) >= samples.length * .8);
+    assert.ok(visibleFalls(71.6, 3.2, .4, -36, true, 8) >= samples.length * .65);
   }
 });

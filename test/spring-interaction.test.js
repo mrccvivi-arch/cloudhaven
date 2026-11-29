@@ -9,9 +9,9 @@ import { createGroveBreeze, createSpringGrove } from "../src/spring-grove.js";
 import { createSpringDialogue, createSpringSeat, SPRING_WELCOME, SPRING_ENVIRONMENT_LINES, SPRING_LINES } from "../src/spring-interaction.js";
 import { springPoint } from "../src/spring-layout.js";
 
-const outside = { ...springPoint(54.9, 10.2), layer: "ground", grounded: true };
-const inside = { ...springPoint(59.5, 10.2), layer: "ground", grounded: true };
-const bank = { ...springPoint(63.55, 11.4), layer: "ground", grounded: true };
+const outside = { ...springPoint(36, 14), layer: "ground", grounded: true };
+const inside = { ...springPoint(42, 14), layer: "ground", grounded: true };
+const bank = { ...springPoint(71.6, 5.45), layer: "ground", grounded: true };
 bank.y = terrainHeight(bank.x, bank.z);
 
 const flags = (time, others = {}) => ({
@@ -22,7 +22,7 @@ const flags = (time, others = {}) => ({
 test("every real spring entry and teleport speaks the fixed welcome, with hysteresis", () => {
   const state = readSave();
   const dialogue = createSpringDialogue(state.springDiscovery, () => 0);
-  const edge = { ...inside, ...springPoint(57.3, 10.2) };
+  const edge = { ...inside, ...springPoint(37.8, 14) };
   assert.equal(dialogue.update(outside, flags(10)), undefined);
   assert.equal(dialogue.update(inside, flags(20)).text, SPRING_WELCOME);
   assert.equal(dialogue.update(edge, flags(30)), undefined);

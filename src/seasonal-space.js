@@ -5,7 +5,7 @@ function bounds(xMin, zMin, xMax, zMax) {
   return Object.freeze({ xMin, zMin, xMax, zMax });
 }
 
-const springMin = springPoint(35, -19), springMax = springPoint(81, 24);
+const springMin = springPoint(30, -26), springMax = springPoint(90, 24);
 
 // Development planning only. Bounds do not drive rendering, collision, or minimap markers.
 export const SEASONAL_SPACE = Object.freeze({

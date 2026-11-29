@@ -3,7 +3,7 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { createFallingFoliage } from "./falling-foliage.js";
 import { seeded, terrainHeight } from "./map.js";
-import { CHERRY_FORK_HEIGHT, CHERRY_TRUNK_RADIUS, SPRING_BOULDERS, SPRING_FALLS, SPRING_POOL, SPRING_REST_ROCK, SPRING_TREES, springPoint, springWaterDepth } from "./spring-layout.js";
+import { CHERRY_FORK_HEIGHT, CHERRY_TRUNK_RADIUS, SPRING_BOULDERS, SPRING_FALLS, SPRING_MEADOW, SPRING_POOL, SPRING_REST_ROCK, SPRING_TREES, springPoint, springWaterDepth } from "./spring-layout.js";
 
 const blossomColors = [0xeb9fba, 0xf4aec6, 0xf9bfd2, 0xfbd1df, 0xffe2e9, 0xffefe9];
 const stoneColors = [0x859a9a, 0x91a4a1, 0xa0aeaa, 0x94a6a5, 0x849896];
@@ -303,6 +303,21 @@ function shoreline(root, random) {
         blades.push({ at: [fx, fy + .055, fz], scale: [.027, .16 + .04 * j, .037],
           rotation: [.04, theta, .08], tint: 2 });
       }
+    }
+  }
+  // Sparse patches leave open ground between the path and the eastern bank.
+  for (let i = 0; i < 38; i++) {
+    const angle = i * 2.39996, spread = Math.sqrt(random());
+    const x = SPRING_MEADOW.x + Math.cos(angle) * spread * 10;
+    const z = SPRING_MEADOW.z + Math.sin(angle) * spread * 7;
+    const y = terrainHeight(x, z);
+    if (springWaterDepth(x, y, z) > 0) continue;
+    const size = .055 + random() * .045;
+    litter.push({ at: [x, y + .022, z], scale: [size * 1.5, size, 1],
+      rotation: [-Math.PI / 2, 0, angle], tint: i });
+    if (i % 3 === 0) {
+      flowers.push({ at: [x, y + .14, z], scale: [.09, .05, .09], rotation: [0, angle, 0], tint: i });
+      blades.push({ at: [x, y + .055, z], scale: [.027, .17, .04], rotation: [0, angle, 0], tint: i });
     }
   }
   for (const [i, tree] of SPRING_TREES.entries()) {
@@ -790,6 +805,28 @@ export function createSpringGrove(parent, reduced, breezeRandom = Math.random) {
   parent.add(root);
   const random = seeded(24191);
   const { bark, canopy } = groveTrees(root, random, reduced);
+  const distantHills = [
+    [38, -37, 13, 15, 10], [55, -42, 19, 23, 13], [72, -47, 19, 29, 14],
+    [83, -37, 15, 19, 12], [98, -43, 16, 23, 14], [23, -31, 12, 11, 13],
+  ];
+  batch(root, rockGeometry(true), new THREE.MeshLambertMaterial(), [0x819594, 0x9ba9a3, 0x768e90],
+    distantHills.map(([x, z, sx, h, sz], i) => {
+      const point = springPoint(x, z);
+      return { at: [point.x, -3, point.z], scale: [sx, h, sz], rotation: [0, i * .57, 0], tint: i };
+    }));
+  const distantTrunks = [], distantCrowns = [];
+  for (let tree = 0; tree < 10; tree++) {
+    const { x, z } = springPoint(34 + tree * 5.3, -24.1 - (tree % 3) * 1.35);
+    const y = terrainHeight(x, z), size = 1.5 + (tree % 4) * .2;
+    distantTrunks.push({ at: [x, y + 1.5, z], scale: [.18, 3.2, .19],
+      rotation: [0, tree, (tree % 3 - 1) * .07], tint: tree });
+    for (let lobe = -1; lobe <= 1; lobe++) {
+      distantCrowns.push({ at: [x + lobe * .86, y + 3.3 + (lobe === 0 ? .7 : 0), z],
+        scale: [size, size * .79, size], rotation: [0, tree + lobe, 0], tint: tree + lobe + 1 });
+    }
+  }
+  batch(root, new THREE.CylinderGeometry(.6, 1, 1, 5), new THREE.MeshLambertMaterial(), [0x8b796e], distantTrunks);
+  batch(root, new THREE.IcosahedronGeometry(1), canopy, blossomColors, distantCrowns);
   const breeze = createGroveBreeze(breezeRandom);
   const canopyWind = { value: new THREE.Vector3() };
   let lastBreezeTime;
@@ -874,7 +911,7 @@ applyGroveVisibility();`);
     teach,
     update(player, camera, elapsed, night, time, seated = false) {
       const distance = Math.hypot(camera.position.x - SPRING_POOL.x, camera.position.z - SPRING_POOL.z);
-      visibility.value = 1 - THREE.MathUtils.smoothstep(distance, 36, 50);
+      visibility.value = 1 - THREE.MathUtils.smoothstep(distance, 48, 61);
       root.visible = visibility.value > 0;
       const breezeStep = lastBreezeTime === undefined || elapsed === 0 ? 0 : Math.min(1, Math.max(0, time - lastBreezeTime));
       lastBreezeTime = root.visible ? time : undefined;

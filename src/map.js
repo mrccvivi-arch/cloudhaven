@@ -91,7 +91,7 @@ function naturalHeight(x, z) {
 }
 
 export function rawHeight(x, z) {
-  return springGroundHeight(x, z, naturalHeight(x, z), naturalHeight);
+  return springGroundHeight(x, z, naturalHeight(x, z));
 }
 
 export function terrainHeight(x, z) {
@@ -164,7 +164,7 @@ const decorRandom = seeded(778);
 for (let i = 0; i < 105; i++) {
   const x = decorRandom() * 148 - 74;
   const z = decorRandom() * 148 - 74;
-  if (Math.hypot(x + 41, z - 29) < 20 || Math.abs(z - creekZ(x)) < 3.5) continue;
+  if (Math.hypot(x + 41, z - 29) < 20 || Math.abs(z - creekZ(x)) < 3.5 || insideSpringClearing(x, z)) continue;
   FOREST_DECOR.push({ x, z, y: terrainHeight(x, z), kind: i % 4 === 0 ? "flower" : i % 3 === 0 ? "rock" : "mushroom" });
 }
 
