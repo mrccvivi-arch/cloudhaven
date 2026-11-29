@@ -90,6 +90,8 @@ export function createForgottenRealm({canvas,renderer,avatar,bubble,speech,hud,p
       setGaze(true);
       return;
     }
+    guides[0].experienced=true;
+    words.setQuiet(true);
     gazeDelay=2;
     const track=bloomTrack;
     if(!track)return;
@@ -123,7 +125,7 @@ export function createForgottenRealm({canvas,renderer,avatar,bubble,speech,hud,p
   const stairNote=hud.querySelector("#forgotten-stair-note");
   const showGaze=createObjectTutorial(gazeButton,camera,occludes);
   const treeBase=story.treeAnchor;
-  const lookAtTree=new THREE.Vector3(-23.5,13.5,4);
+  const lookAtTree=new THREE.Vector3(-24,13.2,5);
   const treeView=new THREE.Vector3();
   const endpointA=new THREE.Vector3(), endpointB=new THREE.Vector3(), closest=new THREE.Vector3();
   const stride=new THREE.Line3(endpointA,endpointB), playerPoint=new THREE.Vector3();
@@ -153,13 +155,31 @@ export function createForgottenRealm({canvas,renderer,avatar,bubble,speech,hud,p
 
   function nearGrave(anchor){
     const p=walker.player;
-    return Math.abs(p.y)<2 && Math.hypot(p.x-anchor.x,p.z-anchor.z)<6.8;
+    return Math.abs(p.y-story.cemeteryCenter.y)<1.6 && Math.hypot(p.x-anchor.x,p.z-anchor.z)<6.8;
+  }
+  const guides=[
+    {text:"这棵树似乎暗藏玄机，要不要去摸一摸？",near:nearTree,done:()=>story.treeTouched},
+    {text:"这里有一朵花，还有一把剑。",near:()=>nearGrave(story.cemeteryCenter),done:()=>story.offered},
+  ];
+  function updateGuides(eligible){
+    for(const guide of guides){
+      const near=guide.near();
+      if(eligible&&near&&!guide.nearby&&!guide.done()&&words.time>=guide.next){
+        if(words.guide(guide.text))guide.next=words.time+90000;
+      }
+      guide.nearby=near;
+    }
   }
   offerButton.addEventListener("click",()=>{
-    if(active&&!offerButton.disabled&&story.collapse<0&&nearGrave(story.flowerAnchor))story.offer();
+    if(active&&!offerButton.disabled&&story.collapse<0&&nearGrave(story.flowerAnchor)){
+      story.offer();
+      guides[1].experienced=true;
+    }
   });
   swordButton.addEventListener("click",()=>{
     if(!active||swordButton.disabled||story.collapse>=0||!nearGrave(story.swordAnchor))return;
+    guides[1].experienced=true;
+    words.setQuiet(true);
     story.pull();
     fadeRealmMusic();
   });
@@ -173,8 +193,9 @@ export function createForgottenRealm({canvas,renderer,avatar,bubble,speech,hud,p
     const width=game.clientWidth, height=game.clientHeight;
     if(Math.abs(promptPoint.x-otherPrompt.x)*width*.5<110 &&
        Math.abs(promptPoint.y-otherPrompt.y)*height*.5<54){
-      swordButton.style.top=`clamp(54px,${offerButton.style.top} + 52px, calc(100% - 65px))`;
-      offerButton.style.top=`max(54px, calc(${offerButton.style.top} - 16px))`;
+      const top=THREE.MathUtils.clamp((1-promptPoint.y)*height*.5-20,54,height-112);
+      offerButton.style.top=`${top}px`;
+      swordButton.style.top=`${top+52}px`;
     }
   }
 
@@ -228,7 +249,7 @@ export function createForgottenRealm({canvas,renderer,avatar,bubble,speech,hud,p
       gazeBlend=THREE.MathUtils.damp(gazeBlend,gazing?1:0,3.8,dt);
       if(gazeBlend>.001){
         const fit=Math.max(1,1.04/camera.aspect);
-        treeView.set(-33,9.4,4+55*fit);
+        treeView.set(-15,10.2,5+57*fit);
         camera.position.lerp(treeView,gazeBlend);
         target.lerp(lookAtTree,gazeBlend);
       }
@@ -298,6 +319,10 @@ export function createForgottenRealm({canvas,renderer,avatar,bubble,speech,hud,p
     life.activate();
     plants.activate();
     words.enter();
+    for(const guide of guides){
+      guide.next=guide.experienced?60000:0;
+      guide.nearby=false;
+    }
     music.enter();
     const track=createMusicTrack(bloomUrl);
     bloomTrack=track;
@@ -371,7 +396,10 @@ export function createForgottenRealm({canvas,renderer,avatar,bubble,speech,hud,p
     const strength=Math.hypot(x,z);
     if(gazing&&strength>.075)setGaze(false);
     const moving=strength>.025 || !p.grounded;
-    words.advance(blocked||collapsing?0:runningTime*1000,moving,panorama);
+    const quiet=collapsing||story.opening||Boolean(bloomTrack&&!bloomTrack.paused&&!bloomTrack.ended);
+    words.setQuiet(quiet);
+    if(!blocked)updateGuides(!quiet&&!panorama&&!gazing);
+    words.advance(blocked?0:runningTime*1000,moving,panorama);
     if(!moving && !movingFrame && time-lastRender<(panorama?58:42) && !blocked&&!collapsing)return;
     movingFrame=moving;
     const speed=(running||touch&&strength>.74)?MOVE_SPEED:MOVE_SPEED*.57;

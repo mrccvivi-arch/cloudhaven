@@ -32,7 +32,7 @@ export const humanTiming = {
 const ids = Object.keys(humanLines);
 
 export function createHumanDialogue({ show, hide, updateCount, random = Math.random }) {
-  let active = false, paused = false;
+  let active = false, paused = false, quiet = false;
   let elapsed, expires, lastTouch, next, line, bag, last;
   const pickTime = ([min,max], fraction = random()) => min + fraction*(max-min);
 
@@ -53,16 +53,16 @@ export function createHumanDialogue({ show, hide, updateCount, random = Math.ran
     next = {start, fraction:random()};
   }
 
-  function play(kind, id) {
-    if (!active || elapsed < expires) return false;
+  function play(kind, id, guide) {
+    if (!active || quiet || (!guide && elapsed < expires)) return false;
     if (kind === "touch" && elapsed - lastTouch < humanTiming.touchCooldown) return false;
-    if (!id) {
+    if (!id && !guide) {
       if (!bag.length) shuffle();
       id = bag.pop();
       last = id;
       updateCount(bag.length);
     }
-    const text = humanLines[id];
+    const text = guide ?? humanLines[id];
     const duration = pickTime(text.length >= humanTiming.longAt ? humanTiming.long : humanTiming.short);
     line = {text, start: elapsed, duration};
     expires = elapsed + duration;
@@ -74,7 +74,7 @@ export function createHumanDialogue({ show, hide, updateCount, random = Math.ran
 
   function enter() {
     active = true;
-    paused = false;
+    paused = quiet = false;
     elapsed = expires = 0;
     lastTouch = -Infinity;
     line = last = undefined;
@@ -85,7 +85,7 @@ export function createHumanDialogue({ show, hide, updateCount, random = Math.ran
   function advance(deltaMs, moving, panoramic) {
     if (!active) return;
     elapsed += deltaMs;
-    if (paused || elapsed < expires) return;
+    if (paused || quiet || elapsed < expires) return;
     const due = next.entryAt ?? next.start + pickTime(moving ? humanTiming.moving : humanTiming.idle,next.fraction);
     if (elapsed < due) return;
     if (panoramic) schedule(elapsed);
@@ -94,6 +94,15 @@ export function createHumanDialogue({ show, hide, updateCount, random = Math.ran
 
   return {
     enter, advance,
+    guide: text => play("guide",undefined,text),
+    setQuiet(value) {
+      if (quiet === value) return;
+      quiet = value;
+      line = undefined;
+      expires = elapsed;
+      hide();
+      if (!quiet) schedule(elapsed);
+    },
     leave() { active = false; line = undefined; hide(); },
     touch: () => play("touch"),
     next: () => play("test"),
