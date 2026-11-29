@@ -104,10 +104,11 @@ function createPearls(group) {
   pearls.frustumCulled = false;
   group.add(pearls);
   const pose = new THREE.Object3D();
-  return time=>{
+  return (time,fall=0)=>{
     pearlPositions.forEach(([x,y,z],i)=>{
       const phase=i*2.399, age=time*(.27+i*.006)+phase;
       pose.position.set(x+1.30*Math.sin(age),y+1.1*Math.sin(age*.83+phase),z+.95*Math.cos(age*.72));
+      pose.position.y-=fall*fall*(3.1+i*.2);
       pose.scale.setScalar(.16 + .50*((i*7)%11)/10);
       pose.updateMatrix();
       pearls.setMatrixAt(i,pose.matrix);
@@ -174,8 +175,8 @@ export function createAmbientMotion(root, sources, layout, random = seeded(Math.
   }
 
   const giants = sources.blooms.filter(source => source.giant);
-  function releasePetal(age = 0, rise = false, edge) {
-    const slot = petals.find(({mesh},index) => !mesh.visible && (!exploration || (rise ? index>=5 : index<5)));
+  function releasePetal(age = 0, rise = false, edge, dedicated) {
+    const slot = dedicated ?? petals.find(({mesh},index) => !mesh.visible && (!exploration || (rise ? index>=5 : index<5)));
     if (!slot) return;
     const source = pick(random()<.41 && giants.length ? giants : sources.blooms);
     const { mesh } = slot;
@@ -210,6 +211,7 @@ export function createAmbientMotion(root, sources, layout, random = seeded(Math.
     mesh.rotation.set(.4,slot.seed,.28);
     mesh.material.opacity = 0;
     mesh.visible = true;
+    return slot;
   }
 
   function moveStairs() {
@@ -266,8 +268,59 @@ export function createAmbientMotion(root, sources, layout, random = seeded(Math.
     if(exploration){releasePetal(6);releasePetal(9);}
     moveStairs();
     for (const slot of petals) if (slot.mesh.visible) animateLitter(slot,seconds,layout);
+    if(treePetal?.mesh.visible)animateLitter(treePetal,seconds,layout);
   }
-  function update(dt,eventDelta=dt) {
+  let collapseRocks, treePetal;
+  function resetCollapse(){
+    if(collapseRocks)for(const mesh of collapseRocks)mesh.visible=false;
+    if(treePetal)treePetal.mesh.visible=false;
+    collapseAt.setScalar(Infinity);
+  }
+  const collapseAt=new THREE.Vector3().setScalar(Infinity);
+  function collapse(age, player, camera) {
+    if(!Number.isFinite(collapseAt.x)){
+      const forward=camera.getWorldDirection(new THREE.Vector3());
+      collapseAt.set(player.x+forward.x*10,player.y,player.z+forward.z*10);
+    }
+    if(!collapseRocks){
+      const template=sources.shards[0];
+      collapseRocks=Array.from({length:14},()=>{
+        const mesh=new THREE.Mesh(template.geometry,template.material);
+        mesh.name="崩塌碎石";
+        group.add(mesh);
+        return mesh;
+      });
+    }
+    floatPearls?.(seconds,age);
+    collapseRocks.forEach((mesh,i)=>{
+      const fall=age-i*.105;
+      mesh.visible=fall>=0;
+      mesh.position.set(collapseAt.x+Math.sin(i*2.39)*((i%5)+3)*1.75,
+        collapseAt.y+10+i%4*2-fall*(4+i%4)-fall*fall*2.4,
+        collapseAt.z+Math.cos(i*2.39)*((i%5)+3)*1.75);
+      mesh.rotation.set(i+fall*.7,fall*.4,i*.83);
+      mesh.scale.setScalar(.22+i%4*.10);
+    });
+  }
+  function releaseTreePetal(origin,ivory) {
+    if(!treePetal){
+      const mesh=new THREE.Mesh(blue,pooledMaterial(material));
+      mesh.name="因果树落花";
+      mesh.visible=false;
+      group.add(mesh);
+      treePetal={mesh,origin:new THREE.Vector3()};
+    }
+    if(treePetal.mesh.visible)return;
+    const slot=releasePetal(0,true,[origin.x,origin.y,origin.z],treePetal);
+    slot.origin.copy(origin);
+    slot.mesh.material.map=ivory? sources.ivoryMaterial.map : material.map;
+    slot.mesh.position.copy(origin);
+    slot.drop=9.5;
+    slot.duration=7;
+    slot.free=true;
+    slot.mesh.material.color.setHex(ivory?0xe0d2be:0x354665);
+  }
+  function update(dt,eventDelta=dt,generate=true) {
     if (!active) return;
     stairTime += dt;
     seconds += eventDelta;
@@ -283,39 +336,42 @@ export function createAmbientMotion(root, sources, layout, random = seeded(Math.
       for(const slot of shards)if(slot.mesh.visible && seconds-slot.start>=slot.life)slot.mesh.visible=false;
       for(const slot of petals)if(slot.mesh.visible && seconds-slot.start>=slot.duration)slot.mesh.visible=false;
     }
-    if(exploration&&seconds>=nextRisingRock){
-      releaseRock(true);
-      nextRisingRock=seconds+between(24,40);
-    }
-    if(exploration&&seconds>=nextRisingPetals){
-      const edge=pick(petalEdges);
-      for(let i=0;i<3;i++)releasePetal(i*.45,true,edge);
-      nextRisingPetals=seconds+between(30,60);
-    }
-    if (seconds >= nextRock) {
-      releaseRock();
-      nextRock = seconds+between(15,35);
-      if (random()<.17) secondRock = seconds+between(1.7,3.1);
-    }
-    if (secondRock !== undefined && seconds >= secondRock) {
-      releaseRock();
-      secondRock = undefined;
-    }
-    if (seconds >= nextPetal) {
-      releasePetal();
-      const draw = random();
-      if (!exploration && draw<.54) extraPetals.push(seconds+between(.7,1.85));
-      if (!exploration && draw<.11) extraPetals.push(seconds+between(2.2,2.9));
-      nextPetal = seconds+(exploration?between(2.8,5.1):between(8,20));
-    }
-    while (extraPetals.length && extraPetals[0] <= seconds) {
-      releasePetal();
-      extraPetals.shift();
+    if(generate){
+      if(exploration&&seconds>=nextRisingRock){
+        releaseRock(true);
+        nextRisingRock=seconds+between(24,40);
+      }
+      if(exploration&&seconds>=nextRisingPetals){
+        const edge=pick(petalEdges);
+        for(let i=0;i<3;i++)releasePetal(i*.45,true,edge);
+        nextRisingPetals=seconds+between(30,60);
+      }
+      if (seconds >= nextRock) {
+        releaseRock();
+        nextRock = seconds+between(15,35);
+        if (random()<.17) secondRock = seconds+between(1.7,3.1);
+      }
+      if (secondRock !== undefined && seconds >= secondRock) {
+        releaseRock();
+        secondRock = undefined;
+      }
+      if (seconds >= nextPetal) {
+        releasePetal();
+        const draw = random();
+        if (!exploration && draw<.54) extraPetals.push(seconds+between(.7,1.85));
+        if (!exploration && draw<.11) extraPetals.push(seconds+between(2.2,2.9));
+        nextPetal = seconds+(exploration?between(2.8,5.1):between(8,20));
+      }
+      while (extraPetals.length && extraPetals[0] <= seconds) {
+        releasePetal();
+        extraPetals.shift();
+      }
     }
     for (const slot of shards) if (slot.mesh.visible) animateRock(slot);
     for (const slot of petals) if (slot.mesh.visible) animateLitter(slot,seconds,layout);
+    if(treePetal?.mesh.visible)animateLitter(treePetal,seconds,layout);
   }
-  return { group, tilt, turn, activate, deactivate, update };
+  return { group, tilt, turn, activate, deactivate, update, collapse, releaseTreePetal, resetCollapse };
 }
 
 export function createPlantLitter(root, layout, roses, leaves, random, exploration=false) {

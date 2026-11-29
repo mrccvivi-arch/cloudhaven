@@ -198,7 +198,7 @@ export function createDepartedLife(parent, moonHeight, random = Math.random, exp
     sort.length = 0;
   }
 
-  function advance(dt) {
+  function advance(dt,generate=true) {
     if (!active) return;
     elapsed += Math.max(0,exploration ? dt : Math.min(.12,dt));
     for (const slot of [solo,flock,giant]) {
@@ -208,6 +208,7 @@ export function createDepartedLife(parent, moonHeight, random = Math.random, exp
         slot.group.visible = false;
       }
     }
+    if(!generate)return;
     if (elapsed >= nextSolo) {
       trigger("solo",false);
       nextSolo = elapsed+between(...windowFor("solo"));
@@ -253,7 +254,7 @@ export function createDepartedLife(parent, moonHeight, random = Math.random, exp
     return {age,fraction,pass,interval:distance>110 ? .14 : distance>58 ? .084 : .041};
   }
 
-  function draw(camera, distantLight = 1) {
+  function draw(camera, distantLight = 1, fall=0) {
     for (const slot of [solo,flock]) {
       const frame = sample(slot,showBirds,camera,distantLight);
       if (!frame) continue;
@@ -283,6 +284,7 @@ export function createDepartedLife(parent, moonHeight, random = Math.random, exp
       }
       const scale = slot === giant ? 4.2 : 1.55;
       slot.group.position.addScaledVector(point.fromArray(slot.drift),scale);
+      slot.group.position.y-=fall*fall*(slot===giant?1.8:3.4);
       const {x,y,z} = slot.group.position;
       slot.depth = matrix[2]*x+matrix[6]*(y-.65*slot.group.scale.y)+matrix[10]*z;
       sort.push(slot);

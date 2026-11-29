@@ -209,7 +209,7 @@ export function createPlantLife(parent, layout, assets, canopy, random = Math.ra
     }
   }
 
-  function advance(dt,camera,player) {
+  function advance(dt,camera,player,treeLife=true) {
     if(!active || paused)return;
     const elapsed=(exploration?dt:Math.min(.12,dt))*speed;
     time+=elapsed;
@@ -242,18 +242,20 @@ export function createPlantLife(parent, layout, assets, canopy, random = Math.ra
         slot.lastPose=time;
       }
     }
-    if(time>=gazeDrop){dropLeaf(true);gazeDrop=Infinity;}
-    if(time>=gazeSecondDrop){dropLeaf(true);gazeSecondDrop=Infinity;}
-    if(time>=gazeShoot){growLeaf(true,true);gazeShoot=Infinity;}
-    if(time>=nextLeaf){dropLeaf();nextLeaf=time+between(exploration?[9,17]:[38,77]);}
-    if(time>=nextShoot){growLeaf();nextShoot=time+between(exploration?[11,21]:[19,42]);}
-    for(const leaf of leaves)if(leaf.state==="growing"){
-      const fraction=(time-leaf.at)/leaf.duration;
-      const age=time-leaf.at;
-      const scale=exploration?smoothstep(fraction,0,.23)*(.36+.64*smoothstep(fraction,0,1)):smootherstep(fraction,0,1);
-      const light=smoothstep(age,.55,1.18)*(1-smoothstep(age,2.75,3.7));
-      canopyPose(leaf,lerp(.045,1,scale),light);
-      if(fraction>=1)leaf.state="full";
+    if(treeLife){
+      if(time>=gazeDrop){dropLeaf(true);gazeDrop=Infinity;}
+      if(time>=gazeSecondDrop){dropLeaf(true);gazeSecondDrop=Infinity;}
+      if(time>=gazeShoot){growLeaf(true,true);gazeShoot=Infinity;}
+      if(time>=nextLeaf){dropLeaf();nextLeaf=time+between(exploration?[9,17]:[38,77]);}
+      if(time>=nextShoot){growLeaf();nextShoot=time+between(exploration?[11,21]:[19,42]);}
+      for(const leaf of leaves)if(leaf.state==="growing"){
+        const fraction=(time-leaf.at)/leaf.duration;
+        const age=time-leaf.at;
+        const scale=exploration?smoothstep(fraction,0,.23)*(.36+.64*smoothstep(fraction,0,1)):smootherstep(fraction,0,1);
+        const light=smoothstep(age,.55,1.18)*(1-smoothstep(age,2.75,3.7));
+        canopyPose(leaf,lerp(.045,1,scale),light);
+        if(fraction>=1)leaf.state="full";
+      }
     }
     const due=patches.filter(site=>time>=site.pending);
     if(due.length || time>=nextSeed){

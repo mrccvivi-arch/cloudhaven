@@ -1190,7 +1190,7 @@ button.altar-prompt.visible { pointer-events: auto; }
   gap: .5rem;
   pointer-events: none;
 }
-#forgotten-hud button, button:is(#forgotten-portal-hint, #forgotten-gaze) {
+#forgotten-hud button, button:is(#forgotten-portal-hint, #forgotten-gaze, .forgotten-choice) {
   touch-action: manipulation;
   background: #211c17dc;
   color: #ede0c9;
@@ -1235,3 +1235,7 @@ button.altar-prompt.visible { pointer-events: auto; }
 }
 #forgotten-wayfinder span { display: inline-block; color: #d5e4ef; margin-right: .2rem; }
 #forgotten-stair-note { top: 3.2rem; width: max-content; max-width: 70vw; margin: 0; padding: .44rem .68rem; }
+
+#forgotten-offer, #forgotten-sword { min-height: 44px; white-space: nowrap; }
+#forgotten-collapse { position: absolute; inset: 0; background: #000; z-index: 13; }
+#game > .forgotten-choice:disabled { pointer-events: none; }

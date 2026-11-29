@@ -11,6 +11,7 @@ import { createRoseSway, getGrowthAssets } from "../previews/forgotten-space/pla
 import { createHumanDialogue, humanTiming } from "../previews/forgotten-space/human-dialogue.js";
 import { bindHumanMusic } from "../previews/forgotten-space/human-music.js";
 import { expandForgottenCanopy } from "./forgotten-canopy.js";
+import { createForgottenChoices } from "./forgotten-choices.js";
 import { returnHeading } from "./forgotten-wayfinding.js";
 import { createForgottenPortal } from "./forgotten-portal.js";
 import { createPanoramaFrame, panoramaFog, panoramaLifeFade, panoramaZoom } from "./forgotten-panorama.js";
@@ -23,7 +24,7 @@ const realmLighting={
   shadow:.61,shadowRadius:3.1,
 };
 
-export function createForgottenRealm({canvas,renderer,avatar,bubble,speech,hud,portalHint,panoramaButton,leave}) {
+export function createForgottenRealm({canvas,renderer,avatar,bubble,speech,hud,portalHint,panoramaButton,leave,collapseReturn}) {
   const scene=new THREE.Scene();
   scene.background=new THREE.Color(0x0b0a09);
   scene.fog=new THREE.FogExp2(0x0b0a09,finalLight.depth);
@@ -53,6 +54,8 @@ export function createForgottenRealm({canvas,renderer,avatar,bubble,speech,hud,p
   const canopy=expandForgottenCanopy(plantGroup.children[0]);
   const plants=createPlantLife(world,s2,getGrowthAssets(),canopy,Math.random,true);
   createFinalArt(world,plantGroup,plants.root)(true);
+  const story=createForgottenChoices(world,plantGroup.children[0],getGrowthAssets(),crown,
+    rocks.find(rock=>Array.isArray(rock.material)).material[0],motion.releaseTreePetal);
   const fitPanorama=createPanoramaFrame([...rocks,...scenerySteps,...plantGroup.children.slice(0,2),clock.root]);
   const swayRoses=createRoseSway(plantGroup);
   const exit=createForgottenPortal(false);
@@ -77,12 +80,19 @@ export function createForgottenRealm({canvas,renderer,avatar,bubble,speech,hud,p
   const hitExit=createObjectTap(camera,occludes,touch?36:16);
   const showExit=createObjectTutorial(portalHint,camera,occludes);
   const gazeButton=hud.closest("#game").querySelector("#forgotten-gaze");
+  const game=hud.closest("#game");
+  const offerButton=game.querySelector("#forgotten-offer");
+  const swordButton=game.querySelector("#forgotten-sword");
+  const blackout=game.querySelector("#forgotten-collapse");
+  const showOffer=createObjectTutorial(offerButton,camera,occludes);
+  const showSword=createObjectTutorial(swordButton,camera,occludes);
+  const promptPoint=new THREE.Vector3(), otherPrompt=new THREE.Vector3();
   const guide=hud.querySelector("#forgotten-wayfinder");
   const arrow=guide.querySelector("span");
   const stairNote=hud.querySelector("#forgotten-stair-note");
   const showGaze=createObjectTutorial(gazeButton,camera,occludes);
-  const treeBase=new THREE.Vector3(s2.treePosition[0],2.7,s2.treePosition[1]);
-  const lookAtTree=new THREE.Vector3(-23.5,11.4,4);
+  const treeBase=story.treeAnchor;
+  const lookAtTree=new THREE.Vector3(-23.5,13.5,4);
   const treeView=new THREE.Vector3();
   const endpointA=new THREE.Vector3(), endpointB=new THREE.Vector3(), closest=new THREE.Vector3();
   const stride=new THREE.Line3(endpointA,endpointB), playerPoint=new THREE.Vector3();
@@ -98,17 +108,44 @@ export function createForgottenRealm({canvas,renderer,avatar,bubble,speech,hud,p
   }
 
   function setGaze(value){
-    if(value&&!gazing)plants.observeTree();
     gazing=value;
-    gazeButton.textContent=value?"继续探索":"仰望";
+    gazeButton.textContent=value?"继续探索":"触碰";
     gazeButton.setAttribute("aria-pressed",String(value));
     lastRender=-Infinity;
   }
 
   gazeButton.addEventListener("click",()=>{
     if(!active || panorama || gazeButton.disabled)return;
-    if(gazing||nearTree())setGaze(!gazing);
+    if(gazing)setGaze(false);
+    else if(nearTree()&&story.collapse<0){story.touchTree();setGaze(true);}
   });
+
+  function nearGrave(anchor){
+    const p=walker.player;
+    return Math.abs(p.y)<2 && Math.hypot(p.x-anchor.x,p.z-anchor.z)<6.8;
+  }
+  offerButton.addEventListener("click",()=>{
+    if(active&&!offerButton.disabled&&story.collapse<0&&nearGrave(story.flowerAnchor))story.offer();
+  });
+  swordButton.addEventListener("click",()=>{
+    if(!active||swordButton.disabled||story.collapse>=0||!nearGrave(story.swordAnchor))return;
+    story.pull();
+    music.fadeOut();
+  });
+
+  function showChoices(eligible,time){
+    offerButton.disabled=!showOffer(eligible&&story.canOffer()&&nearGrave(story.flowerAnchor),story.flowerAnchor,null,"forgotten",time);
+    swordButton.disabled=!showSword(eligible&&nearGrave(story.swordAnchor),story.swordAnchor,null,"forgotten",time);
+    if(offerButton.disabled||swordButton.disabled)return;
+    promptPoint.copy(story.flowerAnchor).project(camera);
+    otherPrompt.copy(story.swordAnchor).project(camera);
+    const width=game.clientWidth, height=game.clientHeight;
+    if(Math.abs(promptPoint.x-otherPrompt.x)*width*.5<110 &&
+       Math.abs(promptPoint.y-otherPrompt.y)*height*.5<54){
+      swordButton.style.top=`clamp(54px,${offerButton.style.top} + 52px, calc(100% - 65px))`;
+      offerButton.style.top=`max(54px, calc(${offerButton.style.top} - 16px))`;
+    }
+  }
 
   function checkStairs(p,time,eligible){
     if(!seenStair && eligible && time>=nextStairCheck){
@@ -159,8 +196,8 @@ export function createForgottenRealm({canvas,renderer,avatar,bubble,speech,hud,p
     if(!panorama){
       gazeBlend=THREE.MathUtils.damp(gazeBlend,gazing?1:0,3.8,dt);
       if(gazeBlend>.001){
-        const fit=Math.max(1,1.25/camera.aspect);
-        treeView.set(-33,7.9,4+46*fit);
+        const fit=Math.max(1,1.04/camera.aspect);
+        treeView.set(-33,9.4,4+55*fit);
         camera.position.lerp(treeView,gazeBlend);
         target.lerp(lookAtTree,gazeBlend);
       }
@@ -223,6 +260,9 @@ export function createForgottenRealm({canvas,renderer,avatar,bubble,speech,hud,p
     renderer.shadowMap.needsUpdate=true;
     setPanorama(false);
     resize();
+    story.reset();
+    motion.resetCollapse();
+    blackout.hidden=true;
     motion.activate();
     life.activate();
     plants.activate();
@@ -237,6 +277,9 @@ export function createForgottenRealm({canvas,renderer,avatar,bubble,speech,hud,p
     music.fadeOut();
     words.leave();
     speech.style.removeProperty("opacity");
+    showChoices(false,0);
+    blackout.hidden=true;
+    motion.resetCollapse();
     motion.deactivate();
     life.deactivate();
     plants.deactivate();
@@ -249,34 +292,41 @@ export function createForgottenRealm({canvas,renderer,avatar,bubble,speech,hud,p
     renderer.toneMappingExposure=oldExposure;
   }
   function tap(x,y){
-    if(panorama)return;
+    if(panorama||story.collapse>=0)return;
     const rect=canvas.getBoundingClientRect();
     pointer.set(2*(x-rect.left)/rect.width-1,1-2*(y-rect.top)/rect.height);
     ray.setFromCamera(pointer,camera);
     ray.near=0;ray.far=Infinity;
     const moon=ray.intersectObjects(avatar.touchMeshes,false)[0];
-    if(!gazing && exit.near(walker.player) && hitExit(rect,pointer,ray,moon,exit.hit,"forgotten")){
+    if(!gazing&&nearTree()&&hitExit(rect,pointer,ray,moon,story.treeHit,"forgotten")){
+      story.touchTree();
+      setGaze(true);
+    }else if(!gazing && exit.near(walker.player) && hitExit(rect,pointer,ray,moon,exit.hit,"forgotten")){
       leave();
     }else if(moon && !occludes(ray,"forgotten",moon.distance))words.touch();
   }
 
   function step(time,elapsed,runningTime,movement,running,blocked){
     clockTime+=runningTime;
-    motion.update(runningTime);
+    story.update(runningTime);
+    const collapse=story.collapse;
+    const collapsing=collapse>=0;
+    const fall=Math.max(0,collapse-2);
+    motion.update(runningTime,runningTime,!collapsing);
     swayRoses(runningTime);
     const p=walker.player;
     // The first buds wait for the entrance fade, including on slow devices.
     if(!blocked)revealed=true;
     if(revealed){
-      life.advance(runningTime);
-      plants.advance(runningTime,camera,p);
+      life.advance(runningTime,!collapsing);
+      if(!collapsing)plants.advance(runningTime,camera,p,false);
     }
-    const [x,z]=blocked||panorama?[0,0]:movement;
+    const [x,z]=blocked||panorama||collapsing?[0,0]:movement;
     const strength=Math.hypot(x,z);
     if(gazing&&strength>.075)setGaze(false);
     const moving=strength>.025 || !p.grounded;
-    words.advance(blocked?0:runningTime*1000,moving,panorama);
-    if(!moving && !movingFrame && time-lastRender<(panorama?58:42) && !blocked)return;
+    words.advance(blocked||collapsing?0:runningTime*1000,moving,panorama);
+    if(!moving && !movingFrame && time-lastRender<(panorama?58:42) && !blocked&&!collapsing)return;
     movingFrame=moving;
     const speed=(running||touch&&strength>.74)?MOVE_SPEED:MOVE_SPEED*.57;
     const dt=Math.min(.048,elapsed);
@@ -297,16 +347,26 @@ export function createForgottenRealm({canvas,renderer,avatar,bubble,speech,hud,p
     contact.material.uniforms.amount.value=.34/(1+Math.max(0,p.y-anchor)*.65);
     clock.update(clockTime);
     aim(dt);
-    const exploring=!blocked&&!panorama;
+    if(collapsing){
+      const tremor=(1-THREE.MathUtils.smoothstep(collapse,4,6))*.16;
+      camera.position.x+=Math.sin(collapse*18)*tremor;
+      camera.position.y+=Math.sin(collapse*23)*tremor*.52;
+      if(fall>0)motion.collapse(fall,p,camera);
+      blackout.hidden=collapse<5;
+      blackout.style.opacity=String(THREE.MathUtils.smoothstep(collapse,5,7));
+      if(collapse>=7)collapseReturn();
+    }
+    const exploring=!blocked&&!panorama&&!collapsing;
+    showChoices(exploring&&!gazing,time);
     const allowed=exploring&&!gazing&&exit.near(p);
     exit.update(allowed,dt);
     const visible=showExit(allowed,exit.anchor,exit.hit,"forgotten",time);
     portalHint.disabled=!visible;
     const canGaze=exploring&&(gazing||nearTree());
-    const anchored=!gazing&&showGaze(canGaze,treeBase,null,"forgotten",time);
-    gazeButton.classList.toggle("gaze-docked",canGaze&&!anchored);
-    gazeButton.classList.toggle("visible",canGaze);
-    gazeButton.disabled=!canGaze;
+    const anchored=!gazing&&showGaze(canGaze,story.treeAnchor,story.treeHit,"forgotten",time);
+    gazeButton.classList.toggle("gaze-docked",canGaze&&gazing);
+    gazeButton.classList.toggle("visible",canGaze&&(gazing||anchored));
+    gazeButton.disabled=!canGaze||(!gazing&&!anchored);
     guide.hidden=!exploring||gazing||visible;
     if(!guide.hidden){
       const heading=Math.round(returnHeading(p,orbit.yaw));
@@ -317,23 +377,23 @@ export function createForgottenRealm({canvas,renderer,avatar,bubble,speech,hud,p
     }
     checkStairs(p,time,exploring&&!gazing);
 
-    bubble.update(avatar.root,camera,words.time,blocked||panorama);
+    bubble.update(avatar.root,camera,words.time,blocked||panorama||collapsing);
     if(words.current&&!speech.hidden){
       const age=words.time-words.current.start;
       speech.style.opacity=Math.min(1,age/humanTiming.fade,(words.current.duration-age)/humanTiming.fade).toFixed(3);
     }
-    life.draw(camera,panorama?panoramaLifeFade:finalLight.distantLife);
+    life.draw(camera,panorama?panoramaLifeFade:finalLight.distantLife,fall);
     renderer.render(scene,camera);
     lastRender=time;
   }
 
   return {
     enter, stop, step, tap, resize, pauseMusic:music.pause,
-    fadeMusic:music.fadeOut, releaseMusic:music.leave, restoreMusic:music.enter,
-    jump(){if(!panorama){if(gazing)setGaze(false);jump(walker.player);}},
-    togglePanorama(){setPanorama(!panorama);},
+    fadeMusic:music.fadeOut, releaseMusic:music.leave, restoreMusic(){if(story.collapse<0)music.enter();},
+    jump(){if(!panorama&&story.collapse<0){if(gazing)setGaze(false);jump(walker.player);}},
+    togglePanorama(){if(story.collapse<0)setPanorama(!panorama);},
     look(dx,dy){
-      if(gazing)return;
+      if(gazing||story.collapse>=0)return;
       const view=panorama?wide:orbit;
       view.yaw-=dx*.0054;
       const basePitch=panorama?panoramaFrame.pitch:0;
@@ -341,11 +401,11 @@ export function createForgottenRealm({canvas,renderer,avatar,bubble,speech,hud,p
       lastRender=-Infinity;
     },
     zoom(delta){
-      if(gazing)return;
+      if(gazing||story.collapse>=0)return;
       if(panorama)wide.zoom=THREE.MathUtils.clamp(wide.zoom*Math.exp(delta),panoramaZoom.min,panoramaZoom.max);
       else orbit.distance=THREE.MathUtils.clamp(orbit.distance*Math.exp(delta),3.2,34);
       lastRender=-Infinity;
     },
-    nearExit(){return !panorama&&!gazing&&exit.near(walker.player);},
+    nearExit(){return story.collapse<0&&!panorama&&!gazing&&exit.near(walker.player);},
   };
 }

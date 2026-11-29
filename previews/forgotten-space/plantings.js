@@ -35,6 +35,11 @@ function gardenDetail(source) {
 let treeAsset, roseAssets;
 const reduced = new WeakMap();
 
+export function smallRoseGeometry(source) {
+  if(!reduced.has(source))reduced.set(source,gardenDetail(source));
+  return reduced.get(source);
+}
+
 export function placePlantings(root, layout = s1, motionSources) {
   const {roses} = prepareRoseAssets();
   treeAsset ??= createTreeVersions()[4];
@@ -77,8 +82,7 @@ export function placePlantings(root, layout = s1, motionSources) {
     motionSources.blooms.push({ origin, giant, ivory });
   }
   function batch(source, matrix, simplified = false, sway = false) {
-    if (simplified && !reduced.has(source.geometry)) reduced.set(source.geometry, gardenDetail(source.geometry));
-    const key = simplified ? reduced.get(source.geometry) : source.geometry;
+    const key = simplified ? smallRoseGeometry(source.geometry) : source.geometry;
     if (!batches.has(key)) batches.set(key, { geometry: key, material: source.material, matrices: [], swayIndices: [] });
     const entry = batches.get(key);
     if (sway) entry.swayIndices.push(entry.matrices.length);

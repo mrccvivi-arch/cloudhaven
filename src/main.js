@@ -311,7 +311,7 @@ export async function start() {
     const load = forgotten ? Promise.resolve() : import("./forgotten-realm.js").then(({createForgottenRealm})=>{
       forgotten = createForgottenRealm({
         canvas,renderer,avatar,bubble:createCompanionBubble(forgottenSpeech),speech:forgottenSpeech,
-        hud:forgottenHud,portalHint,panoramaButton,leave:leaveForgotten,
+        hud:forgottenHud,portalHint,panoramaButton,leave:leaveForgotten, collapseReturn:()=>leaveForgotten(true),
       });
     });
     load.catch(error=>{
@@ -320,8 +320,8 @@ export async function start() {
     }).finally(()=>{passage.waiting=false;});
   }
 
-  function leaveForgotten() {
-    if (paused() || !inForgotten || !forgotten.nearExit()) return;
+  function leaveForgotten(collapsed = false) {
+    if (!inForgotten || gateTransition || (!collapsed && (paused() || !forgotten.nearExit()))) return;
     forgotten.fadeMusic();
     startGateTransition(()=>{
       forgotten.stop();
@@ -332,6 +332,10 @@ export async function start() {
       teleport(landing,1.7);
       refreshInterface();
     },1.95,false,false,true);
+    if(collapsed){
+      gateTransition.elapsed=gateTransition.duration*.5;
+      gateGlow.style.opacity=1;
+    }
   }
 
   portalHint.addEventListener("click",()=>{
