@@ -81,11 +81,12 @@ export function placePlantings(root, layout = s1, motionSources) {
     const ivory = Boolean(mesh.material.map && mesh.material.vertexColors && mesh.geometry.attributes.position.count === 23 * 225);
     motionSources.blooms.push({ origin, giant, ivory });
   }
-  function batch(source, matrix, simplified = false, sway = false) {
+  function batch(source, matrix, simplified = false, sway = false, roseIvory) {
     const key = simplified ? smallRoseGeometry(source.geometry) : source.geometry;
-    if (!batches.has(key)) batches.set(key, { geometry: key, material: source.material, matrices: [], swayIndices: [] });
+    if (!batches.has(key)) batches.set(key, { geometry: key, material: source.material, matrices: [], swayIndices: [], passingBlooms: [] });
     const entry = batches.get(key);
     if (sway) entry.swayIndices.push(entry.matrices.length);
+    if(roseIvory!==undefined)entry.passingBlooms.push([entry.matrices.length,roseIvory]);
     entry.matrices.push(matrix);
   }
   function individual(model, position, rotation, scale) {
@@ -93,7 +94,8 @@ export function placePlantings(root, layout = s1, motionSources) {
     pose.rotation.set(...rotation);
     pose.scale.setScalar(scale);
     pose.updateMatrix();
-    for (const mesh of model.children) batch(mesh, pose.matrix.clone(), false, model===open);
+    for (const mesh of model.children) batch(mesh, pose.matrix.clone(), false, model===open,
+      model===open&&mesh===model.children[1]?false:undefined);
     recordBloom(model.children[1], pose.matrix, scale > 4);
   }
   function bank(x,y,z,angle,scale,keep = 1) {
@@ -107,7 +109,9 @@ export function placePlantings(root, layout = s1, motionSources) {
         sourceScale.setFromMatrixScale(sourcePose);
         if (sourceScale.y > 4 || (keep < 1 && (i * .618) % 1 > keep)) continue;
         const placement = sourcePose.clone().premultiply(pose.matrix);
-        batch(mesh, placement, true, live.has(mesh.geometry) && i%2===0);
+        const ivory=mesh.geometry===growth.r4Ivory[1].geometry?true:
+          mesh.geometry===growth.r4[1].geometry?false:undefined;
+        batch(mesh, placement, true, live.has(mesh.geometry) && i%2===0,ivory);
         if (motionSources && mesh.material.map && mesh.geometry.attributes.position.count >= 16 * 225 &&
             i % 3 === 1) recordBloom(mesh, placement);
       }
@@ -167,9 +171,10 @@ export function placePlantings(root, layout = s1, motionSources) {
     );
   }
   // Instance across all tiers by geometry and material from the original studies.
-  for (const { geometry, material, matrices, swayIndices } of batches.values()) {
+  for (const { geometry, material, matrices, swayIndices, passingBlooms } of batches.values()) {
     const mesh = new THREE.InstancedMesh(geometry, material, matrices.length);
     matrices.forEach((matrix,index)=>mesh.setMatrixAt(index,matrix));
+    if(passingBlooms.length)mesh.userData.passingBlooms=passingBlooms;
     if (swayIndices.length) mesh.userData.swayIndices = swayIndices;
     mesh.castShadow = mesh.receiveShadow = true;
     root.add(mesh);
@@ -215,4 +220,24 @@ export function createRoseSway(planting) {
       mesh.instanceMatrix.needsUpdate=true;
     }
   };
+}
+
+
+// Keep each instance's ground position for distance checks and read its current
+// matrix only when a petal is actually released.
+export function getPassingBlooms(planting) {
+  const matrix=new THREE.Matrix4();
+  return planting.children.flatMap(mesh=>{
+    if(!mesh.userData.passingBlooms)return [];
+    mesh.geometry.computeBoundingBox();
+    const center=mesh.geometry.boundingBox.getCenter(new THREE.Vector3());
+    return mesh.userData.passingBlooms.map(([index,ivory])=>{
+      mesh.getMatrixAt(index,matrix);
+      const position=new THREE.Vector3().setFromMatrixPosition(matrix);
+      return {position,ivory,origin(out){
+        mesh.getMatrixAt(index,matrix);
+        return mesh.localToWorld(out.copy(center).applyMatrix4(matrix));
+      }};
+    });
+  });
 }

@@ -7,7 +7,8 @@ import { createForgottenWorld, forgottenView } from "../previews/forgotten-space
 import { createFinalArt, finalLight } from "../previews/forgotten-space/final-art.js";
 import { createDepartedLife } from "../previews/forgotten-space/departed-life.js";
 import { createPlantLife } from "../previews/forgotten-space/plant-life.js";
-import { createRoseSway, getGrowthAssets } from "../previews/forgotten-space/plantings.js";
+import { createPassingPetals } from "./forgotten-passing-petals.js";
+import { createRoseSway, getPassingBlooms, getGrowthAssets } from "../previews/forgotten-space/plantings.js";
 import { createHumanDialogue, humanTiming } from "../previews/forgotten-space/human-dialogue.js";
 import { createMusicTrack } from "./music-track.js";
 import bloomUrl from "./causal-tree-bloom.mp3";
@@ -58,6 +59,8 @@ export function createForgottenRealm({canvas,renderer,avatar,bubble,speech,hud,p
   createFinalArt(world,plantGroup,plants.root)(true);
   const story=createForgottenChoices(world,plantGroup.children[0],getGrowthAssets(),crown,
     rocks.find(rock=>Array.isArray(rock.material)).material[0],motion.releaseTreePetal);
+  const passingPetals=createPassingPetals([...getPassingBlooms(plantGroup),...plants.passingBlooms,...story.passingBlooms],
+    motion.releasePassingPetal);
   const fitPanorama=createPanoramaFrame([...rocks,...scenerySteps,...plantGroup.children.slice(0,2),clock.root]);
   const swayRoses=createRoseSway(plantGroup);
   const exit=createForgottenPortal(false);
@@ -318,6 +321,7 @@ export function createForgottenRealm({canvas,renderer,avatar,bubble,speech,hud,p
     resize();
     story.reset();
     motion.resetCollapse();
+    passingPetals.reset();
     blackout.hidden=true;
     motion.activate();
     life.activate();
@@ -356,6 +360,7 @@ export function createForgottenRealm({canvas,renderer,avatar,bubble,speech,hud,p
     showChoices(false,0);
     blackout.hidden=true;
     motion.resetCollapse();
+    passingPetals.reset();
     motion.deactivate();
     life.deactivate();
     plants.deactivate();
@@ -383,7 +388,7 @@ export function createForgottenRealm({canvas,renderer,avatar,bubble,speech,hud,p
 
   function step(time,elapsed,runningTime,movement,running,blocked){
     clockTime+=runningTime;
-    story.update(runningTime);
+    story.update(runningTime,Boolean(bloomTrack&&!bloomTrack.paused&&!bloomTrack.ended));
     const collapse=story.collapse;
     const collapsing=collapse>=0;
     if(gazeDelay>0){
@@ -425,6 +430,10 @@ export function createForgottenRealm({canvas,renderer,avatar,bubble,speech,hud,p
     const beforeX=p.x,beforeZ=p.z;
     for(let i=0;i<steps;i++)walker.step(vx*dt/steps,vz*dt/steps,dt/steps);
     if(p.grounded)anchor=p.y;
+    if(!blocked&&!panorama&&!collapsing){
+      const canShed=p.grounded&&strength>.025;
+      passingPetals.advance(runningTime,p,canShed?p.x-beforeX:0,canShed?p.z-beforeZ:0,running||touch&&strength>.74);
+    }
     const moved=Math.hypot(p.x-beforeX,p.z-beforeZ)>.001;
     if(moved){
       const turn=Math.atan2(beforeX-p.x,beforeZ-p.z)-avatar.root.rotation.y;

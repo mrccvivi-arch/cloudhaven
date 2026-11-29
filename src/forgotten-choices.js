@@ -150,6 +150,7 @@ export function createForgottenChoices(world, tree, assets, crown, stone, releas
   const cemetery=new THREE.Group();
   cemetery.position.set(64.6,3.2,-2.2);
   root.add(cemetery);
+  const passingBlooms=[];
   const socketsForGraves=[[1.9,-3.8,1.7],[2.65,0,2.3],[1.7,4.0,1.45],
     [-1.5,5.4,1.85],[-1.5,-4.75,1.45],[3.6,2.25,1.05]];
   for(const [i,[x,z,h]] of socketsForGraves.entries()){
@@ -170,6 +171,10 @@ export function createForgottenChoices(world, tree, assets, crown, stone, releas
       const decoration=rose(cemetery,[assets.r4,assets.r4Wilt,assets.r4Ivory][i/2]);
       decoration.position.set(x+.88,.02,z-.46);
       decoration.scale.setScalar(.48);
+      if(i!==2)passingBlooms.push({
+        position:decoration.getWorldPosition(new THREE.Vector3()),ivory:i===4,
+        origin(out){return decoration.localToWorld(out.set(0,1.68,0));},
+      });
     }
   }
 
@@ -202,12 +207,13 @@ export function createForgottenChoices(world, tree, assets, crown, stone, releas
     }
     return gift;
   });
-  let bloom=-1, collapse=-1, giftCount=0, nextPetal=Infinity, petalIndex=0;
+  let bloom=-1, collapse=-1, giftCount=0, nextPetal=Infinity, petalIndex=0, shower=false;
 
   function reset(){
     bloom=collapse=-1;
     giftCount=petalIndex=0;
     nextPetal=Infinity;
+    shower=false;
     crown.intensity=0;
     sword.position.copy(swordBase);
     crack.forEach((segment,i)=>segment.visible=i<2);
@@ -220,7 +226,7 @@ export function createForgottenChoices(world, tree, assets, crown, stone, releas
   function touchTree(){
     if(bloom>=0)return false;
     bloom=0;
-    nextPetal=10;
+    nextPetal=5.7;
     return true;
   }
   function offer(){
@@ -235,7 +241,7 @@ export function createForgottenChoices(world, tree, assets, crown, stone, releas
     giftCount++;
     return true;
   }
-  function update(dt){
+  function update(dt,scored=false){
     if(bloom>=0){
       const wasOpening=bloom<15.1;
       bloom+=dt;
@@ -245,10 +251,21 @@ export function createForgottenChoices(world, tree, assets, crown, stone, releas
       crackPaint.opacity=.63+.32*smooth(bloom,0,3)-.36*smooth(bloom,8,14);
       crack.forEach((segment,i)=>segment.visible=bloom>=i*.36||i<2);
       if(wasOpening)updateCrown(bloom);
-      if(collapse<0 && bloom>=nextPetal){
-        const flower=blossoms[petalIndex++%blossoms.length];
-        if(flower)releasePetal(tree.localToWorld(point.copy(flower.socket)),flower.ivory);
-        nextPetal=bloom+5.8;
+      const opening=bloom<15.1;
+      const firstShower=!opening&&!shower;
+      if(collapse<0&&(firstShower||bloom>=nextPetal)){
+        const count=firstShower?6:1;
+        for(let i=0;i<count;i++){
+          for(let tries=0;tries<blossoms.length;tries++){
+            const flower=blossoms[petalIndex++*71%blossoms.length];
+            if(bloom<flower.delay+1.4)continue;
+            point.copy(flower.socket).y+=.37*flower.size;
+            releasePetal(tree.localToWorld(point),flower.ivory,!opening&&petalIndex%19===0);
+            break;
+          }
+        }
+        if(firstShower)shower=true;
+        nextPetal=bloom+(opening?2.25:scored?1.55:3.15);
       }
     }
     for(const gift of gifts)if(gift.visible&&gift.userData.age<2.4){
@@ -266,7 +283,7 @@ export function createForgottenChoices(world, tree, assets, crown, stone, releas
     }
   }
   reset();
-  return {reset,update,treeAnchor,treeHit,flowerAnchor,swordAnchor,touchTree,offer,
+  return {reset,update,passingBlooms,treeAnchor,treeHit,flowerAnchor,swordAnchor,touchTree,offer,
     cemeteryCenter:cemetery.localToWorld(new THREE.Vector3(0,0,0)),
     get opening(){return bloom>=0&&bloom<15.1;},
     get treeTouched(){return bloom>=0;},

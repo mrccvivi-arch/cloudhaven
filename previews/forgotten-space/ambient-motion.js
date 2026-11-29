@@ -78,7 +78,7 @@ function animateLitter(slot, seconds, layout) {
   const floor = slot.free ? -Infinity : visibleGround(layout,x,z,mesh.position.y+.02);
   mesh.position.set(x,y,z);
   mesh.rotation.set(.47+.76*Math.sin(age*.71+slot.seed),slot.seed+.30*age,.38*Math.sin(age*.84-slot.seed));
-  mesh.material.opacity = smoothstep(age,0,.7)*(Number.isFinite(floor) ? 1 : 1-smoothstep(u,.77,1));
+  mesh.material.opacity = smoothstep(age,0,.7)*(Number.isFinite(floor) ? 1 : 1-smoothstep(u,slot.fadeStart??.77,1));
   if (y <= floor+.060) {
     mesh.position.y = floor+.060;
     slot.landed = seconds;
@@ -137,13 +137,25 @@ export function createAmbientMotion(root, sources, layout, random = seeded(Math.
   });
   const { geometry, material } = sources.bluePetal;
   const blue = onePetal(geometry,14), gold = onePetal(geometry,19);
-  const petals = Array.from({length:8}, () => {
+  function petalSlot(){
     const mesh = new THREE.Mesh(blue,pooledMaterial(material));
     mesh.visible = false;
     group.add(mesh);
     return { mesh, origin: new THREE.Vector3() };
-  });
+  }
+  const petals=Array.from({length:8},petalSlot);
 
+  const treePetals=[], passingPetals=[];
+  const lightPetal=new THREE.Color(0xceaa6f);
+  const ivoryPetal=sources.ivoryMaterial??material;
+  const bluePetal=material;
+  const ivoryTint=new THREE.Color(0xf5e5cf), blueTint=new THREE.Color(0x9db3e5);
+  const flowerGeometry=exploration?geometry.clone():null;
+  if(flowerGeometry){
+    flowerGeometry.computeBoundingBox();
+    const center=flowerGeometry.boundingBox.getCenter(new THREE.Vector3());
+    flowerGeometry.translate(-center.x,-center.y,-center.z);
+  }
   const floatPearls=exploration?createPearls(group):null;
   const floating=exploration?sources.shards.map(mesh=>({
     mesh, y:mesh.position.y, yaw:mesh.rotation.y, roll:mesh.rotation.z,
@@ -249,7 +261,7 @@ export function createAmbientMotion(root, sources, layout, random = seeded(Math.
 
   function deactivate() {
     active = false;
-    for (const {mesh} of [...shards,...petals]) mesh.visible = false;
+    for (const {mesh} of [...shards,...petals,...treePetals,...passingPetals]) mesh.visible = false;
     extraPetals.length = 0;
     secondRock = undefined;
   }
@@ -268,12 +280,12 @@ export function createAmbientMotion(root, sources, layout, random = seeded(Math.
     if(exploration){releasePetal(6);releasePetal(9);}
     moveStairs();
     for (const slot of petals) if (slot.mesh.visible) animateLitter(slot,seconds,layout);
-    if(treePetal?.mesh.visible)animateLitter(treePetal,seconds,layout);
+
   }
-  let collapseRocks, treePetal;
+  let collapseRocks;
   function resetCollapse(){
     if(collapseRocks)for(const mesh of collapseRocks)mesh.visible=false;
-    if(treePetal)treePetal.mesh.visible=false;
+    for(const {mesh} of [...treePetals,...passingPetals])mesh.visible=false;
     collapseAt.setScalar(Infinity);
   }
   const collapseAt=new THREE.Vector3().setScalar(Infinity);
@@ -302,24 +314,46 @@ export function createAmbientMotion(root, sources, layout, random = seeded(Math.
       mesh.scale.setScalar(.22+i%4*.10);
     });
   }
-  function releaseTreePetal(origin,ivory) {
-    if(!treePetal){
-      const mesh=new THREE.Mesh(blue,pooledMaterial(material));
-      mesh.name="因果树落花";
-      mesh.visible=false;
-      group.add(mesh);
-      treePetal={mesh,origin:new THREE.Vector3()};
+  function spillPetal(pool, limit, origin, ivory, tree, dx, dz, flower=false) {
+    if(!active)return false;
+    let slot=pool.find(({mesh})=>!mesh.visible);
+    if(!slot&&pool.length<limit){
+      slot=petalSlot();
+      slot.mesh.name=tree?"因果树落花":"玫瑰感应落花";
+      slot.mesh.material.forceSinglePass=true;
+      pool.push(slot);
     }
-    if(treePetal.mesh.visible)return;
-    const slot=releasePetal(0,true,[origin.x,origin.y,origin.z],treePetal);
+    if(!slot)slot=pool.reduce((oldest,item)=>item.start<oldest.start?item:oldest);
+    const {mesh}=slot;
+    const petalMaterial=mesh.material;
+    const gilded=tree&&!flower&&random()<.11;
+    // Match the existing renderer's per-object opacity without cloning materials on release.
+    const paint=ivory&&!gilded?ivoryPetal:bluePetal;
+    petalMaterial.color.copy(gilded?lightPetal:paint.color);
+    petalMaterial.emissive?.setHex(gilded?0x856331:0);
+    if(!gilded)petalMaterial.color.lerp(ivory?ivoryTint:blueTint,.33);
+    petalMaterial.map=paint.map??null;
+    mesh.geometry=flower?flowerGeometry:gilded?gold:blue;
+    mesh.scale.setScalar(flower?.79:tree?between(1.85,3.15):between(1.05,1.78));
     slot.origin.copy(origin);
-    slot.mesh.material.map=ivory? sources.ivoryMaterial.map : material.map;
-    slot.mesh.position.copy(origin);
-    slot.drop=9.5;
-    slot.duration=7;
+    slot.dx=dx+between(-1,1)*(tree?2.4:.8);
+    slot.dz=dz+between(-1,1)*(tree?2.4:.8);
+    const floor=visibleGround(layout,origin.x+slot.dx,origin.z+slot.dz,origin.y-.12);
+    slot.drop=Number.isFinite(floor)?Math.max(.6,origin.y-floor-.05):tree?between(13,20):between(4,8);
+    slot.duration=tree?between(7.4,12.2):between(2.5,4.7);
+    slot.fadeStart=Number.isFinite(floor)?.68:.78;
+    slot.start=seconds;
+    slot.seed=between(0,tau);
     slot.free=true;
-    slot.mesh.material.color.setHex(ivory?0xe0d2be:0x354665);
+    slot.landed=undefined;
+    mesh.position.copy(origin);
+    mesh.rotation.set(.4,slot.seed,.28);
+    mesh.material.opacity=0;
+    mesh.visible=true;
+    return true;
   }
+  const releaseTreePetal=(origin,ivory,flower)=>spillPetal(treePetals,24,origin,ivory,true,0,0,flower);
+  const releasePassingPetal=(origin,ivory,dx,dz)=>spillPetal(passingPetals,12,origin,ivory,false,dx,dz);
   function update(dt,eventDelta=dt,generate=true) {
     if (!active) return;
     stairTime += dt;
@@ -369,9 +403,10 @@ export function createAmbientMotion(root, sources, layout, random = seeded(Math.
     }
     for (const slot of shards) if (slot.mesh.visible) animateRock(slot);
     for (const slot of petals) if (slot.mesh.visible) animateLitter(slot,seconds,layout);
-    if(treePetal?.mesh.visible)animateLitter(treePetal,seconds,layout);
+    for(const pool of [treePetals,passingPetals])for(const slot of pool)
+      if(slot.mesh.visible)animateLitter(slot,seconds,layout);
   }
-  return { group, tilt, turn, activate, deactivate, update, collapse, releaseTreePetal, resetCollapse };
+  return { group, tilt, turn, activate, deactivate, update, collapse, releaseTreePetal, releasePassingPetal, resetCollapse };
 }
 
 export function createPlantLitter(root, layout, roses, leaves, random, exploration=false) {

@@ -327,6 +327,11 @@ export function createPlantLife(parent, layout, assets, canopy, random = Math.ra
     gazeShoot=time+8.9;
   }
 
-  return {root,activate,deactivate,advance,observeTree,trigger,setSpeed(value){if([1,5,10].includes(value))speed=value;},
+  const passingBlooms=pool.map(slot=>({
+    position:slot.root.position,ivory:slot.ivory,
+    eligible:()=>slot.root.visible&&slot.state==="open",
+    origin(out){return slot.root.localToWorld(out.set(.02,1.68,-.02));},
+  }));
+  return {root,activate,deactivate,advance,observeTree,passingBlooms,trigger,setSpeed(value){if([1,5,10].includes(value))speed=value;},
     setPaused(value){paused=value;}};
 }
