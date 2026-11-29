@@ -75,7 +75,7 @@ function animateLitter(slot, seconds, layout) {
   const x = slot.origin.x+slot.dx*u+.16*flutter*drift;
   const z = slot.origin.z+slot.dz*u+.09*flutter*drift;
   const y = slot.origin.y-slot.drop*(.81*u+.19*u*u)+.065*flutter*Math.sin(Math.PI*u);
-  const floor = visibleGround(layout,x,z,mesh.position.y+.02);
+  const floor = slot.free ? -Infinity : visibleGround(layout,x,z,mesh.position.y+.02);
   mesh.position.set(x,y,z);
   mesh.rotation.set(.47+.76*Math.sin(age*.71+slot.seed),slot.seed+.30*age,.38*Math.sin(age*.84-slot.seed));
   mesh.material.opacity = smoothstep(age,0,.7)*(Number.isFinite(floor) ? 1 : 1-smoothstep(u,.77,1));
@@ -86,6 +86,34 @@ function animateLitter(slot, seconds, layout) {
     slot.landingZ = mesh.rotation.z;
     slot.landingOpacity = mesh.material.opacity;
   }
+}
+
+const pearlPositions = [
+  [19,-3,18],[21,6,22],[24,10,10],[-48,-7,20],[-40,2,30],
+  [33,-9,36],[54,-4,27],[60,1,24],[15,16,-28],[-8,10,-29],
+];
+const petalEdges = [[72,6,17],[69,7,24],[24,6,13],[74,8,7]];
+
+function createPearls(group) {
+  const material = new THREE.MeshStandardMaterial({
+    color: 0xe3d9c9, roughness:.28, metalness:.23,
+  });
+  const pearls = new THREE.InstancedMesh(new THREE.SphereGeometry(1,9,7),material,pearlPositions.length);
+  pearls.name = "S9.1 漂浮的珍珠";
+  pearls.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  pearls.frustumCulled = false;
+  group.add(pearls);
+  const pose = new THREE.Object3D();
+  return time=>{
+    pearlPositions.forEach(([x,y,z],i)=>{
+      const phase=i*2.399, age=time*(.27+i*.006)+phase;
+      pose.position.set(x+1.30*Math.sin(age),y+1.1*Math.sin(age*.83+phase),z+.95*Math.cos(age*.72));
+      pose.scale.setScalar(.16 + .50*((i*7)%11)/10);
+      pose.updateMatrix();
+      pearls.setMatrixAt(i,pose.matrix);
+    });
+    pearls.instanceMatrix.needsUpdate=true;
+  };
 }
 
 export function createAmbientMotion(root, sources, layout, random = seeded(Math.random()*0x7fffffff), exploration=false) {
@@ -115,11 +143,15 @@ export function createAmbientMotion(root, sources, layout, random = seeded(Math.
     return { mesh, origin: new THREE.Vector3() };
   });
 
-  let seconds = 0, stairTime=0, nextRock, nextPetal, secondRock, extraPetals = [];
+  const floatPearls=exploration?createPearls(group):null;
+  const floating=exploration?sources.shards.map(mesh=>({
+    mesh, y:mesh.position.y, yaw:mesh.rotation.y, roll:mesh.rotation.z,
+  })):[];
+  let seconds = 0, stairTime=0, nextRock, nextPetal, secondRock, nextRisingRock, nextRisingPetals, extraPetals = [];
   let active = false;
 
-  function releaseRock() {
-    const slot = shards.find(({mesh}) => !mesh.visible);
+  function releaseRock(up = false) {
+    const slot = shards.find(({mesh},index) => !mesh.visible && (!exploration || (up ? index===2 : index<2)));
     if (!slot) return;
     const source = pick(sources.shards);
     const { mesh } = slot;
@@ -127,12 +159,13 @@ export function createAmbientMotion(root, sources, layout, random = seeded(Math.
     mesh.scale.setScalar(between(.30,.53));
     // Copies emerge a short distance beyond the permanent fracture, over empty space.
     const side = Math.sign(source.position.x);
-    slot.origin.copy(source.position).add(new THREE.Vector3(side*between(.65,1.8), -.36, between(-1.4,.8)));
+    slot.origin.copy(source.position).add(new THREE.Vector3(side*between(.65,1.8), up?-12:-.36, between(-1.4,.8)));
+    slot.up = up;
     slot.rotation.copy(source.rotation);
     slot.dx = side*between(.65,2.1);
     slot.dz = between(-1.8,1.1);
     slot.spin = between(-.39,.37);
-    slot.life = between(9,13.5);
+    slot.life = up?between(11,16):between(9,13.5);
     slot.start = seconds;
     mesh.position.copy(slot.origin);
     mesh.rotation.copy(slot.rotation);
@@ -141,18 +174,18 @@ export function createAmbientMotion(root, sources, layout, random = seeded(Math.
   }
 
   const giants = sources.blooms.filter(source => source.giant);
-  function releasePetal(age = 0) {
-    const slot = petals.find(({mesh}) => !mesh.visible);
+  function releasePetal(age = 0, rise = false, edge) {
+    const slot = petals.find(({mesh},index) => !mesh.visible && (!exploration || (rise ? index>=5 : index<5)));
     if (!slot) return;
     const source = pick(random()<.41 && giants.length ? giants : sources.blooms);
     const { mesh } = slot;
-    const ivory = source.ivory && sources.ivoryMaterial;
+    const ivory = (exploration ? random()<.34 : source.ivory) && sources.ivoryMaterial;
     mesh.material.map = ivory ? sources.ivoryMaterial.map : material.map;
     mesh.material.color.setHex(ivory ? 0xe0d2be : 0xffffff);
     mesh.geometry = !ivory && random()<.11 ? gold : blue;
     mesh.scale.setScalar((source.giant ? 2.3 : 1.16)*between(.88,1.22));
     slot.start = seconds-age;
-    slot.duration = between(7,13.6);
+    slot.duration = exploration?between(12,19):between(7,13.6);
     slot.hold = between(3.3,5.9);
     slot.seed = between(0,tau);
     slot.dx = between(-1.31,1.31);
@@ -161,6 +194,17 @@ export function createAmbientMotion(root, sources, layout, random = seeded(Math.
     slot.origin.copy(source.origin).add(new THREE.Vector3(Math.cos(slot.seed)*spread,-.04,Math.sin(slot.seed)*spread));
     const floor = visibleGround(layout,slot.origin.x,slot.origin.z,slot.origin.y-.16);
     slot.drop = Math.max(.8,Number.isFinite(floor) ? slot.origin.y-floor+.38 : between(4.5,9.1));
+    slot.free = exploration;
+    if(exploration){
+      slot.origin.fromArray(edge ?? pick(petalEdges));
+      slot.origin.x+=between(-.65,.8);
+      slot.origin.y+=between(-.6,.9);
+      slot.origin.z+=between(-.9,.9);
+      slot.dx=between(1.1,3.7);
+      slot.dz=between(1.95,3.5);
+      slot.drop=rise?-between(6,10):between(9,16);
+      mesh.scale.setScalar(between(1.5,2.6));
+    }
     slot.landed = undefined;
     mesh.position.copy(slot.origin);
     mesh.rotation.set(.4,slot.seed,.28);
@@ -194,7 +238,8 @@ export function createAmbientMotion(root, sources, layout, random = seeded(Math.
     const elapsed = Math.max(0,age-1.45);
     const fall = elapsed/Math.max(1,slot.life-1.45);
     const detach = smootherstep(age,1.38,3.1);
-    mesh.position.set(slot.origin.x+slot.dx*detach,slot.origin.y-.49*elapsed-.255*elapsed**2,slot.origin.z+slot.dz*detach);
+    const lift=slot.up?17*smootherstep(age,0,slot.life):-.49*elapsed-.255*elapsed**2;
+    mesh.position.set(slot.origin.x+slot.dx*detach,slot.origin.y+lift,slot.origin.z+slot.dz*detach);
     mesh.rotation.set(slot.rotation.x+slot.spin*fall,slot.rotation.y+.70*slot.spin*elapsed,slot.rotation.z+.24*fall);
     for (const material of mesh.material) material.opacity = smoothstep(age,0,1.40)*(1-smoothstep(fall,.49,1));
   }
@@ -210,9 +255,15 @@ export function createAmbientMotion(root, sources, layout, random = seeded(Math.
     if (active) return;
     active = true;
     nextRock = seconds + between(5.9,12.5);
-    nextPetal = seconds + between(8,20);
+    nextPetal = seconds + (exploration?between(2.7,4.3):between(8,20));
+    if(exploration){
+      nextRisingRock = seconds + between(13,21);
+      nextRisingPetals = seconds + between(30,46);
+      floatPearls(seconds);
+    }
     // One petal may already be descending on entry; nothing is tied to the character.
     releasePetal(between(1.1,2.8));
+    if(exploration){releasePetal(6);releasePetal(9);}
     moveStairs();
     for (const slot of petals) if (slot.mesh.visible) animateLitter(slot,seconds,layout);
   }
@@ -221,6 +272,26 @@ export function createAmbientMotion(root, sources, layout, random = seeded(Math.
     stairTime += dt;
     seconds += eventDelta;
     moveStairs();
+    floatPearls?.(seconds);
+    floating.forEach(({mesh,y,yaw,roll},i)=>{
+      const phase=seconds*(.16+i*.026)+i*1.56;
+      mesh.position.y=y+.67*Math.sin(phase);
+      mesh.rotation.y=yaw+seconds*(i%2?.13:-.09);
+      mesh.rotation.z=roll+.13*Math.cos(phase*.74);
+    });
+    if(exploration){
+      for(const slot of shards)if(slot.mesh.visible && seconds-slot.start>=slot.life)slot.mesh.visible=false;
+      for(const slot of petals)if(slot.mesh.visible && seconds-slot.start>=slot.duration)slot.mesh.visible=false;
+    }
+    if(exploration&&seconds>=nextRisingRock){
+      releaseRock(true);
+      nextRisingRock=seconds+between(24,40);
+    }
+    if(exploration&&seconds>=nextRisingPetals){
+      const edge=pick(petalEdges);
+      for(let i=0;i<3;i++)releasePetal(i*.45,true,edge);
+      nextRisingPetals=seconds+between(30,60);
+    }
     if (seconds >= nextRock) {
       releaseRock();
       nextRock = seconds+between(15,35);
@@ -233,9 +304,9 @@ export function createAmbientMotion(root, sources, layout, random = seeded(Math.
     if (seconds >= nextPetal) {
       releasePetal();
       const draw = random();
-      if (draw<.54) extraPetals.push(seconds+between(.7,1.85));
-      if (draw<.11) extraPetals.push(seconds+between(2.2,2.9));
-      nextPetal = seconds+between(8,20);
+      if (!exploration && draw<.54) extraPetals.push(seconds+between(.7,1.85));
+      if (!exploration && draw<.11) extraPetals.push(seconds+between(2.2,2.9));
+      nextPetal = seconds+(exploration?between(2.8,5.1):between(8,20));
     }
     while (extraPetals.length && extraPetals[0] <= seconds) {
       releasePetal();

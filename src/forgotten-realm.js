@@ -7,7 +7,7 @@ import { createForgottenWorld, forgottenView } from "../previews/forgotten-space
 import { createFinalArt, finalLight } from "../previews/forgotten-space/final-art.js";
 import { createDepartedLife } from "../previews/forgotten-space/departed-life.js";
 import { createPlantLife } from "../previews/forgotten-space/plant-life.js";
-import { getGrowthAssets } from "../previews/forgotten-space/plantings.js";
+import { createRoseSway, getGrowthAssets } from "../previews/forgotten-space/plantings.js";
 import { createHumanDialogue, humanTiming } from "../previews/forgotten-space/human-dialogue.js";
 import { bindHumanMusic } from "../previews/forgotten-space/human-music.js";
 import { expandForgottenCanopy } from "./forgotten-canopy.js";
@@ -54,6 +54,7 @@ export function createForgottenRealm({canvas,renderer,avatar,bubble,speech,hud,p
   const plants=createPlantLife(world,s2,getGrowthAssets(),canopy,Math.random,true);
   createFinalArt(world,plantGroup,plants.root)(true);
   const fitPanorama=createPanoramaFrame([...rocks,...scenerySteps,...plantGroup.children.slice(0,2),clock.root]);
+  const swayRoses=createRoseSway(plantGroup);
   const exit=createForgottenPortal(false);
   world.add(exit.root);
   const contact=new THREE.Mesh(new THREE.PlaneGeometry(2.2,2.2),new THREE.ShaderMaterial({
@@ -260,14 +261,16 @@ export function createForgottenRealm({canvas,renderer,avatar,bubble,speech,hud,p
   }
 
   function step(time,elapsed,runningTime,movement,running,blocked){
-    const ambientDelta=Math.min(.25,runningTime);
-    clockTime+=ambientDelta;
-    motion.update(runningTime,ambientDelta);
-    life.advance(ambientDelta);
+    clockTime+=runningTime;
+    motion.update(runningTime);
+    swayRoses(runningTime);
     const p=walker.player;
     // The first buds wait for the entrance fade, including on slow devices.
     if(!blocked)revealed=true;
-    if(revealed)plants.advance(runningTime,camera,p);
+    if(revealed){
+      life.advance(runningTime);
+      plants.advance(runningTime,camera,p);
+    }
     const [x,z]=blocked||panorama?[0,0]:movement;
     const strength=Math.hypot(x,z);
     if(gazing&&strength>.075)setGaze(false);

@@ -56,6 +56,8 @@ export function placePlantings(root, layout = s1, motionSources) {
   cameraVolumes.push({ x: inverted[0], z: inverted[2], bottom: inverted[1] - 13, top: inverted[1] + .2, radius: 1.31 });
 
   const open = roses[7], dying = roses[5], oilGarden = roses[8];
+  const growth = getGrowthAssets();
+  const live = new Set([growth.r4,growth.r4Ivory,growth.r4Bud].flat().map(part=>part.geometry));
   const batches = new Map();
   const pose = new THREE.Object3D();
   const sourcePose = new THREE.Matrix4();
@@ -74,18 +76,20 @@ export function placePlantings(root, layout = s1, motionSources) {
     const ivory = Boolean(mesh.material.map && mesh.material.vertexColors && mesh.geometry.attributes.position.count === 23 * 225);
     motionSources.blooms.push({ origin, giant, ivory });
   }
-  function batch(source, matrix, simplified = false) {
+  function batch(source, matrix, simplified = false, sway = false) {
     if (simplified && !reduced.has(source.geometry)) reduced.set(source.geometry, gardenDetail(source.geometry));
     const key = simplified ? reduced.get(source.geometry) : source.geometry;
-    if (!batches.has(key)) batches.set(key, { geometry: key, material: source.material, matrices: [] });
-    batches.get(key).matrices.push(matrix);
+    if (!batches.has(key)) batches.set(key, { geometry: key, material: source.material, matrices: [], swayIndices: [] });
+    const entry = batches.get(key);
+    if (sway) entry.swayIndices.push(entry.matrices.length);
+    entry.matrices.push(matrix);
   }
   function individual(model, position, rotation, scale) {
     pose.position.set(...position);
     pose.rotation.set(...rotation);
     pose.scale.setScalar(scale);
     pose.updateMatrix();
-    for (const mesh of model.children) batch(mesh, pose.matrix.clone());
+    for (const mesh of model.children) batch(mesh, pose.matrix.clone(), false, model===open);
     recordBloom(model.children[1], pose.matrix, scale > 4);
   }
   function bank(x,y,z,angle,scale,keep = 1) {
@@ -99,7 +103,7 @@ export function placePlantings(root, layout = s1, motionSources) {
         sourceScale.setFromMatrixScale(sourcePose);
         if (sourceScale.y > 4 || (keep < 1 && (i * .618) % 1 > keep)) continue;
         const placement = sourcePose.clone().premultiply(pose.matrix);
-        batch(mesh, placement, true);
+        batch(mesh, placement, true, live.has(mesh.geometry) && i%2===0);
         if (motionSources && mesh.material.map && mesh.geometry.attributes.position.count >= 16 * 225 &&
             i % 3 === 1) recordBloom(mesh, placement);
       }
@@ -159,9 +163,10 @@ export function placePlantings(root, layout = s1, motionSources) {
     );
   }
   // Instance across all tiers by geometry and material from the original studies.
-  for (const { geometry, material, matrices } of batches.values()) {
+  for (const { geometry, material, matrices, swayIndices } of batches.values()) {
     const mesh = new THREE.InstancedMesh(geometry, material, matrices.length);
     matrices.forEach((matrix,index)=>mesh.setMatrixAt(index,matrix));
+    if (swayIndices.length) mesh.userData.swayIndices = swayIndices;
     mesh.castShadow = mesh.receiveShadow = true;
     root.add(mesh);
   }
@@ -178,4 +183,32 @@ function prepareRoseAssets() {
 
 export function getGrowthAssets() {
   return prepareRoseAssets().growth;
+}
+
+export function createRoseSway(planting) {
+  const matrix = new THREE.Matrix4(), tilt = new THREE.Matrix4(), angles = new THREE.Euler();
+  const parts = planting.children.filter(mesh=>mesh.userData.swayIndices).map(mesh=>{
+    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    const roses = mesh.userData.swayIndices.map(index=>{
+      mesh.getMatrixAt(index, matrix);
+      const [x,,z] = matrix.elements.slice(12,15);
+      const scale = Math.hypot(matrix.elements[4],matrix.elements[5],matrix.elements[6]);
+      return {index, base:matrix.clone(), phase:x*.73+z*.41, amplitude:scale>4?.13:.086};
+    });
+    return {mesh,roses};
+  });
+  let seconds = 0, lastPose = -Infinity;
+  return dt=>{
+    seconds += dt;
+    if(seconds-lastPose<.045)return;
+    lastPose = seconds;
+    for(const {mesh,roses} of parts){
+      for(const {index,base,phase,amplitude} of roses){
+        angles.set(amplitude*Math.sin(seconds*.74+phase),.018*Math.sin(seconds*.39+phase),
+          amplitude*.66*Math.sin(seconds*.59+phase*1.17));
+        mesh.setMatrixAt(index,matrix.copy(base).multiply(tilt.makeRotationFromEuler(angles)));
+      }
+      mesh.instanceMatrix.needsUpdate=true;
+    }
+  };
 }

@@ -4,7 +4,7 @@ import { bellDiameter, makeJelly } from "../forgotten-life/jellies.js";
 
 const { lerp, smootherstep } = THREE.MathUtils;
 
-const curve = points => new THREE.CatmullRomCurve3(points.map(point => new THREE.Vector3(...point)));
+const curve = (points, closed = false) => new THREE.CatmullRomCurve3(points.map(point => new THREE.Vector3(...point)), closed);
 // The clock routes stay on opposite sides of its dial. The northern route clears
 // the ring from above; the low pass is over the gap south of the central terrace.
 export const birdRoutes = [
@@ -15,14 +15,20 @@ export const birdRoutes = [
 ];
 
 // A low pass crosses the initial outlook in front of the clock and above the terrace.
-const entrySolo = curve([[-10,10,1],[-2,9,4],[8,8.7,6],[23,13,9],[49,19,24]]);
+const entrySolo = curve([[-12,8,-1],[-5,7,4],[5,8,4],[22,13,9],[49,19,24]]);
 const entryFlock = curve([[-17,22,-9],[-1,12,-1],[12,9.7,3],[29,14,9],[61,28,24]]);
 const shorterBirdRoutes = birdRoutes.map(route => new THREE.CatmullRomCurve3(
   Array.from({length:7},(_,i)=>route.getPointAt(.23+i*.093)),
 ));
+const islandFlights = [
+  entrySolo, entryFlock,
+  curve([[-48,27,-52],[-19,24,-46],[10,29,-39],[36,32,-32],[74,35,-21]]),
+  curve([[78,13,25],[56,14,36],[24,11,43],[-7,10,40],[-46,16,47]]),
+  shorterBirdRoutes[1],
+];
 export const explorationLife = {
-  solo:[15,30], flock:[45,90], giant:[90,180],
-  entrySolo:[8,15], entryFlock:[30,47], entryGiant:[20,34],
+  solo:[15,25], flock:[30,60], giant:[40,70],
+  entrySolo:[5.2,7.5], entryFlock:[30,42], entryGiant:[20,34],
 };
 
 const drifts = [
@@ -31,6 +37,15 @@ const drifts = [
   { ratio: .63, phase: 2.13, start: .54, path: curve([[-58,-7,9],[-55,-15,18],[-50,-20,28],[-48,-24,40],[-45,-36,66]]) },
   { ratio: 1.32, phase: .63, start: .32, path: curve([[67,14,43],[63,6,43],[61,-4,47],[57,-8,52],[61,-25,63]]) },
   { ratio: 2.7, phase: 1.49, start: .51, path: curve([[14,-34,91],[13,-22,91],[17,-16,95],[22,-19,103],[34,-28,112]]) },
+];
+
+// Closed paths keep the five smaller bells in motion without hiding or respawning at a turn.
+const islandDrifts = [
+  curve([[20,2,17],[23,7,8],[24,13,21],[20,12,33],[20,-8,32]],true),
+  curve([[22,5,-57],[24,15,-47],[20,23,-32],[18,9,-26],[22,-8,-44]],true),
+  curve([[-52,10,4],[-50,7,16],[-50,-7,29],[-55,-12,41],[-59,0,18]],true),
+  curve([[69,12,28],[65,5,32],[62,-10,40],[68,-16,54],[75,1,40]],true),
+  curve([[10,-19,87],[-6,-9,89],[-21,-5,76],[-23,-25,66],[-3,-32,85]],true),
 ];
 
 // Wide corridors reserve room for the dome and the full sweep of the tentacles.
@@ -116,7 +131,7 @@ export function createDepartedLife(parent, moonHeight, random = Math.random, exp
   const previousPaths = {solo: -1, flock: -1, giant: -1};
   const opening = {solo:false,flock:false,giant:false};
   const windowFor = kind => exploration ? explorationLife[kind] : {solo:[25,50],flock:[60,120],giant:[120,240]}[kind];
-  const glideDuration = path => exploration ? path.getLength()/between(.72,1.05) : between(115,191);
+  const glideDuration = path => exploration ? path.getLength()/between(.84,1.23) : between(115,191);
 
   function pathIndex(kind, count) {
     const prev = previousPaths[kind];
@@ -132,20 +147,20 @@ export function createDepartedLife(parent, moonHeight, random = Math.random, exp
       const first=!manual && opening.giant;
       const path = manual ? giantRoutes[manualGiant++ % giantRoutes.length]
         : giantRoutes[first ? 0 : pathIndex(kind,giantRoutes.length)];
-      giant.passage = {path, born: elapsed, duration: between(67,88),
-        start: manual ? .43 : first ? .38 : 0, fade: manual ? 1.8 : first ? 5 : 9};
+      giant.passage = {path, born: elapsed, duration: exploration ? between(30,38) : between(67,88),
+        start: manual ? .43 : first ? .30 : 0, fade: manual ? 1.8 : exploration ? (first ? 3 : 6) : 9};
       giant.poseAt = -Infinity;
     } else {
       const slot = birdSlots[kind];
       if (!slot || slot.passage) return false;
+      const routes = exploration && !manual ? islandFlights : birdRoutes;
       const route = manual ? (kind === "solo" ? 3 : manualFlock++ % birdRoutes.length)
-        : pathIndex(kind,birdRoutes.length);
+        : pathIndex(kind,routes.length);
       const first=!manual && opening[kind];
-      const path = first ? (kind==="solo"?entrySolo:entryFlock)
-        : (exploration&&!manual?shorterBirdRoutes:birdRoutes)[route];
+      const path = first ? (kind==="solo"?entrySolo:entryFlock) : routes[route];
       const duration = exploration ? (kind==="flock"?between(21,27):between(12,15))
         : (kind === "flock" ? between(25,30) : between(21,29));
-      slot.passage = {path, born:elapsed, duration, start:manual ? .40 : first ? .17 : 0, fade:manual || first ? 1.55 : 3.8};
+      slot.passage = {path, born:elapsed, duration, start:manual ? .40 : first ? .17 : 0, fade:manual ? 1.55 : exploration ? (first ? .95 : 2.5) : 3.8};
       slot.poseAt = -Infinity;
     }
     if (!manual) opening[kind]=false;
@@ -166,9 +181,10 @@ export function createDepartedLife(parent, moonHeight, random = Math.random, exp
       solo.passage.born = -between(5,12);
     }
     ordinary.forEach((slot,i) => {
-      const {path,start} = drifts[i];
+      const {start} = drifts[i];
+      const path = exploration ? islandDrifts[i] : drifts[i].path;
       const duration = glideDuration(path);
-      slot.passage = {path, born: -start*duration, duration, start:0, fade:14};
+      slot.passage = {path, born: -start*duration, duration, start:0, fade:14, loop:exploration};
       slot.poseAt = -Infinity;
     });
   }
@@ -184,7 +200,7 @@ export function createDepartedLife(parent, moonHeight, random = Math.random, exp
 
   function advance(dt) {
     if (!active) return;
-    elapsed += Math.min(exploration?.25:.12,Math.max(0,dt));
+    elapsed += Math.max(0,exploration ? dt : Math.min(.12,dt));
     for (const slot of [solo,flock,giant]) {
       const pass = slot.passage;
       if (pass && elapsed >= pass.born + pass.duration*(1-pass.start)) {
@@ -206,7 +222,7 @@ export function createDepartedLife(parent, moonHeight, random = Math.random, exp
     }
     ordinary.forEach((slot,i) => {
       const pass = slot.passage;
-      if (elapsed >= pass.born+pass.duration) {
+      if (!pass.loop && elapsed >= pass.born+pass.duration) {
         slot.passage = {path:drifts[i].path, born:elapsed, duration:glideDuration(pass.path), start:0, fade:14};
         slot.group.visible = false;
       }
@@ -220,12 +236,12 @@ export function createDepartedLife(parent, moonHeight, random = Math.random, exp
       return null;
     }
     const age = elapsed-pass.born;
-    const fraction = pass.start+age/pass.duration;
+    const fraction = pass.loop ? (age/pass.duration)%1 : pass.start+age/pass.duration;
     const progress = Math.min(1,fraction);
     pass.path.getPointAt(slot.hover ? progress+.12*Math.sin(progress*Math.PI*2) : progress,point);
     const distance = point.distanceTo(camera.position);
     const endFade = slot === giant ? 12 : pass.fade;
-    const alpha = smootherstep(age,0,pass.fade) *
+    const alpha = pass.loop ? 1 : smootherstep(age,0,pass.fade) *
       (1-smootherstep(fraction,1-endFade/pass.duration,1));
     // These thresholds affect appearance and animation detail only. The passage
     // itself advances even when no camera is nearby.

@@ -75,7 +75,7 @@ export function createPlantLife(parent, layout, assets, canopy, random = Math.ra
   const litter=createPlantLitter(root,layout,assets,canopy,random,exploration);
   const clip = new THREE.Vector3(), modelPoint = new THREE.Vector3();
   let time=0, active=false, started=false, paused=false, speed=1;
-  let nextLeaf=between(exploration?[20,35]:[19,42]), nextShoot=between(exploration?[22,37]:[35,62]);
+  let nextLeaf=between(exploration?[6,13]:[19,42]), nextShoot=between(exploration?[22,37]:[35,62]);
   let nextSeed=between(timing.renewal), gazeDrop=Infinity,gazeSecondDrop=Infinity,gazeShoot=Infinity;
   let watchedTree=false;
 
@@ -93,6 +93,8 @@ export function createPlantLife(parent, layout, assets, canopy, random = Math.ra
     if(state!=="remains" && (region.filter(item=>item.state!=="remains").length>=liveLimit ||
       pool.filter(item=>item.site && item.state!=="remains").length>=10)) return false;
     slot.site=site;
+    slot.swayPhase=available.point[0]*.73+available.point[1]*.41;
+    slot.root.rotation.x=slot.root.rotation.z=0;
     slot.socket=available.index;
     slot.lengths=Object.fromEntries(Object.entries(timing).map(([key,range])=>[key,between(range)]));
     slot.stageTime = 0;
@@ -226,6 +228,13 @@ export function createPlantLife(parent, layout, assets, canopy, random = Math.ra
         enter(slot,next);
         if(next==="opening")slot.fast=false;
       }
+      if(exploration && slot.state!=="remains"){
+        const amplitude=slot.state==="wilt"?.09*(1-smoothstep(slot.stageTime/slot.duration,0,1)):.09;
+        slot.root.rotation.x=amplitude*Math.sin(time*.74+slot.swayPhase);
+        slot.root.rotation.z=amplitude*.72*Math.sin(time*.59+slot.swayPhase*1.17);
+      }else if(exploration){
+        slot.root.rotation.x=slot.root.rotation.z=0;
+      }
       const changing=slot.state!=="open" && slot.state!=="remains";
       if(slot.lastPose===-Infinity ||
         (changing && time-slot.lastPose >= (camera.position.distanceToSquared(slot.root.position)>43**2?.30:.075))){
@@ -236,8 +245,8 @@ export function createPlantLife(parent, layout, assets, canopy, random = Math.ra
     if(time>=gazeDrop){dropLeaf(true);gazeDrop=Infinity;}
     if(time>=gazeSecondDrop){dropLeaf(true);gazeSecondDrop=Infinity;}
     if(time>=gazeShoot){growLeaf(true,true);gazeShoot=Infinity;}
-    if(time>=nextLeaf){dropLeaf();nextLeaf=time+between(exploration?[25,55]:[38,77]);}
-    if(time>=nextShoot){growLeaf();nextShoot=time+between(exploration?[20,37]:[19,42]);}
+    if(time>=nextLeaf){dropLeaf();nextLeaf=time+between(exploration?[9,17]:[38,77]);}
+    if(time>=nextShoot){growLeaf();nextShoot=time+between(exploration?[11,21]:[19,42]);}
     for(const leaf of leaves)if(leaf.state==="growing"){
       const fraction=(time-leaf.at)/leaf.duration;
       const age=time-leaf.at;
