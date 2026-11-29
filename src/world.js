@@ -4,10 +4,10 @@ import { createWinterWorld } from "./winter-world.js";
 import { SUMMER } from "./summer-layout.js";
 import { createForestRainbow, createSummerIsland } from "./summer-island.js";
 import { addTutorialGlow } from "./object-touch.js";
-import { springGrassBlend, springLightBlend, springPathBlend } from "./spring-layout.js";
+import { FOREST_CREEK_LEVEL, forestCreekHalfWidth, springGrassBlend, springLightBlend, springPathBlend } from "./spring-layout.js";
 import { createSpringGrove } from "./spring-grove.js";
 import * as THREE from "three";
-import { BORDER_ROCKS, BRIDGE_RAMPS, DAILY_WORLD, FOREST_DECOR, GROVE_PATH, GROUND_DECKS, PLATFORMS, ROCK_SCALE, ROUTE, SKY_TREES, TREES, creekZ, railPositions, rawHeight, seeded, terrainHeight } from "./map.js";
+import { BORDER_ROCKS, BRIDGE_RAMPS, SPRING_TERRAIN_PATCH, springTerrainVertex, DAILY_WORLD, FOREST_DECOR, GROVE_PATH, GROUND_DECKS, PLATFORMS, ROCK_SCALE, ROUTE, SKY_TREES, TREES, creekZ, railPositions, rawHeight, seeded, terrainHeight } from "./map.js";
 import { createGinkgo } from "./ginkgo.js";
 import { createPianoModel } from "./piano-model.js";
 import { createCloudHabitat } from "./cloud-house.js";
@@ -216,8 +216,63 @@ function drawBridgeRamp(parent, { xs, heights, y, bridgeZ, landZ }) {
   }
 }
 
+function forestFloor() {
+  const positions = [], indices = [];
+  const { left, right, back, front } = SPRING_TERRAIN_PATCH;
+  function grid(xMin, zMin, xMax, zMax, step, skipPatch, height) {
+    const offset = positions.length / 3, stride = (xMax - xMin) / step + 1;
+    for (let z = zMin; z <= zMax; z += step) {
+      for (let x = xMin; x <= xMax; x += step) positions.push(x, height(x, z), z);
+    }
+    for (let z = zMin; z < zMax; z += step) {
+      for (let x = xMin; x < xMax; x += step) {
+        if (skipPatch && x >= left && x < right && z >= back && z < front) continue;
+        const a = offset + (z - zMin) / step * stride + (x - xMin) / step;
+        const b = a + stride;
+        indices.push(a, b, a + 1, b, b + 1, a + 1);
+      }
+    }
+  }
+  grid(-80, -80, 80, 80, 2, true, rawHeight);
+  grid(left, back, right, front, 1, false, springTerrainVertex);
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setIndex(indices);
+  return geometry;
+}
+
+function addForestCreek(parent) {
+  const positions = [], colors = [], indices = [];
+  const deep = new THREE.Color(0x77b8bc), shallow = new THREE.Color(0xa3cdb4), tint = new THREE.Color();
+  const sides = [-1, -.63, 0, .63, 1];
+  for (let i = 0; i <= 192; i++) {
+    const x = -79.2 + i * .825;
+    const springReach = Math.max(0, 1 - Math.abs(x + 39) / 19);
+    for (const side of sides) {
+      positions.push(x, FOREST_CREEK_LEVEL, creekZ(x) + side * forestCreekHalfWidth(x));
+      tint.copy(deep).lerp(shallow, springReach * Math.abs(side) ** 2 * .8);
+      colors.push(tint.r, tint.g, tint.b);
+    }
+    if (i === 0) continue;
+    const a = i * sides.length;
+    for (let side = 0; side < sides.length - 1; side++) {
+      const b = a + side, c = b - sides.length;
+      indices.push(c, c + 1, b, c + 1, b + 1, b);
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  const creek = new THREE.Mesh(geometry, new THREE.MeshLambertMaterial({ vertexColors: true }));
+  creek.name = "Forest creek";
+  creek.userData.ignoreTouchOcclusion = true;
+  parent.add(creek);
+}
+
 function createGround(parent) {
-  const ground = new THREE.PlaneGeometry(160, 160, 80, 80).rotateX(-Math.PI / 2);
+  const ground = forestFloor();
   const p = ground.attributes.position;
   const nightColors = new Float32Array(p.count * 3);
   const dayColors = new Float32Array(p.count * 3);
@@ -234,10 +289,9 @@ function createGround(parent) {
 
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i), z = p.getZ(i);
-    p.setY(i, rawHeight(x, z));
     color.setHSL(.25 + .015 * Math.sin(x * .1 + z * .06), .26, .46 + .07 * Math.sin(z * .115) * Math.cos(x * .05));
     const spring = springGrassBlend(x, z);
-    const trail = spring ? springPathBlend(x, z) : 0;
+    const trail = spring ? .55 * springPathBlend(x, z) : 0;
     color.lerp(springNight, spring * .72).lerp(springTrailNight, trail * .28);
     color.toArray(nightColors, i * 3);
     const variation = .5 + .22 * Math.sin(x * .107 + z * .14) + .21 * Math.cos(x * .19 - z * .078);
@@ -261,11 +315,7 @@ function createGround(parent) {
   parent.add(new THREE.Mesh(ground, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true })));
   ribbon(parent, ROUTE, 2.5, (x, z) => terrainHeight(x, z) + .06, 0xc9b88a, -2);
   ribbon(parent, GROVE_PATH, 1.05, (x, z) => terrainHeight(x, z) + .05, 0xabb17c, -1);
-  const creek = Array.from({ length: 49 }, (_, i) => {
-    const x = i * 3.3 - 79.2;
-    return [x, creekZ(x)];
-  });
-  ribbon(parent, creek, 4.3, () => -.43, 0x77b8bc);
+  addForestCreek(parent);
 
   const foliage = new Map();
   for (const [low, high, dayLow, dayHigh] of canopyColors) {

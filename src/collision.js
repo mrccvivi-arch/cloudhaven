@@ -47,7 +47,7 @@ const layers = {
       return circle("cherry-trunk", tree, tree.size * CHERRY_TRUNK_RADIUS, y - .18, y + tree.size * CHERRY_FORK_HEIGHT);
     }),
     ...[...SPRING_BOULDERS, SPRING_REST_ROCK].map((rock) => {
-      const y = terrainHeight(rock.x, rock.z) - .16;
+      const y = terrainHeight(rock.x, rock.z) - .16 + (rock.lift ?? 0);
       return box("rock", { ...rock, y: y + rock.height / 2, w: rock.sx * 1.63,
         d: rock.sz * 1.63, h: rock.height }, rock.yaw);
     }),

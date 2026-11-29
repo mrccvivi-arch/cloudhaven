@@ -11,7 +11,7 @@ import { springPoint } from "../src/spring-layout.js";
 
 const outside = { ...springPoint(36, 14), layer: "ground", grounded: true };
 const inside = { ...springPoint(42, 14), layer: "ground", grounded: true };
-const bank = { ...springPoint(71.6, 5.45), layer: "ground", grounded: true };
+const bank = { ...springPoint(74.1, 8.15), layer: "ground", grounded: true };
 bank.y = terrainHeight(bank.x, bank.z);
 
 const flags = (time, others = {}) => ({

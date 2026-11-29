@@ -3,10 +3,10 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { createFallingFoliage } from "./falling-foliage.js";
 import { seeded, terrainHeight } from "./map.js";
-import { CHERRY_FORK_HEIGHT, CHERRY_TRUNK_RADIUS, SPRING_BOULDERS, SPRING_FALLS, SPRING_MEADOW, SPRING_POOL, SPRING_REST_ROCK, SPRING_TREES, springPoint, springWaterDepth } from "./spring-layout.js";
+import { CHERRY_FORK_HEIGHT, CHERRY_TRUNK_RADIUS, SPRING_BOULDERS, SPRING_FALLS, SPRING_MEADOW, SPRING_OUTLET_RANGE, SPRING_POOL, SPRING_REST_ROCK, SPRING_TREES, poolEdgeScale, springOutlet, springPoint, springWaterDepth } from "./spring-layout.js";
 
 const blossomColors = [0xeb9fba, 0xf4aec6, 0xf9bfd2, 0xfbd1df, 0xffe2e9, 0xffefe9];
-const stoneColors = [0x859a9a, 0x91a4a1, 0xa0aeaa, 0x94a6a5, 0x849896];
+const stoneColors = [0x8c9d99, 0x99aca4, 0xa4b1ac, 0x92a5a2, 0x839695, 0x768c8b];
 const greenColors = [0x71965d, 0x87a86b, 0x96ad70, 0xa5bc78];
 const up = new THREE.Vector3(0, 1, 0);
 const pose = new THREE.Object3D();
@@ -269,12 +269,13 @@ function shoreline(root, random) {
       }
     }
   }
-  for (const [i, { x, z, sx, sz, height, yaw }] of [...SPRING_BOULDERS, SPRING_REST_ROCK].entries()) {
-    const y = terrainHeight(x, z) - .16;
-    (height > 3 ? ridges : boulders).push({ at: [x, y, z], scale: [sx, height, sz], rotation: [0, yaw, 0], tint: i });
+  for (const [i, { x, z, sx, sz, height, yaw, lift = 0 }] of [...SPRING_BOULDERS, SPRING_REST_ROCK].entries()) {
+    const y = terrainHeight(x, z) - .16 + lift;
+    (height > 3 ? ridges : boulders).push({ at: [x, y, z], scale: [sx, height, sz], rotation: [0, yaw, 0], tint: height >= 8 && z < SPRING_FALLS.z + 1 && Math.abs(x - SPRING_FALLS.x) < 8 ? 5 : i % 5 });
     if (i >= SPRING_BOULDERS.length) continue;
     dressRock(x, y, z, sx, height, sz, yaw, i);
   }
+  const seatPart = boulders.pop();
   probe.material.dispose();
   for (let i = 0; i < 106; i++) {
     const theta = i * 2.39996, radius = .96 + random() * .25;
@@ -303,6 +304,24 @@ function shoreline(root, random) {
         blades.push({ at: [fx, fy + .055, fz], scale: [.027, .16 + .04 * j, .037],
           rotation: [.04, theta, .08], tint: 2 });
       }
+    }
+  }
+  const [outletStart, outletEnd] = SPRING_OUTLET_RANGE;
+  for (let i = 0; i < 23; i++) {
+    const z = outletStart + (outletEnd - outletStart) * i / 23;
+    const outlet = springOutlet(z), side = i % 2 ? 1 : -1;
+    const x = outlet.x + side * (outlet.halfWidth + .35 + random() * .5);
+    const y = terrainHeight(x, z);
+    if (i % 3 === 0) {
+      const size = .25 + random() * .31;
+      boulders.push({ at: [x, y - .07, z], scale: [size, size * .65, size * .85],
+        rotation: [0, i * .8, 0], tint: i % 5 });
+      moss.push({ at: [x + side * .24, y + .04, z + .18], scale: [.21, .083, .16],
+        rotation: [0, i, 0], tint: i });
+    } else {
+      blades.push({ at: [x, y + .13, z], scale: [.057, .35, .05], rotation: [0, i, .13 * side], tint: i });
+      if (i % 4 === 1) flowers.push({ at: [x + side * .16, y + .16, z + .12],
+        scale: [.085, .044, .085], rotation: [0, i, 0], tint: 0 });
     }
   }
   // Sparse patches leave open ground between the path and the eastern bank.
@@ -343,7 +362,6 @@ function shoreline(root, random) {
   attachedMoss.userData.ignoreTouchOcclusion = true;
   root.add(attachedMoss);
   const groundMaterial = new THREE.MeshLambertMaterial({ flatShading: true });
-  const seatPart = boulders.pop();
   if (boulders.length) batch(root, lowRock, groundMaterial, stoneColors, boulders);
   const stoneMaterial = new THREE.MeshLambertMaterial({ color: 0xb9b7b6 });
   const restRock = new THREE.Mesh(viewingStoneGeometry(), stoneMaterial);
@@ -411,19 +429,65 @@ function waterMaterial(fragment, transparent = false, helpers = "") {
   });
 }
 
+function pondSurface() {
+  const geometry = new THREE.CircleGeometry(1, 96);
+  const positions = geometry.attributes.position, uv = geometry.attributes.uv;
+  for (let i = 1; i < positions.count; i++) {
+    const x = positions.getX(i), y = positions.getY(i);
+    const scale = 1.10 * poolEdgeScale(Math.atan2(-y, x));
+    positions.setXY(i, x * scale, y * scale);
+    uv.setXY(i, .5 + x * scale * .5, .5 + y * scale * .5);
+  }
+  return geometry;
+}
+
+function addSpringOutlet(root) {
+  const positions = [], colors = [], indices = [];
+  const [start, end] = SPRING_OUTLET_RANGE;
+  const mint = new THREE.Color(0x77bba8), creek = new THREE.Color(0x8ec2b7), edge = new THREE.Color(0xadceae);
+  const color = new THREE.Color();
+  const sides = [-1, -.52, 0, .52, 1];
+  for (let i = 0; i <= 48; i++) {
+    const z = i === 48 ? end : start + (end - start) * i / 48;
+    const { x, y, halfWidth, t } = springOutlet(z);
+    for (const side of sides) {
+      positions.push(x + side * halfWidth * 1.21, y, z);
+      color.copy(mint).lerp(creek, t).lerp(edge, Math.abs(side) ** 2 * .68);
+      colors.push(color.r, color.g, color.b);
+    }
+    if (!i) continue;
+    for (let j = 0; j < sides.length - 1; j++) {
+      const a = i * sides.length + j, b = a - sides.length;
+      indices.push(b, a, b + 1, b + 1, a, a + 1);
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  const outlet = new THREE.Mesh(geometry, new THREE.MeshLambertMaterial({ vertexColors: true }));
+  outlet.name = "Spring outlet";
+  outlet.userData.ignoreTouchOcclusion = true;
+  root.add(outlet);
+}
+
 function groveWater(root) {
   const rippleLifetime = 1;
   const ripples = Array.from({ length: 8 }, () => new THREE.Vector3(0, 0, rippleLifetime));
   let nextRipple = 0, nextStep = 0;
   let lastX, lastZ, lastTime;
-  const pool = new THREE.Mesh(new THREE.CircleGeometry(1, 64), waterMaterial(`
+  addSpringOutlet(root);
+  const pool = new THREE.Mesh(pondSurface(), waterMaterial(`
     vec2 p = point * 2.0 - 1.0;
-    float warpedEdge = length(p) + 0.033 * sin(p.x * 11.0 + p.y * 6.0) + .016 * cos(p.y * 17.0);
+    float angle = atan(-p.y, p.x);
+    float warpedEdge = length(p) / (1.0 + .09 * sin(3.0 * angle + .5)
+      + .055 * cos(5.0 * angle - .7) + .035 * sin(2.0 * angle));
     float depth = 1.0 - smoothstep(0.21, 0.94, warpedEdge);
     float crossing = sin(p.x * 31.0 + sin(p.y * 11.0 - time * 0.68) + time * 0.95)
                    * cos(p.y * 27.0 + sin(p.x * 13.0 + time * 0.63) - time * 0.77);
     float threads = pow(max(0.0, crossing), 10.0) * 0.09;
-    float impact = length((p - vec2(0.0, ${((SPRING_POOL.z - SPRING_FALLS.z - .43) / SPRING_POOL.radiusZ).toFixed(4)})) * vec2(0.85, 1.28));
+    float impact = length((p - vec2(${((SPRING_FALLS.x - SPRING_POOL.x) / SPRING_POOL.radiusX).toFixed(4)}, ${((SPRING_POOL.z - SPRING_FALLS.z - .43) / SPRING_POOL.radiusZ).toFixed(4)})) * vec2(0.85, 1.28));
     float rings = pow(0.5 + 0.5 * cos(impact * 32.0 - time * 3.8), 13.0)
                 * (1.0 - smoothstep(0.025, 0.73, impact)) * 0.185;
     float foam = (1.0 - smoothstep(0.04, 0.26, impact)) *
@@ -432,7 +496,7 @@ function groveWater(root) {
                 * exp(-8.0 * abs(p.x - p.y * 0.27)) * 0.15;
     float shallows = smoothstep(.53, .94, warpedEdge);
     vec3 day = mix(vec3(0.22, 0.55, 0.47), vec3(0.048, 0.30, 0.34), depth);
-    day = mix(day, vec3(0.43, 0.65, 0.49), shallows * .72);
+    day = mix(day, vec3(0.38, 0.69, 0.62), shallows * .72);
     vec3 dusk = mix(vec3(0.06, 0.17, 0.20), vec3(0.03, 0.11, 0.18), depth);
     vec3 light = mix(vec3(0.62, 0.85, 0.74), vec3(0.35, 0.56, 0.85), night);
     vec2 waterPosition = p * vec2(${SPRING_POOL.radiusX}, -${SPRING_POOL.radiusZ});

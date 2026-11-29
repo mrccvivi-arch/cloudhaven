@@ -1,6 +1,6 @@
 import { SNOW_GATE, WINTER, WINTER_GATE, WINTER_TREE, winterCanopy } from "./winter-layout.js";
 import { FOREST_BRIDGE, SUMMER, SUMMER_MARKERS, TOWER, TOWER_LANDING, towerRadiusAt } from "./summer-layout.js";
-import { insideSpringClearing, springGroundHeight } from "./spring-layout.js";
+import { forestCreekCenter, forestCreekHalfWidth, insideSpringClearing, springGroundHeight } from "./spring-layout.js";
 import { HABITAT_MARKER, MOON_STORAGE, canReachMoon } from "./cloud-house-layout.js";
 import { ENERGY_ALTAR } from "./energy-altar-layout.js";
 
@@ -79,13 +79,13 @@ export const MAP_FACILITIES = [
 }));
 
 export function creekZ(x) {
-  return -24 + 1.8 * Math.sin((x - 24) / 12);
+  return forestCreekCenter(x);
 }
 
 function naturalHeight(x, z) {
   const home = Math.min(1, Math.max(0, (Math.hypot(x + 41, z - 29) - 21) / 13));
   const river = Math.abs(z - creekZ(x));
-  const bank = Math.min(1, Math.max(0, (river - 2.3) / 4));
+  const bank = Math.min(1, Math.max(0, (river - forestCreekHalfWidth(x) - .15) / 4));
   const hill = 1.55 + 1.38 * Math.sin(x * .083) * Math.cos(z * .088) + .65 * Math.sin((x + z) * .11);
   return home * (hill * bank - (1 - bank) * 1.15);
 }
@@ -94,16 +94,29 @@ export function rawHeight(x, z) {
   return springGroundHeight(x, z, naturalHeight(x, z));
 }
 
+// Only spring and its confluence need finer ground samples.
+export const SPRING_TERRAIN_PATCH = { left: -72, right: -14, back: -74, front: -20 };
+export function springTerrainVertex(x, z) {
+  const { left, right, back, front } = SPRING_TERRAIN_PATCH;
+  if ((x === left || x === right) && z % 2 !== 0) return (rawHeight(x, z - 1) + rawHeight(x, z + 1)) / 2;
+  if ((z === back || z === front) && x % 2 !== 0) return (rawHeight(x - 1, z) + rawHeight(x + 1, z)) / 2;
+  return rawHeight(x, z);
+}
+
 export function terrainHeight(x, z) {
-  const ix = Math.floor(x / 2) * 2;
-  const iz = Math.floor(z / 2) * 2;
-  const u = (x - ix) / 2;
-  const v = (z - iz) / 2;
-  const b = rawHeight(ix, iz + 2);
-  const d = rawHeight(ix + 2, iz);
+  const { left, right, back, front } = SPRING_TERRAIN_PATCH;
+  const fine = x >= left && x < right && z >= back && z < front;
+  const step = fine ? 1 : 2;
+  const sample = fine ? springTerrainVertex : rawHeight;
+  const ix = Math.floor(x / step) * step;
+  const iz = Math.floor(z / step) * step;
+  const u = (x - ix) / step;
+  const v = (z - iz) / step;
+  const b = sample(ix, iz + step);
+  const d = sample(ix + step, iz);
   return u + v <= 1
-    ? rawHeight(ix, iz) * (1 - u - v) + b * v + d * u
-    : rawHeight(ix + 2, iz + 2) * (u + v - 1) + b * (1 - u) + d * (1 - v);
+    ? sample(ix, iz) * (1 - u - v) + b * v + d * u
+    : sample(ix + step, iz + step) * (u + v - 1) + b * (1 - u) + d * (1 - v);
 }
 
 export const CREEK_BRIDGE = { id: "creek-bridge", x: 24, z: -24, w: 4.8, d: 12, y: 1.92 };

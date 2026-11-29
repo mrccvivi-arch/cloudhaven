@@ -10,7 +10,7 @@ import { SEASONAL_SPACE } from "../src/seasonal-space.js";
 import { HABITAT, MOON_STORAGE } from "../src/cloud-house-layout.js";
 import { CONSTRUCTION_SITES } from "../src/construction-sites.js";
 import { createSpringGrove } from "../src/spring-grove.js";
-import { SPRING_BOULDERS, SPRING_PATH, SPRING_POOL, SPRING_REST_ROCK, SPRING_TREES, springPoint, springWaterDepth } from "../src/spring-layout.js";
+import { SPRING_BOULDERS, SPRING_PATH, SPRING_POOL, SPRING_REST_ROCK, SPRING_TREES, SPRING_OUTLET_RANGE, FOREST_CREEK_LEVEL, forestCreekCenter, forestCreekHalfWidth, insideSpringClearing, poolEdgeScale, springOutlet, springPoint, springWaterDepth } from "../src/spring-layout.js";
 
 test("seasonal planning fits the existing world with one relocated spring site and an untouched ginkgo anchor", () => {
   const { spring, summer, autumn, winter } = SEASONAL_SPACE;
@@ -61,7 +61,7 @@ function walk(player, x, z, inspect = () => {}) {
 }
 
 test("the spring footpath provides a grounded round trip to the rest rock", () => {
-  const start = springPoint(37, 14.3), rest = springPoint(71.6, 5.45);
+  const start = springPoint(37, 14.3), rest = springPoint(74.1, 8.15);
   const player = spawnPlayer({ layer: "ground", ...start });
   const waypoints = [...SPRING_PATH, [rest.x, rest.z], ...SPRING_PATH.toReversed(), [start.x, start.z]];
   for (const [x, z] of waypoints) {
@@ -93,11 +93,30 @@ test("the hidden entrance has room on both sides of the turn", () => {
   }
 });
 
-test("the expanded banks connect to the front meadow on dry, walkable ground", () => {
-  const start = springPoint(63, 8);
+test("the three forest approaches remain grounded and passable both ways", () => {
   const routes = [
-    [[59, 7], [57.8, 5], [57.8, 2], [56.5, .8], [55.8, -.4], [55, -2], [54.5, -6], [54.5, -10]],
-    [[68, 7], [72, 6], [75.5, 3], [77, -1], [76, -6], [75.6, -10]],
+    [[34, 14.4], [38, 14.3], [43, 14], [48, 13.8]],
+    [[62.8, 25], [62.5, 22], [62.0, 20], [61.6, 17.8], [61, 14]],
+    [[90.3, 6.6], [87.6, 6.5], [83.5, 6.1], [80, 6.6]],
+  ];
+  for (const route of routes) {
+    const start = springPoint(...route[0]), end = springPoint(...route.at(-1));
+    assert.equal(insideSpringClearing(start.x, start.z), false);
+    assert.equal(insideSpringClearing(end.x, end.z), true);
+    const player = spawnPlayer({ ...start, layer: "ground" });
+    for (const [x, z] of [...route.slice(1), ...route.toReversed()]) {
+      const goal = springPoint(x, z);
+      walk(player, goal.x, goal.z, (pose) => assert.equal(pose.grounded, true));
+      assert.ok(Math.hypot(player.x - goal.x, player.z - goal.z) < .05, `blocked entrance waypoint ${x},${z}`);
+    }
+  }
+});
+
+test("the dry banks and shallow ford connect the meadow to both sides of the pond", () => {
+  const start = springPoint(63, 9.5);
+  const routes = [
+    [[60, 8], [57.9, 5.4], [57.8, 2], [56.5, .6], [56, -1.1], [55, -2.4], [55, -3.4], [56.9, -6.7], [57.3, -9.5]],
+    [[68.8, 9.4], [74.1, 8.15], [77.7, 5.7], [78, 3.1], [78, -.7], [77.5, -3.3], [77.6, -8.2]],
   ];
   for (const route of routes) {
     const player = spawnPlayer({ ...start, layer: "ground" });
@@ -105,10 +124,26 @@ test("the expanded banks connect to the front meadow on dry, walkable ground", (
       const goal = springPoint(x, z);
       walk(player, goal.x, goal.z, (pose) => {
         assert.equal(pose.grounded, true);
-        assert.equal(springWaterDepth(pose.x, pose.y, pose.z), 0);
+        assert.ok(springWaterDepth(pose.x, pose.y, pose.z) <= .25);
       });
-      assert.ok(Math.hypot(player.x - goal.x, player.z - goal.z) < .05, `blocked bank waypoint ${x},${z} at ${player.x+104},${player.z+50}`);
+      assert.ok(Math.hypot(player.x - goal.x, player.z - goal.z) < .05, `blocked bank waypoint ${x},${z}`);
     }
+  }
+});
+
+test("the outlet descends continuously from the pond into the local forest riverbed", () => {
+  const [start, end] = SPRING_OUTLET_RANGE;
+  let previous = SPRING_POOL.y;
+  for (let index = 0; index <= 100; index++) {
+    const z = index === 100 ? end : start + (end - start) * index / 100;
+    const { x, y } = springOutlet(z);
+    assert.ok(y <= previous);
+    assert.ok(terrainHeight(x, z) < y - .035, `dry creek bed at ${z}`);
+    if (index === 100) {
+      assert.ok(Math.abs(z - forestCreekCenter(x)) < forestCreekHalfWidth(x));
+      assert.ok(Math.abs(y - FOREST_CREEK_LEVEL) < .02);
+    }
+    previous = y;
   }
 });
 
@@ -125,12 +160,13 @@ test("the western flower woodland can be crossed and looped without leaving the 
 
 test("the shallow pool supports walking in and out of three banks and jumping from its bed", () => {
   for (let angle = 0; angle < Math.PI * 2; angle += Math.PI / 36) {
-    const x = SPRING_POOL.x + Math.sin(angle) * SPRING_POOL.radiusX;
-    const z = SPRING_POOL.z + Math.cos(angle) * SPRING_POOL.radiusZ;
-    assert.ok(terrainHeight(x, z) >= SPRING_POOL.y - .04);
+    const x = SPRING_POOL.x + Math.cos(angle) * SPRING_POOL.radiusX * poolEdgeScale(angle);
+    const z = SPRING_POOL.z + Math.sin(angle) * SPRING_POOL.radiusZ * poolEdgeScale(angle);
+    const outlet = springOutlet(z);
+    if (!outlet || Math.abs(x - outlet.x) > outlet.halfWidth * 2) assert.ok(terrainHeight(x, z) >= SPRING_POOL.y - .04);
   }
   const { x, z, y } = SPRING_POOL;
-  for (const start of [springPoint(65, 11), springPoint(55, -5), springPoint(78, -5)]) {
+  for (const start of [springPoint(63, 10), springPoint(54, -7), springPoint(80, -4)]) {
     const player = spawnPlayer({ ...start, layer: "ground" });
     walk(player, x, z, (pose) => assert.equal(pose.grounded, true));
     assert.ok(Math.hypot(player.x - x, player.z - z) < .05);
@@ -271,6 +307,6 @@ test("the approach screens the falls before the meadow and the viewing bank reve
       assert.ok(visible <= samples.length * .25, `waterfall exposed too early at ${x},${z}: ${visible}/${samples.length}`);
     }
     assert.ok(visibleFalls(63, 7.5, -.1, -30, true) >= samples.length * .8);
-    assert.ok(visibleFalls(71.6, 3.2, .4, -36, true, 8) >= samples.length * .65);
+    assert.ok(visibleFalls(74.1, 6, .44, -36, true, 8) >= samples.length * .65);
   }
 });
