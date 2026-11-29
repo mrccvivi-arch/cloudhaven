@@ -142,9 +142,11 @@ export function createWinterGlobes(root, hangers, night, clock, reduced, breathi
   const stars = makePoints(root, snowTexture("star"), starCount * quota.star, .18, 3);
   spinParticles(flakes.material, clock);
   spinParticles(stars.material, clock);
-  // One small depth-tested batch follows the existing glass centers.
-  const halos = breathing ? makePoints(root, snowTexture("soft"), hangers.length, 1, 5) : null;
-  const haloColor = new THREE.Color(0xc8e1ff);
+  // The two point sizes share one depth-tested batch and the same glass centers.
+  const halos = breathing ? makePoints(root, snowTexture("soft"), hangers.length * 2, 1, 5) : null;
+  const haloColor = new THREE.Color(0xbcdbff);
+  const silver = new THREE.Color(0xf5faff), ice = new THREE.Color(0xd0e8ff);
+  const coreColor = new THREE.Color();
   let brightenAt = 16 + Math.random() * 12, featured = -1;
   const pearl = new THREE.Color(0xf4faff);
   const blue = new THREE.Color(0xadceff);
@@ -174,6 +176,7 @@ export function createWinterGlobes(root, hangers, night, clock, reduced, breathi
     if (halos && supported.length && featured < 0) featured = Math.floor(Math.random() * supported.length);
     const accent = halos ? smoothstep(time, brightenAt, brightenAt + .9) *
       (1 - smoothstep(time, brightenAt + .9, brightenAt + 3.2)) : 0;
+    if (halos) coreColor.copy(silver).lerp(ice, darkness * .64);
     let bed = 0, flower = 0, snowSlot = 0, starSlot = 0;
     supported.forEach(({ base, length, size, phase, type, center, frequency, breathPhase }, index) => {
       const sway = .085 * Math.sin(time * .51 + phase);
@@ -186,11 +189,16 @@ export function createWinterGlobes(root, hangers, night, clock, reduced, breathi
       if (halos) {
         const breath = .5 + .5 * Math.sin(time * frequency + breathPhase);
         const lift = index === featured ? accent : 0;
-        glow.setX(index, (.19 + .46 * breath + .28 * lift) * (1 + .48 * darkness));
+        glow.setX(index, (.15 + .82 * breath + .26 * lift) * (1 + .32 * darkness));
         halos.positions.setXYZ(index, center.x, center.y, center.z);
         halos.colors.setXYZW(index, haloColor.r, haloColor.g, haloColor.b,
-          (.09 + .14 * breath + .065 * lift) * (1 + .55 * darkness));
-        halos.scales.setX(index, size * (3.62 + .19 * breath + .24 * darkness));
+          (.055 + .27 * breath + .06 * lift) * (1 + .38 * darkness));
+        halos.scales.setX(index, size * (4.65 + .28 * breath + .24 * darkness));
+        const core = index + supported.length;
+        halos.positions.setXYZ(core, center.x, center.y, center.z);
+        halos.colors.setXYZW(core, coreColor.r, coreColor.g, coreColor.b, .26 + .53 * breath + .12 * lift);
+        // At the snow camera FOV the visible core spans about a quarter of the glass diameter.
+        halos.scales.setX(core, size * 1.34);
       }
       if (type === "snow") {
         dummy.rotation.y = phase;
