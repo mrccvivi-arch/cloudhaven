@@ -219,7 +219,7 @@ test("champagne star snow follows a running player and only emits during the vis
 });
 
 test("whale narration is limited by patrol and global cooldown", () => {
-  const dialogue=createWinterDialogue({flower:true,whale:true,heardWhale:true},{random:()=>0});
+  const dialogue=createWinterDialogue({flower:true,whale:true,heardWhale:true},{random:()=>.91});
   const player={x:-54,z:15};
   const whaleLines=["它好像也很喜欢有人陪伴。","我喜欢看它自由自在的样子。","它有自己的天空，就像你也有自己的世界。"];
   const history=[];
@@ -310,7 +310,7 @@ test("lake echo uses the whale silhouette, follows its axis and clears or cues o
   assert(echo.update(.25, body, 1, player, camera));
 
   const discovery={flower:true};
-  const dialogue=createWinterDialogue(discovery,{random:()=>0});
+  const dialogue=createWinterDialogue(discovery,{random:()=>.91});
   const line=now=>dialogue.line(player,now,{available:true,playing:false});
   dialogue.enter(0);line(0)?.commit();
   dialogue.whaleCue({type:"lake-echo"},5500);
@@ -319,8 +319,8 @@ test("lake echo uses the whale silhouette, follows its axis and clears or cues o
   dialogue.whaleCue({type:"lake-echo"},12000);
   assert.notEqual(line(45000)?.text,"冰里也有一条鲸鱼。");
   dialogue.enter(50000);line(50000)?.commit();
-  dialogue.whaleCue({type:"lake-echo"},66000);
-  assert.equal(line(74000)?.text,"冰里也有一条鲸鱼。");
+  dialogue.whaleCue({type:"lake-echo"},75000);
+  assert.equal(line(83000)?.text,"冰里也有一条鲸鱼。");
 });
 
 test("the player's normal jump still takes off and lands on the lake", () => {

@@ -125,39 +125,44 @@ test("ice keeps airborne snow dance and suppresses footsteps, landing powder and
 
 test("whale guidance prioritizes the first sighting and stops repeating after successful playback", () => {
   const state={flower:true};
-  const dialogue=createWinterDialogue(state,{random:()=>0});
+  let weight=0;
+  const dialogue=createWinterDialogue(state,{random:()=>weight});
   const player={x:-46,z:10};
-  let clickable=false;
+  let clickable=false, visible=false;
   const line=now=>{
-    const entry=dialogue.line(player,now,{available:true,playing:false,whaleVisible:true,whaleReady:()=>clickable,patrol:1});
+    const entry=dialogue.line(player,now,{available:true,playing:false,whaleVisible:visible,whaleReady:()=>clickable,patrol:1});
     entry?.commit?.();
     return entry?.text;
   };
   const tip="想听听鲸鱼的声音吗？点点它试试。";
   dialogue.enter(0);
   line(0);
+  visible=true;
   dialogue.whaleCue({type:"sighting"},4000);
-  assert.equal(line(11500),"看，天空里有什么！");
+  assert.equal(line(7000),"看，天空里有什么！");
   assert.equal(state.whale,true);
   clickable=true;
   assert.equal(line(24000),tip);
+  weight=.91;
   assert.notEqual(line(48000),tip);
-  assert.equal(line(70000),tip);
+  assert.equal(line(80000),tip);
   dialogue.hearWhale();
   assert.equal(state.heardWhale,true);
-  assert.notEqual(line(85000),tip);
-  dialogue.enter(100000);line(100000);
-  assert.equal(line(120000),tip);
+  assert.notEqual(line(95000),tip);
+  dialogue.enter(100000);const welcome=line(100000);
+  assert.notEqual(welcome,tip);
+  assert.equal(line(110000),"看，天空里有什么！");
+  assert.equal(line(135000),tip);
   assert.notEqual(line(160000),tip);
 });
 
-test("all eight existing daily lines rotate while whale events continue", () => {
-  const dialogue=createWinterDialogue({flower:true,heardWhale:true},{random:()=>.7});
+test("playful daily lines rotate while whale events continue", () => {
+  const dialogue=createWinterDialogue({flower:true,heardWhale:true},{random:()=>.35});
   const player={x:-46,z:10};
   const expected=[
     "到处都是雪，我想玩一整天。","要是跑累了，我们就躺在雪地上吧。",
     "要不要再陪我跑一圈？","奇怪，明明什么都没做，却觉得好开心。",
-    "它那么大，声音却那么温柔。","要是我也会飞，就能和它一起玩了。",
+    "要是我也会飞，就能和它一起玩了。",
     "我的小脚都快跟不上我啦。","你来之前，我已经偷偷玩了好久。",
   ];
   const seen=[];
