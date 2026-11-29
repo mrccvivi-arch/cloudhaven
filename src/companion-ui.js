@@ -4,6 +4,7 @@ import { MOON_LINES } from "./moon-lines.js";
 import { affectionLevel, LEVELS } from "./affection.js";
 
 const scenePriority = {
+  "human-interaction": 2,
   altar: 4, "altar-idle": 3.5,
   winter: 2,
   "spring-entry": 3, "ginkgo-entry": 3,

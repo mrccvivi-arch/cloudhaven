@@ -99,7 +99,7 @@ function ornaments(source, sparse) {
 }
 
 // The original merge preserves the tube vertex order and each tube's independent rings.
-function tubes(geometry) {
+export function tubes(geometry) {
   const index = geometry.index.array;
   const ranges = [];
   for (let start = 0; start < index.length;) {

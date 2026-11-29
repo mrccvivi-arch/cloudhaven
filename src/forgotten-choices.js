@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { smallRoseGeometry } from "../previews/forgotten-space/plantings.js";
+import { createTreeGlow } from "./forgotten-tree-glow.js";
 import { growth } from "../previews/forgotten-tree/variants.js";
 
 const smooth = THREE.MathUtils.smoothstep;
@@ -137,6 +138,7 @@ export function createForgottenChoices(world, tree, assets, crown, stone, releas
     segment.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),b.sub(a).normalize());
     crack.push(segment);
   }
+  const updateGlow=createTreeGlow(tree,wood,trace);
   const treeAnchor=tree.localToWorld(trace[1].clone());
   const treeHit=block(root,new THREE.MeshBasicMaterial({visible:false}),...treeAnchor,1.4,2.1,1.2);
 
@@ -206,6 +208,7 @@ export function createForgottenChoices(world, tree, assets, crown, stone, releas
     sword.position.copy(swordBase);
     crack.forEach((segment,i)=>segment.visible=i<2);
     crackPaint.opacity=.56;
+    updateGlow(-1);
     branchAge.value=-1;
     for(const batch of batches)batch.count=0;
     for(const gift of gifts)gift.visible=false;
@@ -217,7 +220,7 @@ export function createForgottenChoices(world, tree, assets, crown, stone, releas
     return true;
   }
   function offer(){
-    if(giftCount===gifts.length)return;
+    if(giftCount===gifts.length)return false;
     const gift=gifts[giftCount];
     gift.userData.age=0;
     gift.position.set(1.23+giftCount*.12,1.32,-.82+giftCount*.32);
@@ -226,11 +229,13 @@ export function createForgottenChoices(world, tree, assets, crown, stone, releas
     for(const part of gift.children)part.material.opacity=0;
     gift.visible=true;
     giftCount++;
+    return true;
   }
   function update(dt){
     if(bloom>=0){
       const wasOpening=bloom<15.1;
       bloom+=dt;
+      updateGlow(bloom);
       branchAge.value=Math.min(bloom,21);
       crown.intensity=142*smooth(bloom,5,13);
       crackPaint.opacity=.63+.32*smooth(bloom,0,3)-.36*smooth(bloom,8,14);

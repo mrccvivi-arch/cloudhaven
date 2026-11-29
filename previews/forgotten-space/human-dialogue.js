@@ -18,6 +18,18 @@ export const humanLines = {
   H111: "你看，又有一朵花开了。",
 };
 
+export const humanInteractionLines = {
+  T20:"斩断过去，有时也是一种纪念。",
+  T24:"或许遗忘，也是时间的一种温柔。",
+  T25:"有些故事，不一定需要一个完整的结局。",
+  T26:"我们无法改变过去，却可以选择如何告别。",
+  T28:"总有一些事，值得被记得。",
+  T29:"不知道这朵花，会等来谁。",
+  T31:"就让这朵花替我们留在这里吧。",
+  T43:"我不知道这是因，还是果。",
+};
+const interactionPools={sword:["T20","T24","T25","T26"],offering:["T28","T29","T31"],tree:["T43"]};
+
 export const humanTiming = {
   entry: [2000, 4000],
   moving: [18000, 30000],
@@ -31,9 +43,11 @@ export const humanTiming = {
 
 const ids = Object.keys(humanLines);
 
-export function createHumanDialogue({ show, hide, updateCount, random = Math.random }) {
+export function createHumanDialogue({ show, hide, updateCount, random = Math.random, storage }) {
   let active = false, paused = false, quiet = false;
   let elapsed, expires, lastTouch, next, line, bag, last;
+  const interactions={};
+  let offeredAt;
   const pickTime = ([min,max], fraction = random()) => min + fraction*(max-min);
 
   function shuffle() {
@@ -53,8 +67,43 @@ export function createHumanDialogue({ show, hide, updateCount, random = Math.ran
     next = {start, fraction:random()};
   }
 
+  function interaction(kind){
+    if(!active || (kind!=="sword"&&(quiet || (elapsed<expires&&line?.interaction))))return false;
+    if(kind==="offering"&&elapsed-offeredAt<30000)return false;
+    const pool=interactionPools[kind];
+    if(!pool)return false;
+    const key="cloudhaven-forgotten-dialogue-"+kind;
+    let state=interactions[kind];
+    if(!state){
+      let saved;
+      try{saved=JSON.parse(storage?.getItem(key)??"null");}catch{}
+      const valid=saved&&Array.isArray(saved.bag)&&new Set(saved.bag).size===saved.bag.length&&saved.bag.every(id=>pool.includes(id));
+      state=interactions[kind]=valid?saved:{bag:[],last:undefined};
+    }
+    if(!state.bag.length){
+      state.bag=[...pool];
+      for(let i=pool.length-1;i>0;i--){
+        const j=Math.floor(random()*(i+1));
+        [state.bag[i],state.bag[j]]=[state.bag[j],state.bag[i]];
+      }
+      if(pool.length>1&&state.bag.at(-1)===state.last)
+        [state.bag[0],state.bag[pool.length-1]]=[state.bag[pool.length-1],state.bag[0]];
+    }
+    const id=state.bag.pop();
+    state.last=id;
+    if(pool.length>1)try{storage?.setItem(key,JSON.stringify(state));}catch{}
+    const text=humanInteractionLines[id];
+    const duration=kind==="sword"?6750:pickTime(text.length>=humanTiming.longAt?humanTiming.long:humanTiming.short);
+    line={text,start:elapsed,duration,interaction:kind};
+    expires=elapsed+duration;
+    if(kind==="offering")offeredAt=elapsed;
+    schedule(expires);
+    show(text,elapsed,duration,"human-interaction");
+    return true;
+  }
+
   function play(kind, id, guide) {
-    if (!active || quiet || (!guide && elapsed < expires)) return false;
+    if (!active || quiet || (elapsed < expires && (!guide || line?.interaction))) return false;
     if (kind === "touch" && elapsed - lastTouch < humanTiming.touchCooldown) return false;
     if (!id && !guide) {
       if (!bag.length) shuffle();
@@ -76,7 +125,7 @@ export function createHumanDialogue({ show, hide, updateCount, random = Math.ran
     active = true;
     paused = quiet = false;
     elapsed = expires = 0;
-    lastTouch = -Infinity;
+    lastTouch = offeredAt = -Infinity;
     line = last = undefined;
     shuffle();
     next = {entryAt:pickTime(humanTiming.entry)};
@@ -93,7 +142,7 @@ export function createHumanDialogue({ show, hide, updateCount, random = Math.ran
   }
 
   return {
-    enter, advance,
+    enter, advance, interaction,
     guide: text => play("guide",undefined,text),
     setQuiet(value) {
       if (quiet === value) return;

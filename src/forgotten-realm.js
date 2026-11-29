@@ -71,7 +71,7 @@ export function createForgottenRealm({canvas,renderer,avatar,bubble,speech,hud,p
   scene.add(contact);
 
   const music=bindHumanMusic(hud.querySelector("#forgotten-music"));
-  let bloomTrack, gazeDelay=0;
+  let bloomTrack, gazeDelay=0, bloomLinePending=false;
   function stopBloom(){
     const track=bloomTrack;
     bloomTrack=undefined;
@@ -82,6 +82,7 @@ export function createForgottenRealm({canvas,renderer,avatar,bubble,speech,hud,p
     }
     music.setDucked(false);
     gazeDelay=0;
+    bloomLinePending=false;
   }
 
   function touchCausalTree(){
@@ -103,9 +104,10 @@ export function createForgottenRealm({canvas,renderer,avatar,bubble,speech,hud,p
   }
 
   const words=createHumanDialogue({
-    show:(line,time,duration)=>bubble.show(line,time,duration,"human"),
-    hide:()=>{bubble.dismiss("human");speech.hidden=true;},
+    show:(line,time,duration,source="human")=>bubble.show(line,time,duration,source),
+    hide:()=>{bubble.dismiss("human");bubble.dismiss("human-interaction");speech.hidden=true;},
     updateCount:()=>{},
+    storage:{getItem:key=>localStorage.getItem(key),setItem:(key,value)=>localStorage.setItem(key,value)},
   });
   const ray=new THREE.Raycaster(), pointer=new THREE.Vector2(), hits=[];
   const occludes=(sight,_layer,distance)=>sight.intersectObjects(rocks,false).some(hit=>hit.distance<distance-.03);
@@ -172,7 +174,8 @@ export function createForgottenRealm({canvas,renderer,avatar,bubble,speech,hud,p
   }
   offerButton.addEventListener("click",()=>{
     if(active&&!offerButton.disabled&&story.collapse<0&&nearGrave(story.flowerAnchor)){
-      story.offer();
+      if(!story.offer())return;
+      words.interaction("offering");
       guides[1].experienced=true;
     }
   });
@@ -181,6 +184,7 @@ export function createForgottenRealm({canvas,renderer,avatar,bubble,speech,hud,p
     guides[1].experienced=true;
     words.setQuiet(true);
     story.pull();
+    words.interaction("sword");
     fadeRealmMusic();
   });
 
@@ -328,7 +332,11 @@ export function createForgottenRealm({canvas,renderer,avatar,bubble,speech,hud,p
     bloomTrack=track;
     track.preload="auto";
     const restoreBackground=()=>{if(bloomTrack===track)music.setDucked(false);};
-    track.addEventListener("ended",restoreBackground);
+    track.addEventListener("ended",()=>{
+      restoreBackground();
+      if(bloomTrack===track&&track.ended&&story.treeTouched)
+        bloomLinePending=gazing||nearTree();
+    });
     track.addEventListener("error",restoreBackground);
     track.load();
     hud.hidden=false;
@@ -398,6 +406,13 @@ export function createForgottenRealm({canvas,renderer,avatar,bubble,speech,hud,p
     const moving=strength>.025 || !p.grounded;
     const quiet=collapsing||story.opening||Boolean(bloomTrack&&!bloomTrack.paused&&!bloomTrack.ended);
     words.setQuiet(quiet);
+    if(bloomLinePending){
+      if(collapsing||(!gazing&&!nearTree()))bloomLinePending=false;
+      else if(!blocked&&!quiet&&!panorama){
+        words.interaction("tree");
+        bloomLinePending=false;
+      }
+    }
     if(!blocked)updateGuides(!quiet&&!panorama&&!gazing);
     words.advance(blocked?0:runningTime*1000,moving,panorama);
     if(!moving && !movingFrame && time-lastRender<(panorama?58:42) && !blocked&&!collapsing)return;
@@ -451,7 +466,7 @@ export function createForgottenRealm({canvas,renderer,avatar,bubble,speech,hud,p
     }
     checkStairs(p,time,exploring&&!gazing);
 
-    bubble.update(avatar.root,camera,words.time,blocked||panorama||collapsing);
+    bubble.update(avatar.root,camera,words.time,blocked||panorama||(collapsing&&words.current?.interaction!=="sword"));
     if(words.current&&!speech.hidden){
       const age=words.time-words.current.start;
       speech.style.opacity=Math.min(1,age/humanTiming.fade,(words.current.duration-age)/humanTiming.fade).toFixed(3);
