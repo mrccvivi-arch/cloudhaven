@@ -7,12 +7,20 @@ export const WINTER_GLOBE_TYPES = Object.freeze(["snow", "flower", "star"]);
 const placement = ["flower", "snow", "star", "snow", "flower", "star", "star", "flower", "snow", "star", "snow"];
 const TAU = Math.PI * 2;
 
-function globeGlass(night) {
+function globeGlass(night, breathing) {
   const material = new THREE.MeshStandardMaterial({
     color: 0xb8dfff, roughness: .25, transparent: true, opacity: .83, depthWrite: false,
   });
+  material.customProgramCacheKey = () => breathing ? "winter-globe-breath" : "winter-globe-glass";
   material.onBeforeCompile = shader => {
     shader.uniforms.globeNight = night;
+    if (breathing) {
+      shader.vertexShader = shader.vertexShader
+        .replace("#include <common>", "#include <common>\nattribute float globeBreath;\nvarying float globeGlow;")
+        .replace("#include <begin_vertex>", "#include <begin_vertex>\nglobeGlow = globeBreath;");
+      shader.fragmentShader = shader.fragmentShader
+        .replace("#include <common>", "#include <common>\nvarying float globeGlow;");
+    }
     shader.vertexShader = shader.vertexShader.replace("#include <common>", `
       #include <common>
       varying vec3 globeNormal;
@@ -32,6 +40,7 @@ function globeGlass(night) {
       diffuseColor.a *= .029 + rim * .74 + reflection * .42 + returnEdge * .086;
       outgoingLight += vec3(.60,.83,1.) * (.11 + .91 * rim + .56 * reflection + .29 * returnEdge)
         * (.88 + .12 * globeNight);
+      ${breathing ? "outgoingLight += mix(vec3(.76,.88,1.), vec3(.52,.73,1.), globeNight) * globeGlow * (.44 + .49 * rim + .18 * reflection);" : ""}
       #include <opaque_fragment>
     `);
   };
@@ -101,8 +110,13 @@ export function globeParticle(type, index, time, phase, output) {
   return smoothstep(life, 0, .14) * (1 - smoothstep(life, .81, 1));
 }
 
-export function createWinterGlobes(root, hangers, night, clock, reduced) {
-  const glass = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 19, 13), globeGlass(night), hangers.length);
+export function createWinterGlobes(root, hangers, night, clock, reduced, breathing = false) {
+  const sphere = new THREE.SphereGeometry(1, 19, 13);
+  const glow = breathing
+    ? new THREE.InstancedBufferAttribute(new Float32Array(hangers.length), 1).setUsage(THREE.DynamicDrawUsage)
+    : null;
+  if (glow) sphere.setAttribute("globeBreath", glow);
+  const glass = new THREE.InstancedMesh(sphere, globeGlass(night, breathing), hangers.length);
   glass.renderOrder = 4;
   const stringMaterial = new THREE.MeshStandardMaterial({
     color: 0xffe9c7, roughness: .74, emissive: 0xffe3b2, emissiveIntensity: .35,
@@ -110,6 +124,8 @@ export function createWinterGlobes(root, hangers, night, clock, reduced) {
   const strings = new THREE.InstancedMesh(new THREE.CylinderGeometry(.015, .020, 1, 5), stringMaterial, hangers.length);
   const supported = hangers.map((hanger, index) => ({
     ...hanger, type: placement[index % placement.length], center: new THREE.Vector3(),
+    frequency: TAU / (4 + 3 * THREE.MathUtils.euclideanModulo(index * .618 + .21, 1)),
+    breathPhase: hanger.phase + index * 2.39996,
   }));
   glass.userData.globeTypes = supported.map(({ type }) => type);
   const snowCount = supported.filter(({ type }) => type === "snow").length;
@@ -126,6 +142,10 @@ export function createWinterGlobes(root, hangers, night, clock, reduced) {
   const stars = makePoints(root, snowTexture("star"), starCount * quota.star, .18, 3);
   spinParticles(flakes.material, clock);
   spinParticles(stars.material, clock);
+  // One small depth-tested batch follows the existing glass centers.
+  const halos = breathing ? makePoints(root, snowTexture("soft"), hangers.length, 1, 5) : null;
+  const haloColor = new THREE.Color(0xc8e1ff);
+  let brightenAt = 16 + Math.random() * 12, featured = -1;
   const pearl = new THREE.Color(0xf4faff);
   const blue = new THREE.Color(0xadceff);
   const gold = new THREE.Color(0xffd59b);
@@ -146,8 +166,16 @@ export function createWinterGlobes(root, hangers, night, clock, reduced) {
     stringMaterial.emissiveIntensity = .14 + darkness * .24;
     bedMaterial.emissiveIntensity = .045 + darkness * .14;
     if (camera) cameraLocal.copy(camera.position).sub(root.position);
+    if (halos && supported.length && time >= brightenAt + 3.2) {
+      brightenAt = time + 17 + Math.random() * 15;
+      const change = 1 + Math.floor(Math.random() * Math.max(1, supported.length - 1));
+      featured = (featured + change) % supported.length;
+    }
+    if (halos && supported.length && featured < 0) featured = Math.floor(Math.random() * supported.length);
+    const accent = halos ? smoothstep(time, brightenAt, brightenAt + .9) *
+      (1 - smoothstep(time, brightenAt + .9, brightenAt + 3.2)) : 0;
     let bed = 0, flower = 0, snowSlot = 0, starSlot = 0;
-    supported.forEach(({ base, length, size, phase, type, center }, index) => {
+    supported.forEach(({ base, length, size, phase, type, center, frequency, breathPhase }, index) => {
       const sway = .085 * Math.sin(time * .51 + phase);
       center.set(base.x + sway * length, base.y - length, base.z + .078 * length * Math.cos(time * .41 + phase));
       dummy.quaternion.identity();
@@ -155,6 +183,15 @@ export function createWinterGlobes(root, hangers, night, clock, reduced) {
       dummy.scale.setScalar(size);
       dummy.updateMatrix();
       glass.setMatrixAt(index, dummy.matrix);
+      if (halos) {
+        const breath = .5 + .5 * Math.sin(time * frequency + breathPhase);
+        const lift = index === featured ? accent : 0;
+        glow.setX(index, (.19 + .46 * breath + .28 * lift) * (1 + .48 * darkness));
+        halos.positions.setXYZ(index, center.x, center.y, center.z);
+        halos.colors.setXYZW(index, haloColor.r, haloColor.g, haloColor.b,
+          (.09 + .14 * breath + .065 * lift) * (1 + .55 * darkness));
+        halos.scales.setX(index, size * (3.62 + .19 * breath + .24 * darkness));
+      }
       if (type === "snow") {
         dummy.rotation.y = phase;
         dummy.updateMatrix();
@@ -193,6 +230,7 @@ export function createWinterGlobes(root, hangers, night, clock, reduced) {
       }
     });
     for (const mesh of [glass, beds, strings, flowers]) mesh.instanceMatrix.needsUpdate = true;
+    if (halos) glow.needsUpdate = halos.positions.needsUpdate = halos.colors.needsUpdate = halos.scales.needsUpdate = true;
     for (const pool of [flakes, stars]) pool.positions.needsUpdate = pool.colors.needsUpdate = pool.scales.needsUpdate = true;
   };
 }

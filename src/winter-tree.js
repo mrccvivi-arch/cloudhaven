@@ -103,7 +103,7 @@ function crownStarlight(root, rosettes, random, reduced) {
   };
 }
 
-export function createWinterTree(parent, reduced = false) {
+export function createWinterTree(parent, reduced = false, breatheGlobes = false) {
   const random = seeded(108227);
   const root = new THREE.Group();
   root.position.set(WINTER_TREE.x, winterHeight(WINTER_TREE.x, WINTER_TREE.z), WINTER_TREE.z);
@@ -211,7 +211,7 @@ export function createWinterTree(parent, reduced = false) {
   const bounds = merged.boundingBox.clone().expandByScalar(.69);
   const rosettes = makeCrown(root, clusters, random, reduced, night, clock, bounds, hangers);
   const stars = crownStarlight(root, rosettes, random, reduced);
-  const globes = createWinterGlobes(root, hangers, night, clock, reduced);
+  const globes = createWinterGlobes(root, hangers, night, clock, reduced, breatheGlobes);
 
   function update(time, darkness, camera) {
     night.value = darkness;
