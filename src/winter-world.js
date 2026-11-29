@@ -9,6 +9,7 @@ import { createWinterSnow } from "./winter-snow.js";
 import { createWinterTree } from "./winter-tree.js";
 import { addGroundBlossoms } from "./winter-flowers.js";
 import { createWinterMotion } from "./winter-motion.js";
+import { createWinterAurora } from "./winter-aurora.js";
 import { createWinterWhale } from "./winter-whale.js";
 
 function frostTexture() {
@@ -197,6 +198,7 @@ export function createWinterWorld(reduced = false) {
   const tree = createWinterTree(root, reduced, true);
   const waves = snowWaves(root);
   const snow = createWinterSnow(root, seeded(43287), reduced);
+  const drawAurora = createWinterAurora(root);
   const whale = createWinterWhale(root, random, reduced, echo);
   const warmth = new THREE.PointLight(0xffcb83, 52, 24, 2);
   warmth.position.set(WINTER_TREE.x - .75, winterHeight(WINTER_TREE.x, WINTER_TREE.z) + 2.65, WINTER_TREE.z + 1.6);
@@ -224,7 +226,9 @@ export function createWinterWorld(reduced = false) {
       pups.clear();
     },
     clearMotion: motion.clear,
+    drawAurora,
     leave() {
+      drawAurora(0, 0);
       whale.leave();
       motion.clear();
       pups.clear();

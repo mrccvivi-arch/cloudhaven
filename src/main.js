@@ -45,6 +45,7 @@ import { createGatheringDialogue, createMaterialPrompt } from "./material-guidan
 import { GATHERING, MATERIALS, advanceGatheringCycle, collectMaterial, materialCount, refreshGathering, transferMaterial } from "./materials.js";
 import { nearbyConstruction, prepareConstruction, recipeStatus } from "./construction.js";
 import { facilityGeometry } from "./construction-sites.js";
+import { createAuroraSchedule } from "./winter-aurora.js";
 import { DAY_LENGTH, advanceCycle, isNight, nightBlend } from "./day-night.js";
 import { createMoonlight } from "./moonlight.js";
 
@@ -1159,6 +1160,8 @@ export async function start() {
     gatheredAtNight = night;
   }
 
+  const updateAurora = createAuroraSchedule();
+
   function tick(time) {
     if (document.hidden || failed) return;
     const runningTime = Math.max(0, (time - (previousTime ?? time)) / 1000);
@@ -1170,6 +1173,7 @@ export async function start() {
       if (!paused() && elapsed > 0) {
         advanceGatheringCycle(state.gathering,runningTime);
         advanceCycle(state,runningTime,false);
+        updateAurora(state, runningTime);
         dirty=true;
         if(time-lastSave>2400)save();
       }
@@ -1291,6 +1295,7 @@ export async function start() {
         exposed = reachesNight && hasMoonlight(player);
         advanceGatheringCycle(state.gathering, runningTime);
         advanceCycle(state, runningTime, exposed);
+        updateAurora(state, runningTime, player.layer === WINTER ? world.winter.drawAurora : undefined);
         dirty = true;
       }
       if (moving && !gateTransition) {
