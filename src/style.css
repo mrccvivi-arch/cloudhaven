@@ -221,7 +221,7 @@ button:active { filter: brightness(.94); }
   transition-delay: 0s;
 }
 .feather-music-hud {
-  top: calc(100% + .2rem);
+  top: calc(100% + 11px);
   left: 0;
 }
 .feather-music-hud button, button.feather-note {
@@ -233,7 +233,9 @@ button:active { filter: brightness(.94); }
   touch-action: manipulation;
 }
 .feather-music-hud button {
-  padding: 0 .3rem;
+  display: flex;
+  align-items: flex-start;
+  padding: 0;
   color: #fff6dfed;
   font-size: .78rem;
   font-weight: 600;
