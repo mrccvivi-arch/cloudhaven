@@ -1211,7 +1211,7 @@ export async function start() {
     let exposed = false;
     let charging = false;
     let summerStep;
-    let winterStep;
+    let winterStep, auroraCue;
     let winterRecovered = false;
 
     if (!movementPaused && elapsed > 0) {
@@ -1295,7 +1295,7 @@ export async function start() {
         exposed = reachesNight && hasMoonlight(player);
         advanceGatheringCycle(state.gathering, runningTime);
         advanceCycle(state, runningTime, exposed);
-        updateAurora(state, runningTime, player.layer === WINTER ? world.winter.drawAurora : undefined);
+        auroraCue = updateAurora(state, runningTime, player.layer === WINTER ? world.winter.drawAurora : undefined);
         dirty = true;
       }
       if (moving && !gateTransition) {
@@ -1482,7 +1482,7 @@ export async function start() {
         const whale=world.winter.whaleDialogueView(camera);
         const line = winterDialogue.line(player, time, {
           available: avatar.root.visible&&!paused()&&!sceneInteraction&&!pendingUpgradeDialogue&&!companionBubble.isActive(time),
-          playing: featherMusic.playing,
+          playing: featherMusic.playing, auroraCue, aurora: state.winterAurora,
           whaleVisible: whale.visible, patrol: whale.patrol,
           whaleReady: () => whaleGuideReady(time),
           featherVisible: winterFeather.visible, featherNear: winterFeather.near(player),

@@ -10,6 +10,16 @@ const timing = {
   reading: { base: 3400, perCharacter: 145, min: 4800, max: 10000 },
 };
 
+const auroraLines = {
+  P02: "快看，天空在跳舞。",
+  P03: "原来夜晚也有颜色。",
+  P04: "今晚的天空好像格外温柔。",
+  P05: "还好你在，不然这么美的天空就只有我看见了。",
+  P09: "原来光也可以像风一样自由。",
+  P11: "要不要等到天黑？天空里有个秘密。",
+};
+const auroraReflections = ["P04", "P05", "P09"];
+
 const lines = {
   welcome: [
     "又见面了，真好。",
@@ -155,6 +165,23 @@ export function createWinterDialogue(discovery, { random = Math.random, onDiscov
     return {text:lines[id]};
   }
 
+  function auroraEntry(cue, aurora) {
+    const night = aurora.night;
+    const id = cue === "opening" ? (aurora.lastOpening === "P02" ? "P03" : "P02")
+      : cue === "reflection" ? auroraReflections[Math.floor(random() * auroraReflections.length)] : "P11";
+    return {text: auroraLines[id], commit() {
+      if (cue === "opening") {
+        night.openingShown = true;
+        aurora.lastOpening = id;
+      } else if (cue === "reflection") {
+        night.reflectionShown = true;
+      } else {
+        aurora.dayGuide = "shown";
+      }
+      onDiscover();
+    }};
+  }
+
   return {
     enter(now){
       const previous={...discovery};
@@ -208,7 +235,7 @@ export function createWinterDialogue(discovery, { random = Math.random, onDiscov
     },
     line(player, now, context){
       if(!visit)return;
-      const {available,playing,whaleVisible,patrol}=context;
+      const {available,playing,whaleVisible,patrol,auroraCue,aurora}=context;
       if(playing&&visit.playing)visit.musicLeft-=Math.min(1500,Math.max(0,now-visit.lastFrame));
       if(!playing&&visit.playing)visit.nextRegular=Math.max(visit.nextLine,now+timing.gap);
       visit.playing=playing;
@@ -228,6 +255,8 @@ export function createWinterDialogue(discovery, { random = Math.random, onDiscov
       }else if(playing&&visit.musicLeft<=0){
         entry=draw("music");
         visit.musicLeft=interval(timing.musicNext);
+      }else if(auroraCue==="opening"&&(!playing||visit.musicLeft>8000)){
+        entry=auroraEntry(auroraCue,aurora);
       }else if(!visit.shown.has("approach")&&guide("approach",now,context)&&(!playing||visit.musicLeft>8000)){
         entry=entrance(now,patrol);
       }else{
@@ -235,7 +264,11 @@ export function createWinterDialogue(discovery, { random = Math.random, onDiscov
           const id=firstGuides.find(id=>!visit.previous[experience[id]]&&!visit.shown.has(id)&&guide(id,now,context));
           if(id)entry=showGuide(id,now);
         }
+        if(!entry&&auroraCue==="reflection"&&(!playing||visit.musicLeft>8000))
+          entry=auroraEntry(auroraCue,aurora);
         if(!entry&&playing)return;
+        if(!entry&&auroraCue==="day"&&now-visit.entered>=12000)
+          entry=auroraEntry(auroraCue,aurora);
         if(!entry&&now>=visit.nextRegular){
           const choice=random();
           const known=id=>visit.previous[experience[id]]&&visit.reminders<2&&guide(id,now,context);

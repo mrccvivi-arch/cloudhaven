@@ -54,14 +54,21 @@ void main(){
 `;
 
 export function readWinterAurora(raw) {
-  const aurora = { experienced: raw?.experienced === true, night: null };
+  const aurora = {
+    lastOpening: ["P02", "P03"].includes(raw?.lastOpening) ? raw.lastOpening : null,
+    dayGuide: ["ready", "shown", "off"].includes(raw?.dayGuide) ? raw.dayGuide : null,
+    night: null,
+  };
   const night = raw?.night;
-  if (night === "spent") aurora.night = night;
-  else if ([night?.start, night?.fadeIn, night?.hold, night?.fadeOut].every(Number.isFinite)
-      && night.start >= DAY_LENGTH && night.fadeIn >= 8 && night.fadeIn <= 12
-      && night.hold >= 40 && night.hold <= 60 && night.fadeOut >= 10 && night.fadeOut <= 15
-      && night.start + night.fadeIn + night.hold + night.fadeOut <= CYCLE_LENGTH) {
-    aurora.night = { ...night, started: night.started === true };
+  if ([night?.start, night?.fadeIn, night?.hold, night?.fadeOut, night?.reflectAt].every(Number.isFinite)
+      && night.start >= DAY_LENGTH + 10 && night.start <= DAY_LENGTH + 20
+      && night.fadeIn >= 8 && night.fadeIn <= 12 && night.hold >= 60 && night.hold <= 80
+      && night.fadeOut >= 10 && night.fadeOut <= 15 && night.reflectAt >= 25 && night.reflectAt <= 35
+      && night.start + night.fadeIn + night.hold + night.fadeOut < CYCLE_LENGTH) {
+    aurora.night = {
+      start: night.start, fadeIn: night.fadeIn, hold: night.hold, fadeOut: night.fadeOut,
+      reflectAt: night.reflectAt, openingShown: night.openingShown === true, reflectionShown: night.reflectionShown === true,
+    };
   }
   return aurora;
 }
@@ -97,56 +104,43 @@ export function createWinterAurora(parent) {
 }
 
 export function createAuroraSchedule(random = Math.random) {
-  let activeNight;
   const between = (min, max) => min + random() * (max - min);
   const ease = (t) => t * t * (3 - 2 * t);
   return (state, elapsed, draw) => {
     const { worldTime, winterAurora } = state;
-    if (worldTime < DAY_LENGTH || elapsed > worldTime) {
+    if (elapsed > worldTime) {
       winterAurora.night = null;
-      activeNight = undefined;
-      if (worldTime < DAY_LENGTH) return draw?.(0, 0);
+      winterAurora.dayGuide = null;
     }
-    if (!draw) {
-      activeNight = undefined;
-      return;
-    }
-    if (winterAurora.night === null) {
-      const available = CYCLE_LENGTH - 1 - worldTime;
-      if (available < 58 || (winterAurora.experienced && random() >= .4)) {
-        winterAurora.night = "spent";
-        return draw?.(0, 0);
-      }
-      const fadeIn = between(8, Math.min(12, available - 50));
-      const fadeOut = between(10, Math.min(15, available - fadeIn - 40));
-      const hold = between(40, Math.min(60, available - fadeIn - fadeOut));
-      const latest = CYCLE_LENGTH - 1 - fadeIn - hold - fadeOut;
-      winterAurora.night = {
-        start: Math.min(worldTime + between(1, 6), latest), fadeIn, hold, fadeOut, started: false,
-      };
+    if (worldTime < DAY_LENGTH) {
+      winterAurora.night = null;
+      if (!draw) return;
+      draw(0, 0);
+      winterAurora.dayGuide ??= random() < .35 ? "ready" : "off";
+      return winterAurora.dayGuide === "ready" ? "day" : undefined;
     }
 
-    const night = winterAurora.night;
-    if (night === "spent" || worldTime < night.start) return draw?.(0, 0);
-    const age = worldTime - night.start;
-    const fadeAt = night.fadeIn + night.hold;
-    if (age >= fadeAt + night.fadeOut) {
-      winterAurora.experienced ||= activeNight === night;
-      winterAurora.night = "spent";
-      activeNight = undefined;
-      return draw?.(0, 0);
+    winterAurora.dayGuide = null;
+    if (!winterAurora.night) {
+      const start = DAY_LENGTH + between(10, 20);
+      const fadeIn = between(8, 12);
+      const fadeOut = between(10, 15);
+      // Keep the whole display within the shared night, even with the latest start.
+      const hold = between(60, Math.min(80, CYCLE_LENGTH - 1 - start - fadeIn - fadeOut));
+      winterAurora.night = { start, fadeIn, hold, fadeOut, reflectAt: between(25, 35) };
     }
-    if (!night.started) {
-      if (age >= night.fadeIn) {
-        winterAurora.night = "spent";
-        return draw?.(0, 0);
-      }
-      night.started = true;
-      activeNight = night;
+    if (!draw) return;
+    const { start, fadeIn, hold, fadeOut, reflectAt, openingShown, reflectionShown } = winterAurora.night;
+    const age = worldTime - start;
+    const fadeAt = fadeIn + hold;
+    if (age <= 0 || age >= fadeAt + fadeOut) {
+      draw(0, 0);
+      return;
     }
-    if (activeNight !== night) return draw?.(0, 0);
-    const opacity = age < night.fadeIn ? ease(age / night.fadeIn)
-      : age > fadeAt ? ease(1 - (age - fadeAt) / night.fadeOut) : 1;
+    const opacity = age < fadeIn ? ease(age / fadeIn)
+      : age > fadeAt ? ease(1 - (age - fadeAt) / fadeOut) : 1;
     draw(age, opacity);
+    if (!openingShown && age < fadeIn) return "opening";
+    if (!reflectionShown && age >= fadeIn + reflectAt && age < fadeAt) return "reflection";
   };
 }
