@@ -13,7 +13,8 @@ export function bindHumanMusic(panel, url = humanTrackUrl, makeTrack = createMus
   const button = panel.querySelector("button");
   const status = panel.querySelector('[role="status"]');
   let track, attempt, active = false, restingState = "idle";
-  let context, source, gain;
+  let context, source, gain, ducked = false;
+  const playbackLevel = () => level * (ducked ? .32 : 1);
   let levelAtRest = 0, ramp, fadeTimer, fadeFrame;
 
   function display(state, message = "") {
@@ -132,7 +133,7 @@ export function bindHumanMusic(panel, url = humanTrackUrl, makeTrack = createMus
     }
     if (!track.paused) {
       if (panel.dataset.state === "fading") {
-        fadeTo(level, fadeIn);
+        fadeTo(playbackLevel(), fadeIn);
         display("playing");
       } else {
         display("fading");
@@ -156,7 +157,7 @@ export function bindHumanMusic(panel, url = humanTrackUrl, makeTrack = createMus
       if (session.paused) pause();
       else {
         restingState = "paused";
-        fadeTo(level, fadeIn);
+        fadeTo(playbackLevel(), fadeIn);
         display("playing");
       }
     } catch {
@@ -198,6 +199,12 @@ export function bindHumanMusic(panel, url = humanTrackUrl, makeTrack = createMus
       session.load();
     },
     pause,
+    setDucked(value) {
+      if (ducked === value) return;
+      ducked = value;
+      if (active && track && !track.paused && panel.dataset.state === "playing")
+        fadeTo(playbackLevel(), value ? 450 : 750);
+    },
     fadeOut() {
       if (!active) return;
       active = false;

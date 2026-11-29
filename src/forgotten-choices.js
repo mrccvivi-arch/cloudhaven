@@ -63,7 +63,7 @@ export function createForgottenChoices(world, tree, assets, crown, stone, releas
     tree.add(pivot);
     const flower=mesh(pivot,smallRoseGeometry(part.geometry),part.material,0,-bottom,0);
     const bud=mesh(pivot,smallRoseGeometry(budPart.geometry),budPart.material,0,-budPart.geometry.boundingBox.min.y,0);
-    return {pivot,flower,bud,size:1.65+1.12*Math.sin(i*1.71)**2,delay:3+socket.y*.19+(i%7)*.28,ivory};
+    return {pivot,flower,bud,size:1.65+1.12*Math.sin(i*1.71)**2,delay:2.9+(socket.y-5)*.37+(i%7)*.24,ivory};
   });
 
   const gold=new THREE.MeshStandardMaterial({color:0x735835,metalness:.38,roughness:.72});
@@ -150,9 +150,10 @@ export function createForgottenChoices(world, tree, assets, crown, stone, releas
     for(const gift of gifts)gift.visible=false;
   }
   function touchTree(){
-    if(bloom>=0)return;
+    if(bloom>=0)return false;
     bloom=0;
     nextPetal=10;
+    return true;
   }
   function offer(){
     if(giftCount===gifts.length)return;
@@ -170,7 +171,7 @@ export function createForgottenChoices(world, tree, assets, crown, stone, releas
       bloom+=dt;
       crown.intensity=118*smooth(bloom,5,13);
       crackPaint.opacity=.63+.32*smooth(bloom,0,3)-.36*smooth(bloom,8,14);
-      crack.forEach((segment,i)=>segment.visible=bloom>=i*.56||i<2);
+      crack.forEach((segment,i)=>segment.visible=bloom>=i*.36||i<2);
       for(const {pivot,flower,bud,size,delay} of blossoms){
         const sprout=smooth(bloom,delay-.95,delay+.55);
         const fraction=smooth(bloom,delay,delay+3.5);

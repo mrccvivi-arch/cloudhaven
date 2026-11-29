@@ -9,6 +9,8 @@ import { createDepartedLife } from "../previews/forgotten-space/departed-life.js
 import { createPlantLife } from "../previews/forgotten-space/plant-life.js";
 import { createRoseSway, getGrowthAssets } from "../previews/forgotten-space/plantings.js";
 import { createHumanDialogue, humanTiming } from "../previews/forgotten-space/human-dialogue.js";
+import { createMusicTrack } from "./music-track.js";
+import bloomUrl from "./causal-tree-bloom.mp3";
 import { bindHumanMusic } from "../previews/forgotten-space/human-music.js";
 import { expandForgottenCanopy } from "./forgotten-canopy.js";
 import { createForgottenChoices } from "./forgotten-choices.js";
@@ -69,6 +71,35 @@ export function createForgottenRealm({canvas,renderer,avatar,bubble,speech,hud,p
   scene.add(contact);
 
   const music=bindHumanMusic(hud.querySelector("#forgotten-music"));
+  let bloomTrack, gazeDelay=0;
+  function stopBloom(){
+    const track=bloomTrack;
+    bloomTrack=undefined;
+    if(track){
+      track.pause();
+      track.removeAttribute("src");
+      track.load();
+    }
+    music.setDucked(false);
+    gazeDelay=0;
+  }
+
+  function touchCausalTree(){
+    if(gazeDelay>0)return;
+    if(!story.touchTree()){
+      setGaze(true);
+      return;
+    }
+    gazeDelay=2;
+    const track=bloomTrack;
+    if(!track)return;
+    // Call play directly in the click/tap handler for Safari user activation.
+    music.setDucked(true);
+    void track.play().catch(()=>{
+      if(bloomTrack===track)music.setDucked(false);
+    });
+  }
+
   const words=createHumanDialogue({
     show:(line,time,duration)=>bubble.show(line,time,duration,"human"),
     hide:()=>{bubble.dismiss("human");speech.hidden=true;},
@@ -117,7 +148,7 @@ export function createForgottenRealm({canvas,renderer,avatar,bubble,speech,hud,p
   gazeButton.addEventListener("click",()=>{
     if(!active || panorama || gazeButton.disabled)return;
     if(gazing)setGaze(false);
-    else if(nearTree()&&story.collapse<0){story.touchTree();setGaze(true);}
+    else if(nearTree()&&story.collapse<0)touchCausalTree();
   });
 
   function nearGrave(anchor){
@@ -130,7 +161,7 @@ export function createForgottenRealm({canvas,renderer,avatar,bubble,speech,hud,p
   swordButton.addEventListener("click",()=>{
     if(!active||swordButton.disabled||story.collapse>=0||!nearGrave(story.swordAnchor))return;
     story.pull();
-    music.fadeOut();
+    fadeRealmMusic();
   });
 
   function showChoices(eligible,time){
@@ -268,13 +299,25 @@ export function createForgottenRealm({canvas,renderer,avatar,bubble,speech,hud,p
     plants.activate();
     words.enter();
     music.enter();
+    const track=createMusicTrack(bloomUrl);
+    bloomTrack=track;
+    track.preload="auto";
+    const restoreBackground=()=>{if(bloomTrack===track)music.setDucked(false);};
+    track.addEventListener("ended",restoreBackground);
+    track.addEventListener("error",restoreBackground);
+    track.load();
     hud.hidden=false;
+  }
+
+  function fadeRealmMusic(){
+    music.fadeOut();
+    stopBloom();
   }
 
   function stop(){
     if(!active)return;
     active=false;
-    music.fadeOut();
+    fadeRealmMusic();
     words.leave();
     speech.style.removeProperty("opacity");
     showChoices(false,0);
@@ -299,8 +342,7 @@ export function createForgottenRealm({canvas,renderer,avatar,bubble,speech,hud,p
     ray.near=0;ray.far=Infinity;
     const moon=ray.intersectObjects(avatar.touchMeshes,false)[0];
     if(!gazing&&nearTree()&&hitExit(rect,pointer,ray,moon,story.treeHit,"forgotten")){
-      story.touchTree();
-      setGaze(true);
+      touchCausalTree();
     }else if(!gazing && exit.near(walker.player) && hitExit(rect,pointer,ray,moon,exit.hit,"forgotten")){
       leave();
     }else if(moon && !occludes(ray,"forgotten",moon.distance))words.touch();
@@ -311,6 +353,10 @@ export function createForgottenRealm({canvas,renderer,avatar,bubble,speech,hud,p
     story.update(runningTime);
     const collapse=story.collapse;
     const collapsing=collapse>=0;
+    if(gazeDelay>0){
+      gazeDelay=Math.max(0,gazeDelay-runningTime);
+      if(gazeDelay===0&&!blocked&&!panorama&&!collapsing)setGaze(true);
+    }
     const fall=Math.max(0,collapse-2);
     motion.update(runningTime,runningTime,!collapsing);
     swayRoses(runningTime);
@@ -389,7 +435,7 @@ export function createForgottenRealm({canvas,renderer,avatar,bubble,speech,hud,p
 
   return {
     enter, stop, step, tap, resize, pauseMusic:music.pause,
-    fadeMusic:music.fadeOut, releaseMusic:music.leave, restoreMusic(){if(story.collapse<0)music.enter();},
+    fadeMusic:fadeRealmMusic, releaseMusic(){stopBloom();music.leave();}, restoreMusic(){if(story.collapse<0)music.enter();},
     jump(){if(!panorama&&story.collapse<0){if(gazing)setGaze(false);jump(walker.player);}},
     togglePanorama(){if(story.collapse<0)setPanorama(!panorama);},
     look(dx,dy){
