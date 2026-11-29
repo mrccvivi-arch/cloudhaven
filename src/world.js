@@ -438,61 +438,6 @@ function createSky(parent) {
   return Object.assign(createLookout(parent, lamp, clouds), { switchTarget, switchGem: lamp.position, teach });
 }
 
-function createDiaryHint(board, heartWidth) {
-  if (typeof document === "undefined") return;
-
-  const label = "人间二三事";
-  const material = new THREE.SpriteMaterial({
-    color: 0x527d73, opacity: 0, depthWrite: false, toneMapped: false,
-  });
-  const sprite = new THREE.Sprite(material);
-  sprite.name = "Diary opening hint";
-  sprite.visible = false;
-  board.add(sprite);
-
-  function drawLabel(family) {
-    const canvas = document.createElement("canvas");
-    const context = canvas.getContext("2d");
-    if (!context) return;
-    const fontSize = 256;
-    const spacing = 24;
-    const padding = 8;
-    const type = `400 ${fontSize}px ${family}`;
-    context.font = type;
-    const glyphs = Array.from(label, (character) => ({ character, bounds: context.measureText(character) }));
-    const ascent = Math.max(...glyphs.map(({ bounds }) => bounds.actualBoundingBoxAscent));
-    const descent = Math.max(...glyphs.map(({ bounds }) => bounds.actualBoundingBoxDescent));
-    let advance = 0;
-    const positioned = glyphs.map(({ character, bounds }) => {
-      const x = advance;
-      advance += bounds.width + spacing;
-      return { character, x, bounds };
-    });
-    const left = Math.min(...positioned.map(({ x, bounds }) => x - bounds.actualBoundingBoxLeft));
-    const right = Math.max(...positioned.map(({ x, bounds }) => x + bounds.actualBoundingBoxRight));
-    canvas.width = Math.ceil(right - left) + padding * 2;
-    canvas.height = Math.ceil(ascent + descent) + padding * 2;
-    context.font = type;
-    context.fillStyle = "#fff";
-    for (const { character, x } of positioned) context.fillText(character, x - left + padding, ascent + padding);
-    const texture = new THREE.CanvasTexture(canvas);
-    texture.minFilter = THREE.LinearMipmapLinearFilter;
-    material.map = texture;
-    material.needsUpdate = true;
-    const worldUnitsPerPixel = Math.min(.36 * .6 / fontSize, heartWidth * .5 / (right - left));
-    sprite.scale.set(canvas.width * worldUnitsPerPixel, canvas.height * worldUnitsPerPixel, 1);
-  }
-
-  const fontUrl = `${import.meta.env.BASE_URL}fonts/diary-hint.woff`;
-  const font = new FontFace("Cloudhaven Diary", `url("${fontUrl}") format("woff")`);
-  void font.load().then((loaded) => {
-    document.fonts.add(loaded);
-    drawLabel('"Cloudhaven Diary"');
-  }).catch(() => drawLabel('"LXGW WenKai", "Kaiti SC", STKaiti, "Noto Serif CJK SC", serif'));
-
-  return sprite;
-}
-
 export function createDiaryHeart(parent) {
   const board = new THREE.Group();
   board.position.set(DAILY_WORLD.x, terrainHeight(DAILY_WORLD.x, DAILY_WORLD.z), DAILY_WORLD.z);
@@ -538,9 +483,6 @@ export function createDiaryHeart(parent) {
   geometry.setAttribute("position", new THREE.Float32BufferAttribute(vertices, 3));
   geometry.setIndex(indices);
   geometry.computeVertexNormals();
-  geometry.computeBoundingBox();
-  const heartTop = geometry.boundingBox.max.y;
-  const heartWidth = geometry.boundingBox.max.x - geometry.boundingBox.min.x;
   const surface = new THREE.ShaderMaterial({
     toneMapped: false,
     uniforms: { tint: { value: new THREE.Color(0xafe4df) }, glow: { value: 0 } },
@@ -573,10 +515,6 @@ export function createDiaryHeart(parent) {
   const baseHeight = board.position.y;
   let proximity = 0;
   let pressedAt;
-  let hintVisibility = 0;
-  const hintGap = .48 * .7;
-  const hint = createDiaryHint(board, heartWidth);
-  if (hint) hint.position.y = heartTop + hintGap;
 
   return {
     board,
@@ -606,12 +544,6 @@ export function createDiaryHeart(parent) {
       cloud.position.y = middle * (1 - scale);
       touchArea.scale.set(scale * 1.14, scale * 1.14, scale);
       touchArea.position.y = middle * (1 - touchArea.scale.y);
-      if (hint?.material.map) {
-        hint.position.y = middle + (heartTop - middle) * scale + hintGap;
-        hintVisibility = THREE.MathUtils.clamp(hintVisibility + elapsed / .3 * (near ? 1 : -1), 0, 1);
-        hint.material.opacity = .85 * THREE.MathUtils.smoothstep(hintVisibility, 0, 1);
-        hint.visible = hintVisibility > 0;
-      }
       if (finished) pressedAt = undefined;
       return finished;
     },
