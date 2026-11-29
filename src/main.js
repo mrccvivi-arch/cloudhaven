@@ -256,6 +256,7 @@ export async function start() {
   let runningForgotten = false;
   const portalHint = document.querySelector("#forgotten-portal-hint");
   const forgottenHud = document.querySelector("#forgotten-hud");
+  const forgottenBlackout = document.querySelector("#forgotten-collapse");
   const panoramaButton = document.querySelector("#forgotten-panorama");
   const forgottenSpeech = document.querySelector("#forgotten-bubble");
   const showIcePortal = createObjectTutorial(portalHint,camera,objectOccludes);
@@ -280,11 +281,20 @@ export async function start() {
 
   function enterForgotten() {
     if (paused() || inForgotten || player.layer !== WINTER || !icePortal?.near(player)) return;
-    let loadFailed = false;
-    startGateTransition(()=>{
-      if (loadFailed) {
+    startGateTransition(passage=>{
+      if (passage.loadFailed) {
         tell("这里暂时无法进入，可以再试一次。");
         return;
+      }
+      // Do not tear down the active winter scene until the destination starts.
+      try {
+        forgotten.enter();
+      } catch(error) {
+        try { forgotten.stop(); } catch (cleanupError) {
+          console.warn("Cloudhaven could not clean up the failed realm entry:",cleanupError);
+        }
+        scene.add(avatar.root);
+        throw error;
       }
       winterDialogue.leave();
       winterFeather.leave();
@@ -303,19 +313,20 @@ export async function start() {
       state.pose = {...landing,y:floorAt(WINTER,landing.x,landing.z,player.y,cloudOffset,undefined,facilities).y};
       game.classList.add("forgotten-active");
       canvas.dataset.layer = "forgotten";
-      forgotten.enter();
       tell("被时间遗忘的地方",2600);
     },2.1,false,false,true);
     const passage = gateTransition;
     passage.waiting = true;
+    passage.loadDeadline = performance.now()+15000;
     const load = forgotten ? Promise.resolve() : import("./forgotten-realm.js").then(({createForgottenRealm})=>{
+      if(gateTransition!==passage||!passage.waiting)return;
       forgotten = createForgottenRealm({
         canvas,renderer,avatar,bubble:createCompanionBubble(forgottenSpeech),speech:forgottenSpeech,
         hud:forgottenHud,portalHint,panoramaButton,leave:leaveForgotten, collapseReturn:()=>leaveForgotten(true),
       });
     });
     load.catch(error=>{
-      loadFailed = true;
+      passage.loadFailed = true;
       console.warn("Cloudhaven could not load the forgotten realm:",error);
     }).finally(()=>{passage.waiting=false;});
   }
@@ -324,13 +335,16 @@ export async function start() {
     if (!inForgotten || gateTransition || (!collapsed && (paused() || !forgotten.nearExit()))) return;
     forgotten.fadeMusic();
     startGateTransition(()=>{
-      forgotten.stop();
-      clearPortalHint();
-      inForgotten = false;
-      game.classList.remove("forgotten-active");
-      scene.add(avatar.root);
-      teleport(landing,1.7);
-      refreshInterface();
+      try {
+        forgotten.stop();
+      } finally {
+        inForgotten = false;
+        clearForgottenPresentation();
+        scene.add(avatar.root);
+        teleport(landing,1.7);
+        clearPortalHint();
+        refreshInterface();
+      }
     },1.95,false,false,true);
     if(collapsed){
       gateTransition.elapsed=gateTransition.duration*.5;
@@ -613,22 +627,61 @@ export async function start() {
     refreshInterface();
   }
 
-  function updateGateTransition(dt) {
-    if (!gateTransition) return;
-    gateTransition.elapsed += dt;
-    if (gateTransition.waiting) gateTransition.elapsed = Math.min(gateTransition.elapsed,gateTransition.duration*.5);
-    const progress = Math.min(1, gateTransition.elapsed / gateTransition.duration);
-    if (gateTransition.arrive && progress >= .5 && !gateTransition.waiting) {
-      gateTransition.arrive();
-      gateTransition.arrive = undefined;
-      save();
+  function finishGateTransition() {
+    gateTransition = undefined;
+    gateGlow.style.opacity = 0;
+    gateGlow.classList.remove("cloud-passage","snow-passage","forgotten-passage");
+  }
+
+  function clearForgottenPresentation(){
+    game.classList.remove("forgotten-active","forgotten-wide");
+    forgottenHud.hidden=true;
+    forgottenBlackout.hidden=true;
+  }
+
+  function restoreExplorationControls() {
+    if(inForgotten || gateTransition || pianoDialog.open)return;
+    const staleChest=player.layer===WINTER&&!chest.open&&lidPhase!=="closed";
+    const stale=staleChest||game.classList.contains("forgotten-wide")||game.classList.contains("forgotten-active")||
+      game.classList.contains("piano-active")||gateGlow.classList.contains("forgotten-passage");
+    if(!stale)return;
+    clearForgottenPresentation();
+    game.classList.remove("piano-active");
+    if(staleChest){
+      lidPhase="closed";
+      lid=0;
+      world.habitat.setOpen(lid);
     }
-    gateGlow.style.opacity = Math.sin(progress * Math.PI);
-    if (progress === 1) {
-      gateGlow.style.opacity = 0;
-      gateGlow.classList.remove("forgotten-passage");
-      gateTransition = undefined;
+    finishGateTransition();
+    controls.clear();
+  }
+
+  function updateGateTransition(dt,time) {
+    const passage=gateTransition;
+    if(!passage)return;
+    if(passage.waiting&&time>=passage.loadDeadline){
+      passage.waiting=false;
+      passage.loadFailed=true;
     }
+    passage.elapsed+=dt;
+    if(passage.waiting)passage.elapsed=Math.min(passage.elapsed,passage.duration*.5);
+    const progress=Math.min(1,passage.elapsed/passage.duration);
+    if(passage.arrive&&progress>=.5&&!passage.waiting){
+      const arrive=passage.arrive;
+      passage.arrive=undefined;
+      try {
+        arrive(passage);
+        save();
+      } catch(error) {
+        console.warn("Cloudhaven interrupted a passage:",error);
+        finishGateTransition();
+        restoreExplorationControls();
+        tell("场景切换暂时中断，可以再试一次。");
+        return;
+      }
+    }
+    if(progress===1)finishGateTransition();
+    else gateGlow.style.opacity=Math.sin(progress*Math.PI);
   }
 
   function interactionTarget() {
@@ -1088,7 +1141,8 @@ export async function start() {
     const runningTime = Math.max(0, (time - (previousTime ?? time)) / 1000);
     const elapsed = Math.min(.08, runningTime);
     previousTime = time;
-    updateGateTransition(elapsed);
+    updateGateTransition(elapsed,time);
+    if(!inForgotten&&player.layer===WINTER)restoreExplorationControls();
     if (inForgotten) {
       if (!paused() && elapsed > 0) {
         advanceGatheringCycle(state.gathering,runningTime);
@@ -1638,10 +1692,17 @@ export async function start() {
     audio.suspend();
     if (!failed) save();
   });
+  function resumeFrames() {
+    if(document.hidden||failed)return;
+    previousTime=undefined;
+    cancelAnimationFrame(frame);
+    frame=requestAnimationFrame(tick);
+  }
   window.addEventListener("pageshow", (event) => {
     if (!event.persisted || failed) return;
     if (inForgotten && !gateTransition) forgotten.restoreMusic();
     audio.resume();
+    resumeFrames();
   });
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) {
@@ -1665,8 +1726,7 @@ export async function start() {
       previousTime = undefined;
     } else if (!failed) {
       audio.resume();
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(tick);
+      resumeFrames();
     }
   });
   canvas.addEventListener("webglcontextlost", (event) => {
