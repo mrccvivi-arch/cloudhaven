@@ -4,7 +4,7 @@ import { createWinterWorld } from "./winter-world.js";
 import { SUMMER } from "./summer-layout.js";
 import { createForestRainbow, createSummerIsland } from "./summer-island.js";
 import { addTutorialGlow } from "./object-touch.js";
-import { FOREST_CREEK_LEVEL, forestCreekHalfWidth, springGrassBlend, springLightBlend, springPathBlend } from "./spring-layout.js";
+import { FOREST_CREEK_LEVEL, SPRING_RIVER_COLUMNS, forestCreekX, forestCreekHalfWidth, springGrassBlend, springLightBlend, springPathBlend } from "./spring-layout.js";
 import { createSpringGrove } from "./spring-grove.js";
 import * as THREE from "three";
 import { BORDER_ROCKS, BRIDGE_RAMPS, SPRING_TERRAIN_PATCH, springTerrainVertex, DAILY_WORLD, FOREST_DECOR, GROVE_PATH, GROUND_DECKS, PLATFORMS, ROCK_SCALE, ROUTE, SKY_TREES, TREES, creekZ, railPositions, rawHeight, seeded, terrainHeight } from "./map.js";
@@ -246,14 +246,14 @@ function addForestCreek(parent) {
   const deep = new THREE.Color(0x77b8bc), shallow = new THREE.Color(0xa3cdb4), tint = new THREE.Color();
   const sides = [-1, -.63, 0, .63, 1];
   for (let i = 0; i <= 192; i++) {
-    const x = -79.2 + i * .825;
+    const x = forestCreekX(i);
     const springReach = Math.max(0, 1 - Math.abs(x + 39) / 19);
     for (const side of sides) {
       positions.push(x, FOREST_CREEK_LEVEL, creekZ(x) + side * forestCreekHalfWidth(x));
       tint.copy(deep).lerp(shallow, springReach * Math.abs(side) ** 2 * .8);
       colors.push(tint.r, tint.g, tint.b);
     }
-    if (i === 0) continue;
+    if (i === 0 || (i > SPRING_RIVER_COLUMNS[0] && i <= SPRING_RIVER_COLUMNS[1])) continue;
     const a = i * sides.length;
     for (let side = 0; side < sides.length - 1; side++) {
       const b = a + side, c = b - sides.length;

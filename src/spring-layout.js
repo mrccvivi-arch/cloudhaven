@@ -70,6 +70,9 @@ export function springPoolDistance(x, z) {
 }
 
 export const FOREST_CREEK_LEVEL = -.43;
+// Exact columns shared with the existing forest river strip.
+export const SPRING_RIVER_COLUMNS = [26, 72];
+export const forestCreekX = (column) => -79.2 + column * .825;
 export function forestCreekCenter(x) {
   const local = Math.max(0, 1 - Math.abs(x + 39) / 20);
   return -24 + 1.8 * Math.sin((x - 24) / 12) + .87 * local * local * Math.sin((x + 39) * .29);
@@ -80,23 +83,52 @@ export function forestCreekHalfWidth(x) {
 
 const outletStart = springPoint(65, 4).z;
 const outletEndX = springPoint(68.15, 0).x;
-const outletEnd = forestCreekCenter(outletEndX) - 1.1;
+const outletEnd = forestCreekCenter(outletEndX) + .35;
 
 export function springOutlet(z) {
   if (z < outletStart || z > outletEnd) return;
   const t = (z - outletStart) / (outletEnd - outletStart);
-  const x = springPoint(65, 0).x + 3.15 * t + 1.10 * Math.sin(t * Math.PI * 2) + .36 * Math.sin(t * Math.PI * 4);
-  const y = SPRING_POOL.y - .025 + (FOREST_CREEK_LEVEL - SPRING_POOL.y + .009) * smoothEdge(t);
-  return { x, y, halfWidth: 1.14 + .24 * Math.sin(Math.PI * t) + .22 * t, t };
+  const x = springPoint(65, 0).x + 3.15 * t + 1.42 * Math.sin(t * Math.PI * 2) + .48 * Math.sin(t * Math.PI * 4);
+  const y = SPRING_POOL.y + (FOREST_CREEK_LEVEL - SPRING_POOL.y) * smoothEdge((t - .10) / .70);
+  const mouth = 1.15 * Math.exp(-((t / .14) ** 2));
+  const shallows = .43 * Math.exp(-(((t - .46) / .14) ** 2));
+  const pinch = .27 * Math.exp(-(((t - .74) / .105) ** 2));
+  const confluence = .67 * smoothEdge((t - .79) / .21);
+  return { x, y, halfWidth: 1.24 + mouth + shallows - pinch + confluence, t };
 }
 
 export const SPRING_OUTLET_RANGE = [outletStart, outletEnd];
 
 export function springWaterDepth(x, y, z) {
   const outlet = springOutlet(z);
-  const poolDepth = springPoolDistance(x, z) < 1 ? SPRING_POOL.y - y : 0;
-  const creekDepth = outlet && Math.abs(x - outlet.x) <= outlet.halfWidth ? outlet.y - y : 0;
-  return Math.max(0, poolDepth, creekDepth);
+  const inPool = springPoolDistance(x, z) < 1;
+  const inOutlet = outlet && Math.abs(x - outlet.x) <= outlet.halfWidth;
+  if (!inPool && !inOutlet) return 0;
+  const level = inOutlet ? springWaterLevel(x, z, outlet) : SPRING_POOL.y;
+  return Math.max(0, level - y);
+}
+
+export function springWaterLevel(x, z, outlet) {
+  if (!outlet) return springPoolDistance(x, z) < 1.12 ? SPRING_POOL.y : FOREST_CREEK_LEVEL;
+  const shore = smoothEdge((springPoolDistance(x, z) - .93) / .24);
+  const channel = 1 - smoothEdge((Math.abs(x - outlet.x) / outlet.halfWidth - 1.35) / .65);
+  return outlet.y + (SPRING_POOL.y - outlet.y) * (1 - shore * channel)
+    * (1 - smoothEdge((outlet.t - .45) / .22));
+}
+
+export function springWaterSample(x, z) {
+  const outlet = springOutlet(z);
+  const pond = (1.14 - springPoolDistance(x, z)) * 9;
+  const stream = outlet ? outlet.halfWidth * 1.43 - Math.abs(x - outlet.x) : -10;
+  const river = forestCreekHalfWidth(x) - Math.abs(z - forestCreekCenter(x));
+  return {
+    height: springWaterLevel(x, z, outlet),
+    // Terrain masks the pond and channel margins. This outer footprint keeps
+    // water below the surrounding ground and matches the legacy river at both ends.
+    coverage: Math.max(pond, stream, river),
+    flow: outlet ? outlet.t * (SPRING_OUTLET_RANGE[1] - SPRING_OUTLET_RANGE[0]) : 0,
+    stream: outlet ? smoothEdge(outlet.t / .20) * (1 - smoothEdge((outlet.t - .83) / .17)) : 0,
+  };
 }
 
 function smoothEdge(value) {
@@ -111,7 +143,7 @@ function valleyDistance(x, z) {
 export function springGroundHeight(x, z, naturalHeight) {
   const edge = valleyDistance(x, z);
   const outlet = springOutlet(z);
-  if (edge >= 1.15 && (!outlet || Math.abs(x - outlet.x) > 3)) return naturalHeight;
+  if (edge >= 1.15 && (!outlet || Math.abs(x - outlet.x) > outlet.halfWidth * 2.05)) return naturalHeight;
   const localX = x - SPRING_OFFSET.x, localZ = z - SPRING_OFFSET.z;
   const weight = 1 - smoothEdge((edge - .78) / .37);
   const berm = Math.exp(-(((localX - 44) / 10) ** 2 + ((localZ + 6) / 12) ** 2));
@@ -128,8 +160,9 @@ export function springGroundHeight(x, z, naturalHeight) {
   }
   if (outlet) {
     const bank = Math.abs(x - outlet.x) / outlet.halfWidth;
-    const bed = outlet.y - .24 + .48 * smoothEdge((bank - .56) / .43);
-    const weight = 1 - smoothEdge((bank - .76) / 1.2);
+    const depth = .21 - .07 * Math.exp(-(((outlet.t - .46) / .16) ** 2));
+    const bed = outlet.y - depth + .57 * smoothEdge((bank - .50) / .62);
+    const weight = 1 - smoothEdge((bank - .82) / 1.18);
     ground = Math.min(ground, ground + (bed - ground) * weight);
   }
   return ground;

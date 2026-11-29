@@ -3,7 +3,7 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { createFallingFoliage } from "./falling-foliage.js";
 import { seeded, terrainHeight } from "./map.js";
-import { CHERRY_FORK_HEIGHT, CHERRY_TRUNK_RADIUS, SPRING_BOULDERS, SPRING_FALLS, SPRING_MEADOW, SPRING_OUTLET_RANGE, SPRING_POOL, SPRING_REST_ROCK, SPRING_TREES, poolEdgeScale, springOutlet, springPoint, springWaterDepth } from "./spring-layout.js";
+import { CHERRY_FORK_HEIGHT, CHERRY_TRUNK_RADIUS, SPRING_BOULDERS, SPRING_FALLS, SPRING_MEADOW, SPRING_OUTLET_RANGE, SPRING_POOL, SPRING_RIVER_COLUMNS, SPRING_REST_ROCK, SPRING_TREES, forestCreekX, poolEdgeScale, springOutlet, springPoint, springWaterDepth, springWaterSample } from "./spring-layout.js";
 
 const blossomColors = [0xeb9fba, 0xf4aec6, 0xf9bfd2, 0xfbd1df, 0xffe2e9, 0xffefe9];
 const stoneColors = [0x8c9d99, 0x99aca4, 0xa4b1ac, 0x92a5a2, 0x839695, 0x768c8b];
@@ -307,21 +307,57 @@ function shoreline(root, random) {
     }
   }
   const [outletStart, outletEnd] = SPRING_OUTLET_RANGE;
-  for (let i = 0; i < 23; i++) {
-    const z = outletStart + (outletEnd - outletStart) * i / 23;
-    const outlet = springOutlet(z), side = i % 2 ? 1 : -1;
-    const x = outlet.x + side * (outlet.halfWidth + .35 + random() * .5);
+  const bankRandom = seeded(61523);
+  const ferns = [];
+  const tuft = (x, z, size, tint) => {
     const y = terrainHeight(x, z);
-    if (i % 3 === 0) {
-      const size = .25 + random() * .31;
-      boulders.push({ at: [x, y - .07, z], scale: [size, size * .65, size * .85],
-        rotation: [0, i * .8, 0], tint: i % 5 });
-      moss.push({ at: [x + side * .24, y + .04, z + .18], scale: [.21, .083, .16],
-        rotation: [0, i, 0], tint: i });
-    } else {
-      blades.push({ at: [x, y + .13, z], scale: [.057, .35, .05], rotation: [0, i, .13 * side], tint: i });
-      if (i % 4 === 1) flowers.push({ at: [x + side * .16, y + .16, z + .12],
-        scale: [.085, .044, .085], rotation: [0, i, 0], tint: 0 });
+    if (springWaterDepth(x, y, z) > .02) return;
+    for (let j = 0; j < 5; j++) {
+      const angle = j * 2.4 + bankRandom() * .4;
+      ferns.push({ at: [x + Math.cos(angle) * size * .14, y + size * .13, z + Math.sin(angle) * size * .14],
+        scale: [size * .13, size * .66, size * .05], rotation: [.68 + bankRandom() * .45, angle, 0], tint: tint + j });
+    }
+  };
+  for (const [i, [progress, side, count]] of [
+    [.13, -1, 3], [.26, 1, 4], [.40, -1, 4], [.52, 1, 3],
+    [.63, -1, 3], [.89, 1, 4], [.94, -1, 3],
+  ].entries()) {
+    for (let j = 0; j < count; j++) {
+      const z = outletStart + (outletEnd - outletStart) * progress + (bankRandom() - .5) * 2.4;
+      const outlet = springOutlet(z);
+      const x = outlet.x + side * (outlet.halfWidth * (.98 + bankRandom() * .36));
+      const y = terrainHeight(x, z);
+      const size = .16 + bankRandom() ** 1.7 * .52;
+      boulders.push({ at: [x, y - size * .10, z], scale: [size, size * .48, size * (.72 + bankRandom() * .31)],
+        rotation: [0, bankRandom() * Math.PI, 0], tint: i % 5 });
+      if (j % 2 === 0) {
+        const fx = x + side * .47, fz = z + .38;
+        tuft(fx, fz, .45 + bankRandom() * .28, i);
+        if (i % 3 === 1) flowers.push({ at: [fx, terrainHeight(fx, fz) + .12, fz + .08],
+          scale: [.079, .039, .07], rotation: [0, i, 0], tint: 0 });
+      }
+    }
+  }
+  // Local footstones interrupt the cliff bases irregularly, away from the three walking gaps.
+  for (const [i, [cx, cz, yaw]] of [
+    [37.9, -7.9, .25], [40.4, -13.2, -.35], [50.7, -15.4, .8],
+    [74.7, -15.2, .35], [82.1, -3.4, -.6], [81.5, 14.3, .1],
+    [52.7, 18.9, .36], [69.9, 18.2, .68],
+  ].entries()) {
+    for (let j = 0; j < 2 + i % 3; j++) {
+      const point = springPoint(cx + (bankRandom() - .5) * 2.5, cz + (bankRandom() - .5) * 1.7);
+      const { x, z } = point;
+      const y = terrainHeight(x, z);
+      if (springWaterDepth(x, y, z) > 0) continue;
+      const size = .28 + bankRandom() ** 1.7 * .64;
+      boulders.push({ at: [x, y - .08, z], scale: [size, size * (.56 + bankRandom() * .72), size * .74],
+        rotation: [0, yaw + j * .27, 0], tint: i % 5 });
+      if (j === 0) {
+        const fx = x + .48, fz = z + .44;
+        const fy = terrainHeight(fx, fz);
+        moss.push({ at: [fx, fy + .028, fz], scale: [.34, .092, .26], rotation: [0, yaw, 0], tint: i });
+        tuft(fx, fz, .61, i);
+      }
     }
   }
   // Sparse patches leave open ground between the path and the eastern bank.
@@ -377,6 +413,7 @@ function shoreline(root, random) {
     .userData.ignoreTouchOcclusion = true;
   batch(root, new THREE.IcosahedronGeometry(1), groundMaterial, greenColors, leaves).userData.ignoreTouchOcclusion = true;
   batch(root, new THREE.ConeGeometry(1, 1, 4), groundMaterial, greenColors, blades);
+  batch(root, new THREE.IcosahedronGeometry(1), groundMaterial, greenColors, ferns).userData.ignoreTouchOcclusion = true;
   batch(root, new THREE.IcosahedronGeometry(1), groundMaterial, [0xfff8e4, 0xffedf1, 0xf7dce7], flowers);
   return restRock;
 }
@@ -395,16 +432,6 @@ const waterVertex = `
   }
 `;
 
-// Dither the distant grove into forest fog without changing global visibility or the rock-screen reveal.
-const distanceFade = `
-  uniform float groveVisibility;
-  void applyGroveVisibility() {
-    if (groveVisibility >= 1.0) return;
-    float grain = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
-    if (grain >= groveVisibility) discard;
-  }
-`;
-
 function waterMaterial(fragment, transparent = false, helpers = "") {
   return new THREE.ShaderMaterial({
     vertexShader: waterVertex,
@@ -414,9 +441,7 @@ function waterMaterial(fragment, transparent = false, helpers = "") {
       uniform float night;
       #include <fog_pars_fragment>
       ${helpers}
-      ${distanceFade}
       void main() {
-        applyGroveVisibility();
         ${fragment}
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -429,94 +454,102 @@ function waterMaterial(fragment, transparent = false, helpers = "") {
   });
 }
 
-function pondSurface() {
-  const geometry = new THREE.CircleGeometry(1, 96);
-  const positions = geometry.attributes.position, uv = geometry.attributes.uv;
-  for (let i = 1; i < positions.count; i++) {
-    const x = positions.getX(i), y = positions.getY(i);
-    const scale = 1.10 * poolEdgeScale(Math.atan2(-y, x));
-    positions.setXY(i, x * scale, y * scale);
-    uv.setXY(i, .5 + x * scale * .5, .5 + y * scale * .5);
-  }
-  return geometry;
-}
-
-function addSpringOutlet(root) {
-  const positions = [], colors = [], indices = [];
-  const [start, end] = SPRING_OUTLET_RANGE;
-  const mint = new THREE.Color(0x77bba8), creek = new THREE.Color(0x8ec2b7), edge = new THREE.Color(0xadceae);
-  const color = new THREE.Color();
-  const sides = [-1, -.52, 0, .52, 1];
-  for (let i = 0; i <= 48; i++) {
-    const z = i === 48 ? end : start + (end - start) * i / 48;
-    const { x, y, halfWidth, t } = springOutlet(z);
-    for (const side of sides) {
-      positions.push(x + side * halfWidth * 1.21, y, z);
-      color.copy(mint).lerp(creek, t).lerp(edge, Math.abs(side) ** 2 * .68);
-      colors.push(color.r, color.g, color.b);
-    }
-    if (!i) continue;
-    for (let j = 0; j < sides.length - 1; j++) {
-      const a = i * sides.length + j, b = a - sides.length;
-      indices.push(b, a, b + 1, b + 1, a, a + 1);
+function springWaterSurface(parent, ripples) {
+  const positions = [], data = [], indices = [], grid = new Map();
+  const [left, right] = SPRING_RIVER_COLUMNS.map(forestCreekX);
+  const xCells = (SPRING_RIVER_COLUMNS[1] - SPRING_RIVER_COLUMNS[0]) * 2;
+  const zStart = -68, zEnd = -18, zStep = .5;
+  for (let row = 0; row <= (zEnd - zStart) / zStep; row++) {
+    const z = zStart + row * zStep;
+    for (let column = 0; column <= xCells; column++) {
+      const x = left + (right - left) * column / xCells;
+      const sample = springWaterSample(x, z);
+      if (sample.coverage < -1) continue;
+      const index = positions.length / 3, key = row * (xCells + 1) + column;
+      positions.push(x, sample.height, z);
+      const depth = sample.height - terrainHeight(x, z);
+      data.push(sample.coverage, Math.max(0, depth), sample.flow, sample.stream);
+      grid.set(key, index);
+      const west = column > 0 ? grid.get(key - 1) : undefined;
+      const north = grid.get(key - xCells - 1);
+      const corner = column > 0 ? grid.get(key - xCells - 2) : undefined;
+      if (west !== undefined && north !== undefined && corner !== undefined) {
+        indices.push(corner, west, north, west, index, north);
+      }
     }
   }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
-  geometry.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
+  geometry.setAttribute("waterSample", new THREE.Float32BufferAttribute(data, 4));
   geometry.setIndex(indices);
   geometry.computeVertexNormals();
-  const outlet = new THREE.Mesh(geometry, new THREE.MeshLambertMaterial({ vertexColors: true }));
-  outlet.name = "Spring outlet";
-  outlet.userData.ignoreTouchOcclusion = true;
-  root.add(outlet);
+
+  // Retain the forest river's existing lighting at the two outer edges of the local reach.
+  const material = new THREE.MeshLambertMaterial({ color: 0x77b8bc });
+  const uniforms = { walkRipples: { value: ripples }, streamClock: { value: 0 }, streamNight: { value: 0 } };
+  material.uniforms = uniforms;
+  material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, uniforms);
+    shader.vertexShader = `attribute vec4 waterSample;
+      varying vec4 waterData;
+      varying vec2 waterXZ;
+      ${shader.vertexShader}`.replace("#include <begin_vertex>", `#include <begin_vertex>
+      waterData = waterSample;
+      waterXZ = position.xz;`);
+    shader.fragmentShader = `varying vec4 waterData;
+      varying vec2 waterXZ;
+      uniform float streamClock, streamNight;
+      uniform vec3 walkRipples[${ripples.length}];
+      ${shader.fragmentShader}`
+      .replace("#include <opaque_fragment>", `
+        if (waterData.x <= 0.0) discard;
+        float reach = smoothstep(${left.toFixed(4)}, ${(left + 6).toFixed(4)}, waterXZ.x)
+          * (1.0 - smoothstep(${(right - 6).toFixed(4)}, ${right.toFixed(4)}, waterXZ.x));
+        float valley = max(reach, 1.0 - smoothstep(-38.0, -32.0, waterXZ.y));
+        float depth = smoothstep(.015, .28, waterData.y);
+        float stream = waterData.w;
+        vec3 day = mix(vec3(.29, .58, .48), vec3(.065, .32, .33), depth);
+        vec3 dusk = mix(vec3(.06, .18, .22), vec3(.023, .09, .14), depth);
+        vec3 light = mix(vec3(.62, .85, .74), vec3(.35, .56, .85), streamNight);
+        vec2 p = waterXZ - vec2(${SPRING_POOL.x}, ${SPRING_POOL.z});
+        vec2 scaled = p / vec2(${SPRING_POOL.radiusX}, ${SPRING_POOL.radiusZ});
+        float textureWave = sin(p.x * 2.9 + sin(p.y * 1.4 + streamClock * .62))
+          * cos(p.y * 2.7 - streamClock * .71 + sin(p.x * 1.3));
+        float currentWave = sin(waterData.z * 3.4 - streamClock * 1.45 + sin(p.x * 2.9) * 1.2);
+        float details = mix(pow(max(0.0, textureWave), 10.0) * .079,
+          pow(max(0.0, currentWave), 8.0) * .050, stream);
+        vec2 fallOffset = vec2(${(SPRING_FALLS.x - SPRING_POOL.x).toFixed(4)}, ${(SPRING_FALLS.z + .43 - SPRING_POOL.z).toFixed(4)});
+        float impact = length((p - fallOffset) * vec2(.080, .117));
+        float rings = pow(.5 + .5 * cos(impact * 32.0 - streamClock * 3.8), 13.0)
+          * (1.0 - smoothstep(.025, .69, impact)) * .18;
+        float foam = (1.0 - smoothstep(.04, .25, impact))
+          * (.29 + .13 * cos(scaled.x * 65.0 + sin(scaled.y * 45.0) + streamClock * 4.0));
+        float footsteps = 0.0;
+        for (int i = 0; i < ${ripples.length}; i++) {
+          float age = walkRipples[i].z;
+          if (age >= 1.0) continue;
+          float wave = length(p - walkRipples[i].xy) - (.20 + age * .82);
+          float crest = 1.0 - smoothstep(.016, .07, abs(wave));
+          float wake = 1.0 - smoothstep(.01, .05, abs(wave + .14));
+          footsteps += (crest + wake * .36) * (1.0 - age) * smoothstep(0.0, .13, age);
+        }
+        vec3 localWater = mix(day, dusk, streamNight) + light * (details + rings + foam + footsteps * .16);
+        outgoingLight = mix(outgoingLight, localWater, valley);
+        #include <opaque_fragment>`);
+  };
+  const surface = new THREE.Mesh(geometry, material);
+  surface.name = "Spring pool";
+  surface.userData.ignoreTouchOcclusion = true;
+  parent.add(surface);
+  return uniforms;
 }
 
-function groveWater(root) {
+function groveWater(root, parent) {
   const rippleLifetime = 1;
   const ripples = Array.from({ length: 8 }, () => new THREE.Vector3(0, 0, rippleLifetime));
   let nextRipple = 0, nextStep = 0;
   let lastX, lastZ, lastTime;
-  addSpringOutlet(root);
-  const pool = new THREE.Mesh(pondSurface(), waterMaterial(`
-    vec2 p = point * 2.0 - 1.0;
-    float angle = atan(-p.y, p.x);
-    float warpedEdge = length(p) / (1.0 + .09 * sin(3.0 * angle + .5)
-      + .055 * cos(5.0 * angle - .7) + .035 * sin(2.0 * angle));
-    float depth = 1.0 - smoothstep(0.21, 0.94, warpedEdge);
-    float crossing = sin(p.x * 31.0 + sin(p.y * 11.0 - time * 0.68) + time * 0.95)
-                   * cos(p.y * 27.0 + sin(p.x * 13.0 + time * 0.63) - time * 0.77);
-    float threads = pow(max(0.0, crossing), 10.0) * 0.09;
-    float impact = length((p - vec2(${((SPRING_FALLS.x - SPRING_POOL.x) / SPRING_POOL.radiusX).toFixed(4)}, ${((SPRING_POOL.z - SPRING_FALLS.z - .43) / SPRING_POOL.radiusZ).toFixed(4)})) * vec2(0.85, 1.28));
-    float rings = pow(0.5 + 0.5 * cos(impact * 32.0 - time * 3.8), 13.0)
-                * (1.0 - smoothstep(0.025, 0.73, impact)) * 0.185;
-    float foam = (1.0 - smoothstep(0.04, 0.26, impact)) *
-                 (0.30 + 0.14 * cos(p.x * 65.0 + sin(p.y * 45.0) + time * 4.0));
-    float glint = pow(max(0.0, sin(p.y * 65.0 + time + sin(p.x * 13.0))), 14.0)
-                * exp(-8.0 * abs(p.x - p.y * 0.27)) * 0.15;
-    float shallows = smoothstep(.53, .94, warpedEdge);
-    vec3 day = mix(vec3(0.22, 0.55, 0.47), vec3(0.048, 0.30, 0.34), depth);
-    day = mix(day, vec3(0.38, 0.69, 0.62), shallows * .72);
-    vec3 dusk = mix(vec3(0.06, 0.17, 0.20), vec3(0.03, 0.11, 0.18), depth);
-    vec3 light = mix(vec3(0.62, 0.85, 0.74), vec3(0.35, 0.56, 0.85), night);
-    vec2 waterPosition = p * vec2(${SPRING_POOL.radiusX}, -${SPRING_POOL.radiusZ});
-    float footsteps = 0.0;
-    for (int i = 0; i < ${ripples.length}; i++) {
-      float age = walkRipples[i].z;
-      if (age >= 1.0) continue;
-      float wave = length(waterPosition - walkRipples[i].xy) - (.20 + age * .82);
-      float crest = 1.0 - smoothstep(.016, .07, abs(wave));
-      float wake = 1.0 - smoothstep(.01, .05, abs(wave + .14));
-      footsteps += (crest + wake * .36) * (1.0 - age) * smoothstep(0.0, .13, age);
-    }
-    gl_FragColor = vec4(mix(day, dusk, night) + light * (threads + rings + glint + foam + footsteps * .16), 1.0);
-  `, false, `uniform vec3 walkRipples[${ripples.length}];`));
-  pool.name = "Spring pool";
-  pool.material.uniforms.walkRipples = { value: ripples };
-  pool.scale.set(SPRING_POOL.radiusX, SPRING_POOL.radiusZ, 1);
-  pool.rotation.x = -Math.PI / 2;
-  pool.position.set(SPRING_POOL.x, SPRING_POOL.y, SPRING_POOL.z);
-  root.add(pool);
+  const surface = springWaterSurface(parent, ripples);
 
   const curtain = new THREE.PlaneGeometry(1, 1, 10, 14);
   const points = curtain.attributes.position;
@@ -576,8 +609,10 @@ function groveWater(root) {
   mist.frustumCulled = false;
   mist.userData.ignoreTouchOcclusion = true;
   root.add(mist);
-  const surfaces = [pool, falls, mist];
-  return (player, camera, elapsed, night, time) => {
+  return (player, camera, elapsed, night, time, nearby) => {
+    surface.streamClock.value = time;
+    surface.streamNight.value = night;
+    if (!nearby) return;
     const distance = Math.hypot(player.x - lastX, player.z - lastZ);
     const step = lastTime === undefined ? 0 : Math.max(0, time - lastTime);
     lastX = player.x;
@@ -604,7 +639,7 @@ function groveWater(root) {
       puffOpacity.setX(i, .34 * Math.sin(Math.PI * age) ** 1.5);
     }
     mist.instanceMatrix.needsUpdate = puffOpacity.needsUpdate = true;
-    for (const mesh of surfaces) {
+    for (const mesh of [falls, mist]) {
       mesh.material.uniforms.time.value = time;
       mesh.material.uniforms.night.value = night;
     }
@@ -915,22 +950,18 @@ export function createSpringGrove(parent, reduced, breezeRandom = Math.random) {
 
   const restGlow = restStoneGlow(root, accents, reduced);
   const teach = addTutorialGlow(restRock, 1.031);
-  const water = groveWater(root);
+  const water = groveWater(root, parent);
   const petals = grovePetals(root, random, reduced);
-  const visibility = { value: 1 };
   const materials = new Set();
   root.traverse((object) => {
     if (object.isMesh || object.isPoints) materials.add(object.material);
   });
   for (const material of materials) {
-    if (material.isShaderMaterial) {
-      material.uniforms.groveVisibility = visibility;
-    } else {
+    if (!material.isShaderMaterial) {
       const sways = material === canopy || material === bark;
       const isStone = material === restRock.material;
       material.customProgramCacheKey = () => sways ? "spring-wind" : isStone ? "spring-rest-stone" : "spring";
       material.onBeforeCompile = (shader) => {
-        shader.uniforms.groveVisibility = visibility;
         if (isStone) {
           shader.uniforms.restLight = restGlow.surfaceLight;
           shader.vertexShader = `varying vec3 stonePosition;\n${shader.vertexShader}`.replace(
@@ -961,10 +992,6 @@ ${shader.vertexShader}`.replace("#include <project_vertex>", `
             }
           `);
         }
-        shader.fragmentShader = shader.fragmentShader.replace("void main() {",
-          `${distanceFade}
-void main() {
-applyGroveVisibility();`);
       };
     }
   }
@@ -975,8 +1002,10 @@ applyGroveVisibility();`);
     teach,
     update(player, camera, elapsed, night, time, seated = false) {
       const distance = Math.hypot(camera.position.x - SPRING_POOL.x, camera.position.z - SPRING_POOL.z);
-      visibility.value = 1 - THREE.MathUtils.smoothstep(distance, 48, 61);
-      root.visible = visibility.value > 0;
+      // Let scene fog hide the grove before culling. The chase camera still
+      // shortens against the same solid rocks and trunks.
+      root.visible = distance < 94;
+      water(player, camera, elapsed, night, time, root.visible);
       const breezeStep = lastBreezeTime === undefined || elapsed === 0 ? 0 : Math.min(1, Math.max(0, time - lastBreezeTime));
       lastBreezeTime = root.visible ? time : undefined;
       restGlow.update(seated && root.visible, time, night);
@@ -986,7 +1015,6 @@ applyGroveVisibility();`);
       bark.color.setRGB(1 - night * .15, 1 - night * .12, 1 - night * .06);
       canopy.color.setRGB(1.0 - night * .12, 1.0 - night * .22, 1.0 - night * .04);
       canopy.emissiveIntensity = .10 + night * .10;
-      water(player, camera, elapsed, night, time);
       petals.update(player, camera, elapsed, night, time, wind);
     },
   };
