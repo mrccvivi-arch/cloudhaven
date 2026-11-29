@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { smallRoseGeometry } from "../previews/forgotten-space/plantings.js";
-import { createTreeGlow } from "./forgotten-tree-glow.js";
+import { createFlowerGlowMaterial, createTreeGlow } from "./forgotten-tree-glow.js";
 import { growth } from "../previews/forgotten-tree/variants.js";
 
 const smooth = THREE.MathUtils.smoothstep;
@@ -53,11 +53,15 @@ export function createForgottenChoices(world, tree, assets, crown, stone, releas
   const bluePaint=assets.r4[1].material.clone();
   bluePaint.emissive.setHex(0x354665);
   bluePaint.emissiveIntensity=.32;
+  const flowerGlow={value:0};
   const roseParts=[assets.r4Ivory[1],assets.r4[1],assets.r4Bud[1]];
   const batches=roseParts.map((part,i)=>{
-    const geometry=smallRoseGeometry(part.geometry);
+    const compactGeometry=smallRoseGeometry(part.geometry);
+    const geometry=i<2?compactGeometry.clone():compactGeometry;
     geometry.computeBoundingBox();
-    const batch=new THREE.InstancedMesh(geometry,i===1?bluePaint:part.material,sockets.length);
+    const paint=i===1?bluePaint:part.material;
+    const material=i<2?createFlowerGlowMaterial(paint,geometry,flowerGlow):paint;
+    const batch=new THREE.InstancedMesh(geometry,material,sockets.length);
     batch.name=["因果树象牙白玫瑰","因果树午夜蓝玫瑰","因果树花苞"][i];
     batch.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     batch.frustumCulled=false;
@@ -138,7 +142,7 @@ export function createForgottenChoices(world, tree, assets, crown, stone, releas
     segment.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),b.sub(a).normalize());
     crack.push(segment);
   }
-  const updateGlow=createTreeGlow(tree,wood,trace);
+  const updateGlow=createTreeGlow(tree,wood,trace,blossoms,flowerGlow);
   const treeAnchor=tree.localToWorld(trace[1].clone());
   const treeHit=block(root,new THREE.MeshBasicMaterial({visible:false}),...treeAnchor,1.4,2.1,1.2);
 
