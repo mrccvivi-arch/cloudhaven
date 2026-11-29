@@ -94,33 +94,19 @@ test("snow dance stays with a long turning run, fades nearby and clears on leavi
   assert(root.children.every(child => child.isInstancedMesh ? child.count === 0 : !child.material.visible));
 });
 
-test("winter first lines queue once per visit and running chatter keeps its own interval", () => {
-  const discovery = { whale: false, tree: false, flower: false };
+test("welcome rotation advances only after display and a new visit keeps its progress", () => {
+  const discovery = {};
   const dialogue = createWinterDialogue(discovery, { random: () => 0 });
   const player = { x: -46, z: 10 };
-  const line = (now) => dialogue.line(player, now, { available: true, playing: false });
+  const line = now => dialogue.line(player, now, { available: true, playing: false });
   dialogue.enter(0);
-  const welcome = line(0);
-  assert.equal(welcome.text, "又见面了，真好。");
-  assert.equal(line(welcome.duration + 1500), undefined);
-  const guide = line(6500);
-  assert.equal(guide.text, "要不要试试在雪地里跑起来？");
-
-  dialogue.motion({ flower: true, dance: true, running: 3 }, player, 7000);
-  const flowerAt = 6500 + guide.duration + 1500;
-  const flower = line(flowerAt);
-  assert.equal(flower.text, "雪地也会开花呢。");
-  assert.equal(line(flowerAt + flower.duration + 1500).text, "雪花也在陪我们跑。");
-  assert.equal(discovery.flower, true);
-  dialogue.motion({ flower: true, dance: true, running: 3 }, player, 20000);
-  assert.equal(line(32000), undefined);
-  dialogue.motion({ running: 7 }, player, 43000);
-  assert.equal(line(44999), undefined);
-  assert.equal(line(45000).text, "我喜欢这样毫无理由的快乐。");
-  const ordinary = line(89999);
-  assert.equal(ordinary.text, "到处都是雪，我想玩一整天。");
-  assert.equal(line(90000), undefined);
-  assert.equal(line(89999 + ordinary.duration + 1500).text, "如果回忆有形状，我希望它是一朵不会融化的雪花。");
+  const first=line(0);
+  assert.equal(discovery.entered,true);
+  assert.equal(discovery.dialogue.welcome,undefined);
+  first.commit();
+  assert.equal(line(first.duration+1000),undefined);
+  dialogue.enter(10000);
+  assert.notEqual(line(10000).text,first.text);
 });
 
 test("ice keeps airborne snow dance and suppresses footsteps, landing powder and blooms", () => {
@@ -137,59 +123,50 @@ test("ice keeps airborne snow dance and suppresses footsteps, landing powder and
   assert(streams.every(batch => batch.material.visible));
 });
 
-test("whale guidance takes the next free slot, repeats, and slows only after playback", () => {
-  const player = { x: -46, z: 10 };
-  const dialogue = createWinterDialogue({ flower: true }, { random: () => 0 });
-  const tip = "想听听鲸鱼的声音吗？点点它试试。";
-  let visible = false;
-  const line = (now, available = true) =>
-    dialogue.line(player, now, { available, playing: false, whaleReady: () => visible });
-
+test("whale guidance prioritizes the first sighting and stops repeating after successful playback", () => {
+  const state={flower:true};
+  const dialogue=createWinterDialogue(state,{random:()=>0});
+  const player={x:-46,z:10};
+  let clickable=false;
+  const line=now=>{
+    const entry=dialogue.line(player,now,{available:true,playing:false,whaleVisible:true,whaleReady:()=>clickable,patrol:1});
+    entry?.commit?.();
+    return entry?.text;
+  };
+  const tip="想听听鲸鱼的声音吗？点点它试试。";
   dialogue.enter(0);
-  const welcome = line(0);
-  dialogue.whaleCue({ type: "approach" });
-  visible = true;
-  assert.equal(line(welcome.duration), undefined);
-  assert.equal(line(7000, false), undefined);
-  const first = line(7100);
-  assert.equal(first.text, tip);
-  assert.equal(line(7100 + first.duration + 1500).text, "看，天空里有什么！");
-  assert.equal(line(27099), undefined);
-  assert.equal(line(27100).text, tip);
-  dialogue.hearWhale(30000);
-  assert.equal(line(45000).text, "到处都是雪，我想玩一整天。");
-  assert.equal(line(55999), undefined);
-  visible = false;
-  assert.equal(line(62000), undefined);
-  visible = true;
-  assert.equal(line(63000).text, tip);
-  dialogue.leave();
-  assert.equal(line(70000), undefined);
-  dialogue.enter(71000);
-  line(71000);
-  assert.equal(line(78000).text, tip);
+  line(0);
+  dialogue.whaleCue({type:"sighting"},4000);
+  assert.equal(line(11500),"看，天空里有什么！");
+  assert.equal(state.whale,true);
+  clickable=true;
+  assert.equal(line(24000),tip);
+  assert.notEqual(line(48000),tip);
+  assert.equal(line(70000),tip);
+  dialogue.hearWhale();
+  assert.equal(state.heardWhale,true);
+  assert.notEqual(line(85000),tip);
+  dialogue.enter(100000);line(100000);
+  assert.equal(line(120000),tip);
+  assert.notEqual(line(160000),tip);
 });
 
-test("ordinary winter dialogue rotates without depending on movement or music", () => {
-  const player = { x: -46, z: 10 };
-  const dialogue = createWinterDialogue({ flower: true }, { random: () => 0 });
-  dialogue.enter(0);
-  const read = now => dialogue.line(player, now, { available: true, playing: true });
-  read(0);
-  const expected = [
-    "到处都是雪，我想玩一整天。",
-    "要是跑累了，我们就躺在雪地上吧。",
-    "要不要再陪我跑一圈？",
-    "奇怪，明明什么都没做，却觉得好开心。",
-    "它那么大，声音却那么温柔。",
-    "要是我也会飞，就能和它一起玩了。",
-    "我的小脚都快跟不上我啦。",
-    "你来之前，我已经偷偷玩了好久。",
+test("all eight existing daily lines rotate while whale events continue", () => {
+  const dialogue=createWinterDialogue({flower:true,heardWhale:true},{random:()=>.7});
+  const player={x:-46,z:10};
+  const expected=[
+    "到处都是雪，我想玩一整天。","要是跑累了，我们就躺在雪地上吧。",
+    "要不要再陪我跑一圈？","奇怪，明明什么都没做，却觉得好开心。",
+    "它那么大，声音却那么温柔。","要是我也会飞，就能和它一起玩了。",
+    "我的小脚都快跟不上我啦。","你来之前，我已经偷偷玩了好久。",
   ];
-  const ordinary = [];
-  for (let now = 1000; now < 450000 && ordinary.length < expected.length; now += 500) {
-    const entry = read(now);
-    if (expected.includes(entry?.text)) ordinary.push(entry.text);
+  const seen=[];
+  dialogue.enter(0);
+  for(let now=0;now<600000&&seen.length<expected.length;now+=500){
+    dialogue.whaleCue({type:"return"},now);
+    const entry=dialogue.line(player,now,{available:true,playing:false,whaleVisible:true,patrol:Math.floor(now/60000)});
+    entry?.commit?.();
+    if(expected.includes(entry?.text))seen.push(entry.text);
   }
-  assert.deepEqual(ordinary, expected);
+  assert.deepEqual(new Set(seen),new Set(expected));
 });

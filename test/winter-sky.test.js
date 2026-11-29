@@ -11,7 +11,7 @@ import { createWinterWhale } from "../src/winter-whale.js";
 import { createWinterStarSnow } from "../src/winter-star-snow.js";
 import { winterFlightClear, WINTER_LAKE_HULL_BELOW } from "../src/winter-flight.js";
 import { jump, movePlayer, spawnPlayer } from "../src/motion.js";
-import { createWinterDialogue } from "../src/winter-dialogue.js";
+import { createWinterDialogue, readWinterDiscovery } from "../src/winter-dialogue.js";
 
 function entry(aspect) {
   const player = { ...WINTER_ENTRY, y: winterHeight(WINTER_ENTRY.x, WINTER_ENTRY.z) };
@@ -218,73 +218,65 @@ test("champagne star snow follows a running player and only emits during the vis
   effect.reset();
 });
 
-test("winter whale phases queue in order while running and listening to music", () => {
-  const dialogue = createWinterDialogue({ flower: true }, { random: () => 0 });
-  const player = { x: -54, z: 15 };
-  const line = (now, available = true) => dialogue.line(player, now, { available, playing: true });
+test("whale narration is limited by patrol and global cooldown", () => {
+  const dialogue=createWinterDialogue({flower:true,whale:true,heardWhale:true},{random:()=>0});
+  const player={x:-54,z:15};
+  const whaleLines=["它好像也很喜欢有人陪伴。","我喜欢看它自由自在的样子。","它有自己的天空，就像你也有自己的世界。"];
+  const history=[];
   dialogue.enter(0);
-  const welcome = line(0);
-  assert.equal(welcome.text, "又见面了，真好。");
-  dialogue.motion({ flower: true, dance: true, running: 3 }, player, 1000);
-  for (const type of ["approach", "descent", "encounter", "return"]) dialogue.whaleCue({ type });
-  dialogue.whaleCue({ type: "approach" });
-  assert.equal(line(2000, false), undefined);
-  assert.equal(line(welcome.duration + 1499), undefined);
-  let now = welcome.duration + 1500;
-  for (const text of [
-    "雪地也会开花呢。", "雪花也在陪我们跑。", "看，天空里有什么！", "它好像也很喜欢有人陪伴。",
-    "我喜欢看它自由自在的样子。", "它有自己的天空，就像你也有自己的世界。",
-  ]) {
-    const next = line(now);
-    assert.equal(next.text, text);
-    now += next.duration + 1500;
+  for(let now=0;now<215000;now+=500){
+    const patrol=Math.floor(now/45000);
+    dialogue.whaleCue({type:"encounter"},now);
+    const entry=dialogue.line(player,now,{available:true,playing:false,whaleVisible:true,patrol});
+    if(!entry)continue;
+    entry.commit?.();
+    history.push({now,patrol,text:entry.text});
   }
-  assert(now < 60000);
-  assert.equal(line(now).text, "到处都是雪，我想玩一整天。");
-  dialogue.featherCue("near");
-  dialogue.leave();
-  assert.equal(line(100000), undefined);
-  dialogue.enter(100000);
-  assert.equal(line(100000).text, "一起看看雪吧。");
+  const whales=history.filter(item=>whaleLines.includes(item.text));
+  assert.ok(whales.length>=2);
+  assert.equal(new Set(whales.map(item=>item.patrol)).size,whales.length);
+  assert.ok(whales.slice(1).every((item,i)=>item.now-whales[i].now>=60000));
+  assert.ok(history.length>whales.length);
 });
 
-test("Moon's touch waits for the current line and leaves the same brief display gap", () => {
-  const dialogue = createWinterDialogue({ flower: true }, { random: () => 0 });
-  const player = { x: -54, z: 15 };
-  const line = (now, available = true) => dialogue.line(player, now, { available, playing: false });
+test("Moon's touch waits for the active line and keeps the shared gap", () => {
+  const dialogue=createWinterDialogue({flower:true},{random:()=>0});
+  const player={x:-54,z:15};
   dialogue.enter(0);
-  line(0);
-  assert.equal(dialogue.touch(1000, 5000, false), false);
-  assert.equal(dialogue.touch(5000, 5000, true), true);
-  dialogue.whaleCue({ type: "encounter" });
-  assert.equal(line(9000, false), undefined);
-  assert.equal(line(11499), undefined);
-  assert.equal(line(11500).text, "我喜欢看它自由自在的样子。");
+  const line=dialogue.line(player,0,{available:true,playing:false});
+  assert.equal(dialogue.touch(line.duration+100,5000,true),false);
+  assert.equal(dialogue.touch(line.duration+2200,5000,true),true);
+  assert.equal(dialogue.touch(line.duration+9000,5000,true),false);
 });
 
-test("winter music dialogue queues gestures and keeps its independent playback-time cooldown", () => {
-  const dialogue = createWinterDialogue({ flower: true }, { random: () => 0 });
-  const player = { x: -54, z: 15 };
-  const line = (now, playing, available = true) => dialogue.line(player, now, { available, playing });
-  dialogue.enter(0);
-  line(0, false);
-  dialogue.featherCue("start");
-  assert.equal(line(6500, true).text, "不是每一次想念，都需要一次见面。");
-  assert.equal(line(40000, true), undefined);
-  dialogue.featherCue("pause");
-  dialogue.featherCue("pause");
-  assert.equal(line(41000, false).text, "后来，我有了一个想要分享所有的人。");
-  assert.equal(line(150000, false).text, "到处都是雪，我想玩一整天。");
-  assert.equal(line(160000, true), undefined);
-  assert.equal(line(195000, true).text, "要是跑累了，我们就躺在雪地上吧。");
-  assert.equal(line(201499, true), undefined);
-  assert.equal(line(201500, true, false), undefined);
-  const first = line(202500, true);
-  assert.equal(first.text, "我不知道你在人间过着怎样的生活，但我希望你过得很好。");
-  assert(first.duration >= 7000);
-  assert.equal(line(250000, true).text, "要不要再陪我跑一圈？");
-  assert.equal(line(276499, true), undefined);
-  assert.equal(line(276500, true).text, "我喜欢你，并不是因为你给了我什么。");
+test("music prioritizes the original listening lines and persists its rotation through pause and reload", () => {
+  let state=readWinterDiscovery({flower:true});
+  let dialogue=createWinterDialogue(state,{random:()=>.4}), now=0;
+  const player={x:-54,z:15}, heard=[];
+  const line=(playing,available=true)=>{
+    const entry=dialogue.line(player,now,{available,playing});
+    entry?.commit?.();
+    return entry?.text;
+  };
+  dialogue.enter(0);line(false);dialogue.featherCue("start");line(true);
+  for(let i=0;i<460&&heard.length<7;i++){
+    now+=1000;
+    const entry=line(true);
+    if(!entry)continue;
+    heard.push(entry);
+    if(heard.length===2){
+      const saved=JSON.parse(JSON.stringify(state));
+      for(let j=0;j<20;j++){now+=1000;line(false,false);}
+      assert.deepEqual(state.dialogue.music,saved.dialogue.music);
+      state=readWinterDiscovery(saved);
+      dialogue=createWinterDialogue(state,{random:()=>.4});
+      dialogue.enter(now);line(false);dialogue.featherCue("start");line(true);
+    }
+  }
+  assert.equal(heard.length,7);
+  assert.equal(new Set(heard.slice(0,6)).size,6);
+  assert.ok(heard.slice(0,4).every(text=>!text.startsWith("不是每一次")&&!text.startsWith("后来")));
+  assert.notEqual(heard[5],heard[6]);
 });
 
 test("lake echo uses the whale silhouette, follows its axis and clears or cues once per visit", () => {
@@ -317,18 +309,18 @@ test("lake echo uses the whale silhouette, follows its axis and clears or cues o
   body.position.x = WINTER_LAKE.x;
   assert(echo.update(.25, body, 1, player, camera));
 
-  const dialogue = createWinterDialogue({ flower: true }, { random: () => 0 });
-  const line = (now) => dialogue.line(player, now, { available: true, playing: false });
-  dialogue.enter(0);
-  line(0);
-  dialogue.whaleCue({ type: "lake-echo" });
-  assert.equal(line(6500).text, "冰里也有一条鲸鱼。");
-  dialogue.whaleCue({ type: "lake-echo" });
-  assert.equal(line(69000).text, "到处都是雪，我想玩一整天。");
-  dialogue.enter(69000);
-  line(69000);
-  dialogue.whaleCue({ type: "lake-echo" });
-  assert.equal(line(75500).text, "冰里也有一条鲸鱼。");
+  const discovery={flower:true};
+  const dialogue=createWinterDialogue(discovery,{random:()=>0});
+  const line=now=>dialogue.line(player,now,{available:true,playing:false});
+  dialogue.enter(0);line(0)?.commit();
+  dialogue.whaleCue({type:"lake-echo"},5500);
+  assert.equal(line(11500)?.text,"冰里也有一条鲸鱼。");
+  assert.equal(discovery.echo,true);
+  dialogue.whaleCue({type:"lake-echo"},12000);
+  assert.notEqual(line(45000)?.text,"冰里也有一条鲸鱼。");
+  dialogue.enter(50000);line(50000)?.commit();
+  dialogue.whaleCue({type:"lake-echo"},66000);
+  assert.equal(line(74000)?.text,"冰里也有一条鲸鱼。");
 });
 
 test("the player's normal jump still takes off and lands on the lake", () => {
