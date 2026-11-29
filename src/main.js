@@ -101,7 +101,7 @@ export async function start() {
 
   const audio = createAudio(state.audio);
   const winterDialogue = createWinterDialogue(state.winterDiscovery, { onDiscover: () => { dirty = true; } });
-  const whaleVoice = createWinterWhaleVoice(audio, state.audio, undefined, () => winterDialogue.hearWhale(performance.now()));
+  const whaleVoice = createWinterWhaleVoice(audio, state.audio, undefined, () => winterDialogue.hearWhale());
   const winterFeather = createWinterFeather(winterDialogue.featherCue);
   const featherPrompt = document.querySelector("#feather-prompt");
   const featherControl = document.querySelector("#feather-music-control");
@@ -1279,9 +1279,9 @@ export async function start() {
         }
         const motion = world.winter.update(player, camera, Math.min(.25, runningTime), night,
           interactive ? winterStep : undefined);
-        winterDialogue.motion(motion, player, time);
+        winterDialogue.motion(motion);
         let cue;
-        while ((cue = world.winter.takeWhaleCue())) winterDialogue.whaleCue(cue);
+        while ((cue = world.winter.takeWhaleCue())) winterDialogue.whaleCue(cue,time);
         winterFeather.update(Math.min(.25, runningTime), player, camera, night, featherMusic.playing);
       } else {
         const nearDiary = canReadDailyWorld(player);
@@ -1397,12 +1397,15 @@ export async function start() {
         }
       }
       if (winter) {
+        const whale=world.winter.whaleDialogueView(camera);
         const line = winterDialogue.line(player, time, {
-          available: !sceneInteraction && !pendingUpgradeDialogue && !companionBubble.isActive(time),
+          available: avatar.root.visible&&!paused()&&!sceneInteraction&&!pendingUpgradeDialogue&&!companionBubble.isActive(time),
           playing: featherMusic.playing,
+          whaleVisible: whale.visible, patrol: whale.patrol,
           whaleReady: () => whaleGuideReady(time),
+          featherVisible: winterFeather.visible, featherNear: winterFeather.near(player),
         });
-        if (line) companionBubble.show(line.text, time, line.duration, "winter");
+        if (line&&companionBubble.show(line.text, time, line.duration, "winter"))line.commit?.();
       }
       if (summer && lightingSpeech && !sceneInteraction && !pendingUpgradeDialogue && !companionBubble.isActive(time)) {
         if (livingDialogue.summerSituation("summer-lantern-lit", time, { explicit: true })) lightingSpeech = false;

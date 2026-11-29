@@ -190,6 +190,7 @@ export function createWinterFeather(cue, random = Math.random) {
       visual?.root.removeFromParent();
     },
     get target() { return visual?.hit; },
+    get visible() { return Boolean(visual?.root.parent && visual.root.visible); },
     get anchor() { return visual?.root.getWorldPosition(worldAnchor); },
     bounds(box) {
       visual.feather.updateWorldMatrix(true, false);

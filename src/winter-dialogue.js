@@ -1,14 +1,12 @@
 import { WINTER_TREE } from "./winter-layout.js";
 
 const timing = {
-  gap: 1500,
-  stopWindow: 6300,
-  guide: 6500,
-  sustainedRun: 6.2,
-  running: [45000, 75000],
-  music: [75000, 120000],
-  whalePrompt: [20000, 25000],
-  whaleAfterReply: [26000, 30000],
+  gap: 2200,
+  ordinary: [12000,20000],
+  musicFirst: [8000,12000],
+  musicNext: [18000,28000],
+  whalePrompt: [30000,45000],
+  whale: [60000,90000],
   reading: { base: 3400, perCharacter: 145, min: 4800, max: 10000 },
 };
 
@@ -63,138 +61,197 @@ const lines = {
   ],
 };
 
-const whalePhases = new Set(["descent", "encounter", "return"]);
 const openSnow = (player) => Math.hypot(player.x - WINTER_TREE.x, player.z - WINTER_TREE.z) >= WINTER_TREE.shelter[1];
+const indexed = (key, texts) => Object.fromEntries(texts.map((text,i)=>[`${key}:${i}`,text]));
+const pools = {
+  welcome: indexed("welcome",lines.welcome),
+  ordinary: {
+    ...Object.fromEntries(["W28","W32","W36","W39","W41","W42","W49","W53"].map((id,i)=>[id,lines.ordinary[i]])),
+    ...indexed("running",lines.running), ...indexed("resting",lines.resting),
+    tree:lines.tree, flower:lines.flower, dance:lines.dance,
+  },
+  whale: {descent:lines.descent, encounter:lines.encounter, return:lines.return},
+  music: {...indexed("music",lines.music),start:lines.start,pause:lines.pause},
+};
+const discoveryKeys=["entered","whale","heardWhale","echo","feather","featherMusic","tree","flower"];
+
+export function readWinterDiscovery(value) {
+  const result=Object.fromEntries(discoveryKeys.map(key=>[key,value?.[key]===true]));
+  result.entered ||= result.whale || result.tree || result.flower || result.echo || result.feather;
+  result.dialogue=Object.fromEntries(Object.entries(pools).flatMap(([name,pool])=>{
+    const previous=value?.dialogue?.[name];
+    if(!Array.isArray(previous?.remaining) || !Object.hasOwn(pool,previous.last))return [];
+    return [[name,{last:previous.last,remaining:[...new Set(previous.remaining.filter(id=>Object.hasOwn(pool,id)))]}]];
+  }));
+  return result;
+}
 
 export function createWinterDialogue(discovery, { random = Math.random, onDiscover = () => {} } = {}) {
-  const interval = ([min, max]) => min + random() * (max - min);
-  const pick = (pool, last) => {
-    const options = pool.filter(text => text !== last);
-    return options[Math.floor(random() * options.length)];
-  };
-  let visit, lastWelcome;
+  const interval = ([min,max]) => min+random()*(max-min);
+  discovery.dialogue ??= {};
+  let visit, nextWhale=-Infinity;
 
-  function discover(kind) {
-    if (discovery[kind]) return;
-    discovery[kind] = true;
+  function discover(key){
+    if(discovery[key])return;
+    discovery[key]=true;
     onDiscover();
   }
-
-  function enqueue(kind, text = lines[kind]) {
-    if (visit.queue.some(entry => entry.kind === kind)) return false;
-    visit.queue.push({ kind, text });
-    return true;
+  function shuffled(ids){
+    const bag=[...ids];
+    for(let i=bag.length-1;i>0;i--){
+      const j=Math.floor(random()*(i+1));
+      [bag[i],bag[j]]=[bag[j],bag[i]];
+    }
+    return bag;
   }
+  function draw(name){
+    const pool=pools[name], saved=discovery.dialogue[name];
+    let remaining=saved?.remaining;
+    if(!remaining?.length){
+      remaining=name==="music"&&!saved?shuffled(Object.keys(pool).slice(0,4)).concat(shuffled(["start","pause"])):
+        shuffled(Object.keys(pool));
+      if(remaining[0]===saved?.last)[remaining[0],remaining[1]]=[remaining[1],remaining[0]];
+    }
+    return {text:pool[remaining[0]],commit(){
+      discovery.dialogue[name]={last:remaining[0],remaining:remaining.slice(1)};
+      onDiscover();
+    }};
+  }
+  function guide(id, now, {whaleVisible, whaleReady, featherNear, featherVisible}){
+    if(id==="approach")return !visit.shown.has(id)&&visit.sawWhale&&whaleVisible&&now<visit.sightingUntil;
+    if(id==="lake-echo")return !visit.shown.has(id)&&now<visit.echoUntil;
+    if(id==="whalePrompt")return !visit.heardWhale&&now>=visit.nextWhalePrompt&&
+      (!visit.previous.heardWhale||!visit.shown.has(id))&&whaleReady?.();
+    if(visit.playedFeather)return false;
+    if(id==="fall")return !visit.shown.has(id)&&visit.sawFeather&&featherVisible;
+    return !visit.shown.has(id)&&visit.nearFeather&&featherNear;
+  }
+  const firstGuides=["approach","lake-echo","fall","near","whalePrompt"];
+  const experience={approach:"whale","lake-echo":"echo",fall:"feather",near:"featherMusic",whalePrompt:"heardWhale"};
+  const whaleGuides=["approach","lake-echo","whalePrompt"], featherGuides=["fall","near"];
 
-  function enqueueOnce(kind) {
-    if (visit.seen.has(kind)) return;
-    visit.seen.add(kind);
-    enqueue(kind);
+  function showGuide(id, now){
+    const repeat = visit.previous[experience[id]];
+    visit.shown.add(id);
+    if(repeat)visit.reminders++;
+    if(id==="whalePrompt")visit.nextWhalePrompt=now+interval(timing.whalePrompt);
+    if(repeat&&featherGuides.includes(id))visit.featherReminder=true;
+    return {text:lines[id]};
   }
 
   return {
-    enter(now) {
-      const nextRunAt = now + interval(timing.running);
-      visit = {
-        entered: now, nextLineAt: now, queue: [], seen: new Set(),
-        running: 0, stopUntil: -Infinity, nextRunAt,
-        musicLeft: interval(timing.music), lastFrame: now, wasPlaying: false,
-        nextOrdinaryAt: nextRunAt, ordinary: [...lines.ordinary],
-        nextWhaleAt: now, heardWhale: false,
+    enter(now){
+      const previous={...discovery};
+      visit={
+        previous, welcome:true, entered:now, lastFrame:now, playing:false,
+        nextLine:now, nextRegular:now, nextGuide:now,
+        musicLeft:interval(timing.musicFirst), musicStarted:false, shown:new Set(),
+        sawWhale:false,sightingUntil:-Infinity,echoUntil:-Infinity, nextWhalePrompt:now,
+        heardWhale:false,playedFeather:false,sawFeather:false,nearFeather:false,
+        reminders:0,featherReminder:false,patrol:undefined,whaleSpoken:false,
       };
-      enqueue("welcome", pick(lines.welcome, lastWelcome));
+      discover("entered");
     },
-    leave() { visit = undefined; },
-    whaleCue({ type }) {
-      if (!visit) return;
-      if (type === "sighting") discover("whale");
-      else if (type === "lake-echo" || type === "approach") enqueueOnce(type);
-      else if (whalePhases.has(type)) enqueue(type);
-    },
-    hearWhale(now) {
-      if (!visit) return;
-      visit.heardWhale = true;
-      visit.nextWhaleAt = now + interval(timing.whaleAfterReply);
-    },
-    motion(event, player, now) {
-      if (!visit) return;
-      visit.running = event.running;
-      if (event.running > 0) visit.stopUntil = -Infinity;
-      if (event.flower) {
-        discover("flower");
-        if (openSnow(player)) enqueueOnce("flower");
+    leave(){visit=undefined;},
+    whaleCue({type},now){
+      if(!visit)return;
+      if(type==="sighting"){
+        visit.sawWhale=true;
+        visit.sightingUntil=now+16000;
+        discover("whale");
+      }else if(type==="lake-echo"){
+        visit.echoUntil=now+14000;
+        discover("echo");
       }
-      if (event.dance && openSnow(player)) enqueueOnce("dance");
-      if (event.stopped) visit.stopUntil = now + timing.stopWindow;
     },
-    featherCue(kind) {
-      if (!visit) return;
-      if (kind === "start") visit.musicLeft = interval(timing.music);
-      if (kind === "fall" || kind === "near") enqueueOnce(kind);
-      else enqueue(kind);
+    hearWhale(){
+      if(!visit)return;
+      visit.heardWhale=true;
+      discover("heardWhale");
     },
-    touch(now, duration, available) {
-      if (!visit || !available) return false;
-      visit.nextLineAt = now + duration + timing.gap;
+    motion(event){
+      if(visit&&event.flower)discover("flower");
+    },
+    featherCue(kind){
+      if(!visit)return;
+      if(kind==="fall"){
+        visit.sawFeather=true;
+        discover("feather");
+      }else if(kind==="near")visit.nearFeather=true;
+      else if(kind==="start"){
+        visit.playedFeather=true;
+        discover("featherMusic");
+        if(!visit.musicStarted){
+          visit.musicStarted=true;
+          visit.musicLeft=interval(timing.musicFirst);
+        }
+      }
+    },
+    touch(now,duration,available){
+      if(!visit||!available||now<visit.nextLine||visit.playing&&visit.musicLeft<=9000)return false;
+      visit.nextLine=now+duration+timing.gap;
       return true;
     },
-    line(player, now, { available, playing, whaleReady }) {
-      if (!visit) return;
-
-      const distance = Math.hypot(player.x - WINTER_TREE.x, player.z - WINTER_TREE.z);
-      if (distance < 9 && !discovery.tree) {
-        discover("tree");
-        enqueue("tree");
+    line(player, now, context){
+      if(!visit)return;
+      const {available,playing,whaleVisible,patrol}=context;
+      if(playing&&visit.playing)visit.musicLeft-=Math.min(1500,Math.max(0,now-visit.lastFrame));
+      if(!playing&&visit.playing)visit.nextRegular=Math.max(visit.nextLine,now+timing.gap);
+      visit.playing=playing;
+      visit.lastFrame=now;
+      if(patrol!==visit.patrol){
+        visit.patrol=patrol;
+        visit.whaleSpoken=false;
       }
-      if (distance >= WINTER_TREE.shelter[1]) {
-        if (!discovery.flower && visit.running === 0 && now - visit.entered >= timing.guide) enqueueOnce("guide");
-        if (now >= visit.nextRunAt && (visit.running > timing.sustainedRun || now < visit.stopUntil)) {
-          const kind = visit.running > timing.sustainedRun ? "running" : "resting";
-          const text = pick(lines[kind], visit.lastRun);
-          if (enqueue(kind, text)) {
-            visit.lastRun = text;
-            visit.nextRunAt = now + interval(timing.running);
-            visit.stopUntil = -Infinity;
-          }
-        }
-      }
+      if(Math.hypot(player.x-WINTER_TREE.x,player.z-WINTER_TREE.z)<9)discover("tree");
+      if(!available||now<visit.nextLine)return;
 
-      if (playing && visit.wasPlaying) visit.musicLeft -= Math.max(0, now - visit.lastFrame);
-      if (playing && visit.musicLeft <= 0) {
-        const text = pick(lines.music, visit.lastMusic);
-        if (enqueue("music", text)) visit.lastMusic = text;
-        visit.musicLeft = interval(timing.music);
-      }
-      if (!playing && visit.wasPlaying) visit.queue = visit.queue.filter(entry => entry.kind !== "music");
-      visit.lastFrame = now;
-      visit.wasPlaying = playing;
-
-      // A shared display gap is the only constraint between independent events.
-      if (!available || now < visit.nextLineAt) return;
       let entry;
-      if (visit.queue[0]?.kind !== "welcome" && now >= visit.nextWhaleAt && whaleReady?.()) {
-        entry = { kind: "whalePrompt", text: lines.whalePrompt };
-        visit.nextWhaleAt = now + interval(visit.heardWhale ? timing.whaleAfterReply : timing.whalePrompt);
-      } else {
-        entry = visit.queue.shift();
-        if (!entry && now >= visit.nextOrdinaryAt) {
-          const text = pick(visit.ordinary, visit.lastOrdinary);
-          visit.lastOrdinary = text;
-          visit.ordinary.splice(visit.ordinary.indexOf(text), 1);
-          if (!visit.ordinary.length) visit.ordinary = [...lines.ordinary];
-          entry = { kind: "ordinary", text };
+      if(visit.welcome){
+        visit.welcome=false;
+        entry=draw("welcome");
+      }else if(playing&&visit.musicLeft<=0){
+        entry=draw("music");
+        visit.musicLeft=interval(timing.musicNext);
+      }else{
+        if(now>=visit.nextGuide&&(!playing||visit.musicLeft>8000)){
+          const id=firstGuides.find(id=>!visit.previous[experience[id]]&&!visit.shown.has(id)&&guide(id,now,context));
+          if(id)entry=showGuide(id,now);
+        }
+        if(!entry&&playing)return;
+        if(!entry&&now>=visit.nextRegular){
+          const choice=random();
+          const known=id=>visit.previous[experience[id]]&&visit.reminders<2&&guide(id,now,context);
+          const feather=id=>known(id)&&!visit.featherReminder;
+          if(choice<.2){
+            const id=whaleGuides.find(known);
+            if(id)entry=showGuide(id,now);
+            else if(!visit.previous.heardWhale&&guide("whalePrompt",now,context))
+              entry=showGuide("whalePrompt",now);
+            else if(whaleVisible&&!visit.whaleSpoken&&now>=nextWhale){
+              entry=draw("whale");
+              visit.whaleSpoken=true;
+              nextWhale=now+interval(timing.whale);
+            }
+          }else if(choice<.3){
+            const id=featherGuides.find(feather);
+            if(id)entry=showGuide(id,now);
+          }
+          if(!entry&&!discovery.flower&&openSnow(player)&&!visit.shown.has("guide")&&now-visit.entered>=6500){
+            visit.shown.add("guide");
+            entry={text:lines.guide};
+          }
+          entry??=draw("ordinary");
+
         }
       }
-      if (!entry) return;
-      const { kind, text } = entry;
-      if (kind === "ordinary") {
-        visit.nextOrdinaryAt = now + interval(timing.running);
-      }
-      if (kind === "welcome") lastWelcome = text;
-      const { base, perCharacter, min, max } = timing.reading;
-      const duration = Math.min(max, Math.max(min, base + text.length * perCharacter));
-      visit.nextLineAt = now + duration + timing.gap;
-      return { text, duration };
+      if(!entry)return;
+      const {base,perCharacter,min,max}=timing.reading;
+      const duration=Math.min(max,Math.max(min,base+entry.text.length*perCharacter));
+      visit.nextLine=now+duration+timing.gap;
+      visit.nextGuide=now+duration+6000;
+      visit.nextRegular=now+duration+interval(timing.ordinary);
+      return {text:entry.text,duration,commit:entry.commit};
     },
   };
 }

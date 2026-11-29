@@ -1,3 +1,4 @@
+import { readWinterDiscovery } from "./winter-dialogue.js";
 import { WINTER, WINTER_ENTRY } from "./winter-layout.js";
 import { SUMMER, SUMMER_ENTRY, restoreTowerPose } from "./summer-layout.js";
 import { cameraDistance } from "./camera.js";
@@ -57,10 +58,7 @@ export function readSave(raw) {
     (typeof raw?.affection?.lastGinkgoDialogueId === "string" && /^ginkgo-\d+$/.test(raw.affection.lastGinkgoDialogueId)));
   return {
     version: 1, pose, checkpoint,
-    winterDiscovery: {
-      whale: raw?.winterDiscovery?.whale === true, tree: raw?.winterDiscovery?.tree === true,
-      flower: raw?.winterDiscovery?.flower === true,
-    },
+    winterDiscovery: readWinterDiscovery(raw?.winterDiscovery),
     cameraDistance: cameraDistance(raw?.cameraDistance),
     cameraYaw: Number.isFinite(raw?.cameraYaw) ? raw.cameraYaw % (Math.PI * 2) : -.62,
     materials: readMaterialCounts(raw?.materials),

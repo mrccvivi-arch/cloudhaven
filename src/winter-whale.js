@@ -53,7 +53,7 @@ export function createWinterWhale(parent, random, reduced = false, echo) {
   const cues = [];
   let active = false, touchable = false;
   let touchedAt = -Infinity;
-  let elapsed, openingAt, leg, legAge, pending, visit, goldUntil, index;
+  let elapsed, openingAt, leg, legAge, pending, visit, goldUntil, index, patrolId;
 
   function facing(camera) {
     camera.getWorldDirection(direction);
@@ -119,6 +119,7 @@ export function createWinterWhale(parent, random, reduced = false, echo) {
       pending = undefined;
       return;
     }
+    patrolId++;
     index = (index + 1) % itinerary.length;
     const kind = itinerary[index];
     leg.flight(departure, 1);
@@ -159,7 +160,7 @@ export function createWinterWhale(parent, random, reduced = false, echo) {
     touchedAt = -Infinity;
     leg = pending = visit = undefined;
     goldUntil = 0;
-    index = 0;
+    index = patrolId = 0;
     cues.length = 0;
     whale.group.visible = false;
     trail.reset(0);
@@ -183,6 +184,12 @@ export function createWinterWhale(parent, random, reduced = false, echo) {
       openingAt = 5 + random() * 2.3;
     },
     leave: reset,
+    dialogueView(camera){
+      const group=whale.group;
+      if(!active||!group.visible||!touchable||leg?.transit)return {visible:false,patrol:patrolId};
+      projection.copy(group.position).project(camera);
+      return {visible:Math.abs(projection.x)<1&&Math.abs(projection.y)<1&&Math.abs(projection.z)<1,patrol:patrolId};
+    },
     guideReady(camera, hitTest) {
       if (!active || !touchable || elapsed - touchedAt < 8) return false;
       camera.updateMatrixWorld();

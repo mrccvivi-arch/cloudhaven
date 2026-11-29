@@ -44,6 +44,7 @@ export function createCompanionBubble(element) {
       element.classList.toggle("introducing", source === "introduction");
       expires = time + duration;
       kind = source;
+      return true;
     },
     dismiss(source) {
       if (kind !== source) return;
