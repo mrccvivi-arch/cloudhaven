@@ -26,6 +26,13 @@ html, body {
   isolation: isolate;
   background: linear-gradient(#c5e1ed, #dfe8c9 64%, #9aba8e);
 }
+#game.winter-visible-viewport {
+  position: fixed;
+  left: var(--visible-left);
+  top: var(--visible-top);
+  width: var(--visible-width);
+  height: var(--visible-height);
+}
 #view {
   display: block;
   position: absolute;

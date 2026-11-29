@@ -313,6 +313,7 @@ export async function start() {
       state.pose = {...landing,y:floorAt(WINTER,landing.x,landing.z,player.y,cloudOffset,undefined,facilities).y};
       game.classList.add("forgotten-active");
       canvas.dataset.layer = "forgotten";
+      syncWinterViewport();
       tell("被时间遗忘的地方",2600);
     },2.1,false,false,true);
     const passage = gateTransition;
@@ -1035,6 +1036,7 @@ export async function start() {
     camera.far = player.layer === WINTER ? WINTER_VIEW_DISTANCE : player.layer === SUMMER ? SUMMER_VIEW_DISTANCE : 100;
     camera.updateProjectionMatrix();
     canvas.dataset.layer = player.layer;
+    syncWinterViewport();
     avatar.root.rotation.y = yaw;
     rig.face(yaw, player.layer === WINTER ? .055 : fromWinter ? .28 : onIslandRainbowDeck(player) ? .015 : undefined);
     rig.align(yaw);
@@ -1110,6 +1112,20 @@ export async function start() {
     },
     onSettle() { setPose(); if (dirty) save(); },
   });
+
+  function syncWinterViewport(){
+    const viewport=window.visualViewport;
+    // Safari can retain page zoom/offset across tab restores even while the
+    // canvas is still sized to the layout viewport.
+    const shifted=canvas.dataset.layer===WINTER&&viewport&&
+      (Math.abs(viewport.scale-1)>.01||Math.abs(viewport.offsetLeft)>.5||Math.abs(viewport.offsetTop)>.5);
+    game.classList.toggle("winter-visible-viewport",Boolean(shifted));
+    if(!shifted)return;
+    for(const [name,value] of Object.entries({
+      "--visible-left":viewport.offsetLeft,"--visible-top":viewport.offsetTop,
+      "--visible-width":viewport.width,"--visible-height":viewport.height,
+    }))game.style.setProperty(name,`${value}px`);
+  }
 
   function resize() {
     const rect = canvas.getBoundingClientRect();
@@ -1683,6 +1699,8 @@ export async function start() {
     if (!interactButton.hidden) interactButton.focus({ preventScroll: true });
   });
   window.addEventListener("resize", resize);
+  window.visualViewport?.addEventListener("resize",syncWinterViewport);
+  window.visualViewport?.addEventListener("scroll",syncWinterViewport);
   if ("ResizeObserver" in window) new ResizeObserver(resize).observe(canvas);
   window.addEventListener("pagehide", () => {
     if(inForgotten)forgotten.releaseMusic();
@@ -1700,6 +1718,7 @@ export async function start() {
   }
   window.addEventListener("pageshow", (event) => {
     if (!event.persisted || failed) return;
+    syncWinterViewport();
     if (inForgotten && !gateTransition) forgotten.restoreMusic();
     audio.resume();
     resumeFrames();
@@ -1725,6 +1744,7 @@ export async function start() {
       cancelAnimationFrame(frame);
       previousTime = undefined;
     } else if (!failed) {
+      syncWinterViewport();
       audio.resume();
       resumeFrames();
     }
