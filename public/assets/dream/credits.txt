@@ -1,0 +1,13 @@
+Orion M42 (orion-m42.webp)
+NASA, ESA, M. Robberto (Space Telescope Science Institute/ESA) and the Hubble Space Telescope Orion Treasury Project Team
+https://esahubble.org/images/heic0601a/
+CC BY 4.0 (ESA/Hubble): https://esahubble.org/copyright/
+Image served from a local WebP of the solar-atlas-gesture mirror; projected and color-graded in Cloudhaven.
+
+Carina Nebula (carina.webp)
+ESO/T. Preibisch
+https://commons.wikimedia.org/wiki/File:Carina_Nebula.jpg
+CC BY 4.0: https://creativecommons.org/licenses/by/4.0/
+Image served from a local WebP of the solar-atlas-gesture mirror; softly masked and color-graded in Cloudhaven.
+
+Mirror: https://github.com/HUANGCHIHHUNGLeo/solar-atlas-gesture/tree/main/tex

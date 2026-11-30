@@ -1,35 +1,15 @@
+import { createDreamNebula } from "./dream-nebula.js";
 import { createWakeBubble } from "./dream-bubble.js";
 import { createDreamLife } from "./dream-life.js";
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { cloudGeometry, createDreamWeather } from "./petal-dream-weather.js";
 import { createPeony } from "./peony.js";
-import { DREAM_BLOOMS, DREAM_ENTRY, dreamDistance, DREAM_FIELD, dreamHeight } from "./petal-dream-layout.js";
+import { DREAM_BLOOMS, DREAM_ENTRY, dreamHeight } from "./petal-dream-layout.js";
 
 const V = (x,y,z) => new THREE.Vector3(x,y,z);
 const { smoothstep } = THREE.MathUtils;
 const TAU = Math.PI*2;
-
-function meadow(scene) {
-  const geometry = new THREE.PlaneGeometry(264,152,132,76).rotateX(-Math.PI/2).translate(56,0,0);
-  const p = geometry.attributes.position, colors = [];
-  const green = new THREE.Color(0xa2c683), sunlit = new THREE.Color(0xc9d995), shade = new THREE.Color(0x83b786);
-  const color = new THREE.Color();
-  for (let i=0;i<p.count;i++) {
-    const x = p.getX(i), z = p.getZ(i), dist = dreamDistance(x,z);
-    p.setY(i,dreamHeight(x,z));
-    const loop = Math.abs(Math.hypot(x/28,(z+3)/26)-1);
-    const fieldPath = (1 - smoothstep(Math.abs(z - (9 + 6 * Math.sin(x * .065))), 1, 5)) *
-      smoothstep(x, 22, 44) * (1 - smoothstep(x, 127, 152));
-    const path = Math.max(1-smoothstep(loop,.025,.16), fieldPath * .74);
-    const patch = .5+.23*Math.sin(x*.26+z*.14)+.20*Math.cos(z*.3-x*.21);
-    color.copy(green).lerp(shade,patch*.66).lerp(sunlit,path*.60+smoothstep(dist,.85,1.09)*.16);
-    colors.push(color.r,color.g,color.b);
-  }
-  geometry.setAttribute("color",new THREE.Float32BufferAttribute(colors,3));
-  geometry.computeVertexNormals();
-  scene.add(new THREE.Mesh(geometry,new THREE.MeshLambertMaterial({ vertexColors:true })));
-}
 
 function bakedPeony(closure) {
   const flower = createPeony(true);
@@ -118,19 +98,19 @@ function flowerCenter() {
 function forest(scene) {
   const blooms=[0,.16,.29].map(bakedPeony);
   const palette=[0xffdce6,0xfff2df,0xf3b2c3,0xe99bb0].map(color=>new THREE.MeshPhongMaterial({
-    color,vertexColors:true,side:THREE.DoubleSide,emissive:0x935569,emissiveIntensity:.25, shininess: 5, specular: 0x30242b,
+    color,vertexColors:true,side:THREE.DoubleSide,emissive:0xa273a0,emissiveIntensity:.25, shininess: 9, specular: 0x766586,
   }));
   const center = flowerCenter();
   const centerMaterial = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
-  const stemMat=new THREE.MeshLambertMaterial({color:0x7c9f69});
-  const leafMats=[0x68965f,0x85a968].map(color=>new THREE.MeshLambertMaterial({color,side:THREE.DoubleSide}));
+  const stemMat=new THREE.MeshLambertMaterial({color:0x7a7884, emissive:0x1c1935});
+  const leafMats=[0x727388,0x888097].map(color=>new THREE.MeshLambertMaterial({color,side:THREE.DoubleSide}));
   const leaf=leafGeometry(), plants=[];
   for(const [index,[x,z,height,size,yaw,tint]] of DREAM_BLOOMS.entries()) {
     const plant = new THREE.Group();
     plant.position.set(x,dreamHeight(x,z),z);
     plant.rotation.y=yaw;
     scene.add(plant);
-    const curve = new THREE.CubicBezierCurve3(V(0,-.14,0),
+    const curve = new THREE.CubicBezierCurve3(V(0,-.34,0),
       V(-.12*size,height*.30,.42*size), V(-.65*size,height*.73,-.55*size),
       V((1.05+.25*Math.sin(index))*size,height,.59*size));
     const stem = new THREE.Mesh(new THREE.TubeGeometry(curve,12,.10+size*.077,7,false),stemMat);
@@ -160,54 +140,6 @@ function forest(scene) {
     scene.add(blossom);
   }
   return plants;
-}
-
-function distanceScenery(scene, cloud) {
-  const hills = new THREE.SphereGeometry(1, 16, 9);
-  const hillColors = [0xa0c6ac, 0x96b8af, 0x8faec2].map(color => new THREE.MeshLambertMaterial({ color }));
-  for (let i = 0; i < 12; i++) {
-    const angle = i * TAU / 12;
-    const hill = new THREE.Mesh(hills, hillColors[i % 3]);
-    const east = Math.cos(angle) > .05;
-    const x = east ? DREAM_FIELD.x + Math.cos(angle) * 86 : Math.cos(angle) * 63;
-    hill.position.set(x, -5, Math.sin(angle) * (east ? 62 : 54));
-    hill.scale.set(16 + i % 4 * 2, 10 + i % 3 * 3, 14 + i % 3 * 3);
-    scene.add(hill);
-  }
-  const material = new THREE.MeshBasicMaterial({ color: 0xfff9f6, fog: false });
-  const sky = [];
-  for (let i = 0; i < 10; i++) {
-    const angle = i * TAU / 10;
-    const puff = new THREE.Mesh(cloud, material);
-    const x = 48 + Math.cos(angle) * 116;
-    puff.position.set(x, 17 + i % 4 * 4, Math.sin(angle) * 82);
-    puff.scale.set(6 + i % 4 * 2, 2.8 + i % 3, 4 + i % 3);
-    scene.add(puff);
-    sky.push({ puff, x, phase: angle });
-  }
-  return sky;
-}
-
-function meadowTufts(scene, reduced) {
-  const batch = new THREE.InstancedMesh(leafGeometry(),
-    new THREE.MeshLambertMaterial({ color: 0x7da871, side: THREE.DoubleSide }), reduced ? 110 : 170);
-  const pose = new THREE.Object3D();
-  let written = 0;
-  for (let i = 0; i < 380 && written < batch.count; i++) {
-    const angle = i * 2.399;
-    const radius = 9 + (i * .618 % 1) * 32;
-    const x = Math.cos(angle) * radius;
-    const z = Math.sin(angle) * radius;
-    const trail = Math.hypot(x / 28, (z + 3) / 26);
-    if (Math.abs(trail - 1) < .13 || Math.hypot(x, z - 23) < 8 || Math.sin(x * .33 + z * .31) < -.16) continue;
-    pose.position.set(x, dreamHeight(x,z) - .035, z);
-    pose.rotation.set(0, angle, .85 + i % 3 * .14, "YXZ");
-    pose.scale.setScalar(.24 + i % 5 * .062);
-    pose.updateMatrix();
-    batch.setMatrixAt(written++, pose.matrix);
-  }
-  batch.count = written;
-  scene.add(batch);
 }
 
 function driftingPetals(scene,reduced) {
@@ -254,63 +186,22 @@ function driftingPetals(scene,reduced) {
   };
 }
 
-function dreamAtmosphere(scene, ambient) {
-  const colors = {
-    clear: [0x75b3e0, 0xd1e9f2, 0xfff9ee],
-    candy: [0xae99e6, 0xffc4bb, 0xffdce3],
-    rain: [0x58bce8, 0xd5f8f3, 0xf1fbff],
-    cloud: [0x497fcf, 0xb9ddf4, 0xf0f5ff],
-    stars: [0x777bdd, 0xe5ccf3, 0xffeddc],
-  };
-  const palette = Object.fromEntries(Object.entries(colors).map(([name, shades]) =>
-    [name, shades.map(shade => new THREE.Color(shade))]));
-  const [blue, mist, daylight] = palette.clear;
-  const material = new THREE.ShaderMaterial({
-    side: THREE.BackSide, depthWrite: false,
-    uniforms: { zenith: { value: blue.clone() }, horizon: { value: mist.clone() } },
-    vertexShader: `varying vec3 sky;
-      void main() { sky = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-    fragmentShader: `varying vec3 sky;
-      uniform vec3 zenith;
-      uniform vec3 horizon;
-      void main() {
-        float h = smoothstep(-.045, .55, normalize(sky).y);
-        gl_FragColor = vec4(mix(horizon, zenith, pow(h,.67)), 1.);
-        #include <colorspace_fragment>
-      }`,
-  });
-  const dome = new THREE.Mesh(new THREE.SphereGeometry(184, 26, 16), material);
-  dome.renderOrder = -100;
-  dome.frustumCulled = false;
-  dome.name = "Dream weather sky";
-  scene.add(dome);
-  return (kind, strength, player) => {
-    const [high, low, fill] = palette[kind] || palette.clear;
-    material.uniforms.zenith.value.copy(blue).lerp(high, strength);
-    material.uniforms.horizon.value.copy(mist).lerp(low, strength);
-    scene.fog.color.copy(material.uniforms.horizon.value);
-    // Keep the directional key neutral; a small hemisphere tint preserves Moon's face and grass.
-    ambient.color.copy(daylight).lerp(fill, strength * .24);
-    dome.position.set(player.x, 0, player.z);
-  };
-}
-
 export function createPetalDream(reduced, onFishComplete) {
   const scene=new THREE.Scene();
-  scene.background=new THREE.Color(0x9dd3eb);
-  scene.fog=new THREE.Fog(0xc5e2ed,52,173);
-  const ambient = new THREE.HemisphereLight(0xfff9ee,0xacbc9e,1.72);
+  scene.background=new THREE.Color(0x03030a);
+  scene.fog=new THREE.Fog(0x101026,44,139);
+  const ambient = new THREE.HemisphereLight(0xe9efff,0x7960a4,1.38);
   scene.add(ambient);
-  const atmosphere = dreamAtmosphere(scene, ambient);
-  const key=new THREE.DirectionalLight(0xffeed6,1.82);
+  const key=new THREE.DirectionalLight(0xffead8,1.68);
   key.position.set(-24,35,13);
   scene.add(key);
-  meadow(scene);
-  const cloud = cloudGeometry();
-  const plants = forest(scene), sky = distanceScenery(scene, cloud), petals = driftingPetals(scene,reduced);
-  meadowTufts(scene, reduced);
+  const rim = new THREE.DirectionalLight(0x88bcff,.38);
+  rim.position.set(18, 8, -24);
+  scene.add(rim);
+  const nebula = createDreamNebula(scene,reduced);
+  const plants = forest(scene), petals = driftingPetals(scene,reduced);
   const weatherEnabled = false;
-  const weather = weatherEnabled ? createDreamWeather(scene, reduced, cloud) : undefined;
+  const weather = weatherEnabled ? createDreamWeather(scene, reduced, cloudGeometry()) : undefined;
   const life = createDreamLife(scene, reduced, onFishComplete);
   const wakeBubble = createWakeBubble(scene);
   let clock=0, nextPetals=0;
@@ -321,7 +212,8 @@ export function createPetalDream(reduced, onFishComplete) {
       petals(0);
       weather?.reset();
       life.reset();
-      atmosphere(undefined, 0, DREAM_ENTRY);
+      nebula.reset();
+      nebula.update(0,0,DREAM_ENTRY,false);
     },
     stopEffects() {
       wakeBubble.update(0,false);
@@ -334,13 +226,12 @@ export function createPetalDream(reduced, onFishComplete) {
       if (player) {
         weather?.update(sceneTime, player);
         life.update(Math.min(.10, sceneTime || 0), player, camera);
-        atmosphere(weather?.kind, weather?.strength ?? 0, player);
+        nebula.update(clock,dt,player,sceneTime>0);
       }
       for(const [i,plant] of plants.entries()){
         plant.rotation.x=Math.sin(clock*.61+i*2.1)*.023;
         plant.rotation.z=Math.cos(clock*.51+i*1.8)*.019;
       }
-      for (const {puff, x, phase} of sky) puff.position.x = x + 8 * Math.sin(clock * .022 + phase);
       if(clock>=nextPetals){petals(clock);nextPetals=clock+.047;}
     },
   };
