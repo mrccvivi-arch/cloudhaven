@@ -1259,7 +1259,7 @@ button.altar-prompt.visible { pointer-events: auto; }
   position: absolute;
   z-index: 23;
   inset: 0;
-  background: #fae4df;
+  background: radial-gradient(ellipse at 50% 52%, #fff0dc, #ecd7e6 82%);
   pointer-events: none;
 }
 #game.petal-dream-mode > :is(.top-bar, .minimap, .region, .control-hint),

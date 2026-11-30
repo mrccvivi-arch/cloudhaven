@@ -1252,6 +1252,7 @@ export async function start() {
       const { x, y, z } = world.spring.perch;
       realFlower.root.position.set(x, y - .47, z);
       realFlower.setPose(0, 0, 0);
+      realFlower.setDreamLight(0, nightBlend(state.worldTime));
       scene.add(realFlower.root);
       pending.time = 0;
       pending.mode = "enter";
@@ -1355,8 +1356,10 @@ export async function start() {
       return;
     }
 
-    setDreamVeil(time < cut ? dreamEase((time - cut + .27) / .27) : 1 - dreamEase((time - cut) / .71));
+    const light = time < cut ? dreamEase((time - cut + .96) / .96) : 1 - dreamEase((time - cut) / 1.04);
+    setDreamVeil(light);
     const flower = dreaming ? dreamWorld.flower : realFlower;
+    flower.setDreamLight(light, dreaming ? 0 : nightBlend(state.worldTime));
     if (!transition.swapped && !enter) {
       const amount = dreamEase(time / .55);
       player.x = THREE.MathUtils.lerp(transition.from.x, DREAM_ENTRY.x, amount);

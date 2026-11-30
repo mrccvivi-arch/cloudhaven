@@ -24,9 +24,10 @@ const layers = [
   },
 ];
 
-const gatePink = new THREE.Color("#F3C7D3");
-const gateEdge = new THREE.Color("#E69AB3");
-const gateRose = new THREE.Color("#D986A5");
+const pearlWhite = new THREE.Color("#FFF4E9");
+const silkPink = new THREE.Color("#F4D7E3");
+const lilacEdge = new THREE.Color("#DDBFE8");
+const edgeLight = new THREE.Color("#FFF1F9");
 
 function petalGeometry(layer, variant, compact, entrance = false, tier = 0) {
   const open = polar(layer.open), closed = polar(layer.closed);
@@ -54,18 +55,21 @@ function petalGeometry(layer, variant, compact, entrance = false, tier = 0) {
     const curl = shut ? variant * .056 * s ** 3 : variant * .23 * s ** 1.7;
     const liftedLip = compact ? (.17 + .24 * edge**2) * s**2 : 0;
     if (entrance && !shut) {
-      const radius = layer.root + (radial - layer.root) * (.71 - tier * .045);
-      const rise = (.38 + tier * .38) * s ** 1.32;
-      return [radius * Math.sin(direction), y + cup * 1.34 + ruffle + curl + rise,
-        radius * Math.cos(direction) - layer.root];
+      const radius = layer.root + (radial - layer.root) * (.405 - tier * .040);
+      const height = (y * .49 + cup * 1.23 + ruffle * .57 + curl * .45) +
+        (.22 + tier * .12) * s ** 1.55;
+      return [radius * Math.sin(direction), height, radius * Math.cos(direction) - layer.root];
     }
     if (entrance && shut) {
-      // Keep the middle wall clear of Moon. Only the upper lip bends over the crown.
-      const crown = smoothstep(s, .78, 1);
-      const radius = radial + crown * (.04 + variant * .036 - tier * .075);
-      return [radius * Math.sin(direction) + crown * (.035 + variant * .12 + (tier === 2 ? .28 * u : 0)),
-        (y + cup + ruffle + curl) * 1.10 + crown * (.075 * variant + .032 * tier),
-        radius * Math.cos(direction) - layer.root];
+      // Only the upper lip leans inward, leaving room for Moon throughout the lift.
+      const lip = smoothstep(s, .56, .99);
+      const shoulder = Math.min(radial, layer.root + .51 + tier * .025);
+      const tipRadius = 1.04 + .115 * tier + variant * .10;
+      const radius = lerp(shoulder, tipRadius, lip);
+      const height = (y + cup + ruffle * .68 + curl) * (.86 - tier * .036) +
+        lip * (.11 * variant + .09 * Math.sin(u * 2.8) - .05 * tier);
+      return [radius * Math.sin(direction) + lip * (.10 * variant),
+        height, radius * Math.cos(direction) - layer.root];
     }
     // Slight asymmetric lapping keeps the overlaps staggered around the bud.
     return [
@@ -94,11 +98,14 @@ function petalGeometry(layer, variant, compact, entrance = false, tier = 0) {
       const rim = Math.max(smoothstep(s, .83, 1), smoothstep(Math.abs(u), .76, 1) * s);
       color.lerp(rouge, rim * (layer.lip + variant * .034));
       if (entrance) {
-        color.copy(ivory).lerp(gatePink, smoothstep(s, .03, .58));
-        color.lerp(tier === 2 && variant < 0 ? gateRose : gateEdge,
-          smoothstep(s, .42, 1) * .77 + rim * .17);
-      }
-      colors.push(color.r, color.g, color.b);
+        const side = Math.abs(u);
+        const edge = Math.max(smoothstep(s, .92, 1), smoothstep(side, .89, 1) * s);
+        color.copy(pearlWhite).lerp(silkPink, smoothstep(s, .08, .59));
+        color.lerp(lilacEdge, smoothstep(s, .48, 1) * (.63 + tier * .09 + variant * .06));
+        color.lerp(edgeLight, edge * .57);
+        const alpha = lerp(.94, .75, smoothstep(s, .18, .95)) - edge * .22;
+        colors.push(color.r, color.g, color.b, alpha);
+      } else colors.push(color.r, color.g, color.b);
       if (row && col) {
         const a = row * (columns + 1) + col, b = a - columns - 1;
         index.push(a-1, b, b-1, a, b, a-1);
@@ -108,7 +115,7 @@ function petalGeometry(layer, variant, compact, entrance = false, tier = 0) {
   const geometry = new THREE.BufferGeometry();
   geometry.setIndex(index);
   geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
-  geometry.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
+  geometry.setAttribute("color", new THREE.Float32BufferAttribute(colors, entrance ? 4 : 3));
   geometry.computeVertexNormals();
   for (const positions of [targets, swept]) {
     const target = new THREE.BufferGeometry();
@@ -123,14 +130,43 @@ function petalGeometry(layer, variant, compact, entrance = false, tier = 0) {
   return geometry;
 }
 
+let entranceGlowTexture;
+
+function pearlGlow() {
+  if (!entranceGlowTexture) {
+    const size = 32;
+    const data = new Uint8Array(size * size * 4);
+    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+      const r = Math.hypot(x + .5 - size / 2, y + .5 - size / 2) / (size / 2);
+      data.set([255, 240, 200, 158 * (1 - step(r)) ** 2], (y * size + x) * 4);
+    }
+    entranceGlowTexture = new THREE.DataTexture(data, size, size);
+    entranceGlowTexture.colorSpace = THREE.SRGBColorSpace;
+    entranceGlowTexture.magFilter = THREE.LinearFilter;
+    entranceGlowTexture.needsUpdate = true;
+  }
+  return new THREE.Sprite(new THREE.SpriteMaterial({
+    map: entranceGlowTexture, transparent: true, depthWrite: false, opacity: .22, toneMapped: false,
+  }));
+}
+
 function entranceCenter(place) {
   const center = new THREE.Group();
-  const material = new THREE.MeshStandardMaterial({ color: 0xfff1e6, roughness: .88,
-    emissive: 0xf2d68c, emissiveIntensity: .12 });
-  const gold = new THREE.MeshStandardMaterial({ color: 0xf2d68c, roughness: .83,
-    emissive: 0xd6a557, emissiveIntensity: .18 });
-  const profile = [[0, -.085], [1.13,-.085], [1.28,-.015], [1.20,.035], [.9,.052], [.4,.075], [0,.082]];
-  const base = new THREE.Mesh(new THREE.LatheGeometry(profile.map(([r,y]) => new THREE.Vector2(r,y)), 32), material);
+  const material = new THREE.MeshBasicMaterial({ color: 0xfff4e9, toneMapped: false });
+  const gold = new THREE.MeshBasicMaterial({ color: 0xffe8ad, toneMapped: false });
+  const profile = [[0, -.10], [.76,-.09], [1.11,-.065], [1.24,-.022], [1.20,.029],
+    [1.04,.068], [.83,.095], [.57,.127], [.26,.148], [0,.154]];
+  const cup = new THREE.LatheGeometry(profile.map(([r,y]) => new THREE.Vector2(r,y)), 32);
+  const colors = [];
+  const tint = new THREE.Color();
+  const rootPink = new THREE.Color("#E7C9D9");
+  const p = cup.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    tint.copy(rootPink).lerp(pearlWhite, smoothstep(p.getY(i), -.025, .155));
+    colors.push(tint.r, tint.g, tint.b);
+  }
+  cup.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
+  const base = new THREE.Mesh(cup, new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }));
   base.name = "Peony receptacle";
   center.add(base);
   // The dream entrance is on grass, so the receptacle must crest the local slope.
@@ -145,14 +181,23 @@ function entranceCenter(place) {
     stamen.scale.set(.043, place === "wake" ? .073 : .049, .046);
     center.add(stamen);
   }
-  return center;
+  const glow = pearlGlow();
+  glow.position.y = .29 + lift;
+  glow.scale.set(2.45, 1.28, 1);
+  center.add(glow);
+  return { center, glow };
 }
 
 export function createPeony(compact = false, entrance) {
   const root = new THREE.Group();
   root.name = "Peony";
   const petals = [];
-  const material = new THREE.MeshStandardMaterial({
+  // RGBA vertex colors soften the tips. A single double-sided pass keeps the
+  // transparent sheets in Three's normal camera-depth sort without writing depth.
+  const material = entrance ? new THREE.MeshBasicMaterial({
+    vertexColors: true, transparent: true, depthWrite: false, forceSinglePass: true,
+    side: THREE.DoubleSide, opacity: .74, toneMapped: false,
+  }) : new THREE.MeshStandardMaterial({
     vertexColors: true, roughness: .81, side: THREE.DoubleSide,
     emissive: 0xaf6e83, emissiveIntensity: .035,
   });
@@ -174,12 +219,13 @@ export function createPeony(compact = false, entrance) {
   }
 
   // Small static ivory petals bridge the lowest corolla and the stone.
-  const center = entrance ? entranceCenter(entrance) : new THREE.Group();
+  const inner = entrance ? entranceCenter(entrance) : undefined;
+  const center = inner?.center ?? new THREE.Group();
   center.name = "Ivory petals around the stone";
   if (!compact) {
     const trimGeometry = petalGeometry(layers[2], 0, false, entrance, 2);
     trimGeometry.morphAttributes = {};
-    const trimMaterial = new THREE.MeshStandardMaterial({
+    const trimMaterial = entrance ? material : new THREE.MeshStandardMaterial({
       color: ivory, roughness: .81, side: THREE.DoubleSide,
       emissive: 0xe8c98d, emissiveIntensity: .055,
     });
@@ -197,6 +243,12 @@ export function createPeony(compact = false, entrance) {
 
   return {
     root,
+    setDreamLight(dissolve, night = 0) {
+      if (!inner) return;
+      material.opacity = (.74 + .025 * night) * (1 - .80 * dissolve);
+      inner.glow.material.opacity = .24 + .13 * night + .54 * dissolve;
+      inner.glow.scale.set(2.45 + 1.35 * dissolve, 1.28 + .72 * dissolve, 1);
+    },
     setPose(growth, closure, seconds, stagger = true) {
       root.visible = growth > .001;
       const unfurl = step((growth - .13) / .77);

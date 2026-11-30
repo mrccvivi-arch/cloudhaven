@@ -342,7 +342,7 @@ export function createPetalDream(reduced) {
 
 export function createDreamGathering(root) {
   const petals = new THREE.InstancedMesh(leafGeometry(), new THREE.MeshLambertMaterial({
-    color: 0xf5c4d2, side: THREE.DoubleSide,
+    color: 0xffecc1, side: THREE.DoubleSide,
   }), 16);
   petals.frustumCulled = false;
   const pixels = new Uint8Array(32 * 32 * 4);
@@ -362,10 +362,7 @@ export function createDreamGathering(root) {
   glow.scale.set(2.75, 1.45, 1);
   root.add(petals, glow);
   const pose = new THREE.Object3D();
-  const corolla = root.children.find(child => child.children[0]?.isMesh)?.children[0].material;
-  if (corolla) corolla.emissive.setHex(0xffd8bc);
   return (amount, time, night = 0, gathering = true) => {
-    if (corolla) corolla.emissiveIntensity = .035 + night * .29;
     glow.visible = amount > .01;
     glow.material.opacity = (.48 + .34 * night) * amount;
     petals.visible = gathering && amount > .01;
@@ -373,10 +370,10 @@ export function createDreamGathering(root) {
     for (let i = 0; i < petals.count; i++) {
       const age = (i * .618 + time / 3) % 1;
       const angle = i * 2.4 + age * 1.7;
-      const radius = 5.8 - age * 4.8;
+      const radius = 2.9 - age * 1.83;
       pose.position.set(Math.cos(angle) * radius, .4 + (1 - age) * 2.6, Math.sin(angle) * radius);
       pose.rotation.set(angle, time * .9, i);
-      pose.scale.setScalar(.28 * amount * Math.sin(Math.PI * age));
+      pose.scale.setScalar(.12 * amount * Math.sin(Math.PI * age));
       pose.updateMatrix();
       petals.setMatrixAt(i, pose.matrix);
     }
