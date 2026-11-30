@@ -31,6 +31,18 @@ export function createFallingFoliage(root, geometry, fallingMaterial, {
   const empty = new THREE.Matrix4().makeScale(0, 0, 0);
 
   return {
+    clear() {
+      falling.visible = populated = false;
+      falling.count = calmCount;
+      elapsed = 0;
+      for (let i = 0; i < calmCount; i++) {
+        const leaf = leaves[i];
+        renew(leaf, true);
+        leaf.windX = leaf.windZ = 0;
+        falling.setMatrixAt(i, empty);
+      }
+      falling.instanceMatrix.needsUpdate = true;
+    },
     update(player, camera, dt, night, wind) {
       const distance = Math.hypot(player.x - x, player.z - z);
       if (distance >= range) { falling.visible = false; elapsed = 0; return; }

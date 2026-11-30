@@ -7,7 +7,7 @@ import { createWinterFeather } from "./winter-feather.js";
 import { createFeatherMusic } from "./winter-feather-music.js";
 import { createFeatherPrompt } from "./winter-feather-prompt.js";
 import { anchorBelowObject, createObjectTap, createObjectTutorial } from "./object-touch.js";
-import { canReachSpringSeat, createSpringDialogue, createSpringSeat, nearSpringFalls } from "./spring-interaction.js";
+import { canReachSpringSeat, createSpringDialogue, createSpringSeat, insideSpring, nearSpringFalls } from "./spring-interaction.js";
 import { createSpringMusic } from "./spring-music.js";
 import { acquaintanceDays, beijingDialogueTime } from "./beijing-time.js";
 import { MOON_STORAGE, canReachMoon, cloudFloat, cloudFloor } from "./cloud-house-layout.js";
@@ -993,6 +993,7 @@ export async function start() {
     updateSpringHud();
     const fromWinter = canvas.dataset.layer === WINTER;
     const fromSummer = player.layer === SUMMER && canvas.dataset.layer === SUMMER;
+    if (!insideSpring(pose)) world?.spring.leave();
     player = spawnPlayer(pose, cloudOffset, facilities);
     summerRun.reset();
     towerReturn.reset();
@@ -1318,7 +1319,8 @@ export async function start() {
       avatar.shadow.visible = false;
       world.piano.frame(camera);
     } else {
-      rig.update(player, elapsed, winterRecovered, world?.habitat.cloud, closeUp, facilities);
+      rig.update(player, elapsed, winterRecovered, world?.habitat.cloud, closeUp, facilities,
+        springSeat.observing ? springSeat.facing : undefined);
     }
 
     let summerSituation;
@@ -1415,8 +1417,8 @@ export async function start() {
       const springLine = springDialogue.update(player, {
         time, wallTime: Date.now(), seated: springSeat.settled, night,
         wind: world.spring.wind,
-        available: (kind) => !scenePaused && companionBubble.canPresent(time, kind),
-        ready: !scenePaused,
+        available: (kind) => !scenePaused && !companionBubble.isActive(time) && companionBubble.canPresent(time, kind),
+        ready: !scenePaused && !companionBubble.isActive(time),
       });
       springMusic.update(springDialogue.inside, springSeat.settled);
       if (springLine) {
@@ -1545,7 +1547,7 @@ export async function start() {
         interrupted: sceneInteraction,
         moving: moving || time - lastMovedAt < 2500, profile: () => ({ ...relationshipContext(), openSky: !moving && hasMoonlight(player) }),
         night, scene: sceneName,
-        features: () => player.layer === "ground" ? ecology.features(player) : {},
+        features: () => player.layer === "ground" ? { ...ecology.features(player), spring: springDialogue.inside } : {},
       });
       const line = gatheringDialogue.update(time, nearbyMaterial, () =>
         player.layer === "ground" && !interacting && !moving && !ginkgoInteraction.inside &&

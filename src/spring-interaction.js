@@ -1,6 +1,11 @@
+import { terrainHeight } from "./map.js";
 import { SPRING_FALLS, SPRING_POOL, SPRING_REST_ROCK, insideSpringClearing } from "./spring-layout.js";
 
 export const SPRING_WELCOME = "被你发现啦。";
+export const SPRING_DAILY_LINES = [
+  "你什么都不用做，春天也会慢慢发生。",
+  "春天有很多个，和你在一起的却只有这一个。",
+];
 
 export const SPRING_LINES = [
   "原来这里还有春天。",
@@ -25,6 +30,7 @@ export const SPRING_LINES = [
   "我还以为你找不到这里呢。",
   "你来得正好，花还没落完。",
   "我喜欢这里，也喜欢你来这里。",
+  ...SPRING_DAILY_LINES,
 ];
 
 export const SPRING_ENVIRONMENT_LINES = {
@@ -46,7 +52,8 @@ export function insideSpring(player, alreadyInside = false) {
 
 export function canReachSpringSeat(player) {
   return player.layer === "ground" && player.grounded &&
-    Math.hypot(player.x - SPRING_REST_ROCK.x, player.z - SPRING_REST_ROCK.z) <= 3;
+    Math.hypot(player.x - SPRING_REST_ROCK.x, player.z - SPRING_REST_ROCK.z) <= 3 &&
+    Math.abs(player.y - terrainHeight(SPRING_REST_ROCK.x, SPRING_REST_ROCK.z)) <= 1.1;
 }
 
 export function nearSpringFalls(player) {
@@ -58,6 +65,7 @@ const PHASE_DIALOGUE_INTERVAL = 20 * 60_000;
 
 export function createSpringDialogue(save, random = Math.random) {
   let inside = false, welcomePending = false;
+  let windLineUntil = 0, welcomeChoice;
   let lastQuiet, sittingSince, sitLineAt;
   let previousNight, previousWindPhase, previousWindEvent;
   const events = [];
@@ -75,6 +83,7 @@ export function createSpringDialogue(save, random = Math.random) {
       inside = welcomePending = false;
       sittingSince = sitLineAt = previousNight = previousWindPhase = previousWindEvent = undefined;
       events.length = 0;
+      windLineUntil = 0;
     },
     touch: quietLine,
     update(player, { time, wallTime, seated, night, wind, available, ready }) {
@@ -87,6 +96,8 @@ export function createSpringDialogue(save, random = Math.random) {
       previousWindPhase = wind?.phase;
       previousWindEvent = wind?.event;
       previousNight = night;
+      if (!inside || wind?.phase !== "rising") windLineUntil = 0;
+      else if (windChanged && wind?.poetic) windLineUntil = time + 3900;
 
       if (!inside || !seated) {
         sittingSince = sitLineAt = undefined;
@@ -98,7 +109,7 @@ export function createSpringDialogue(save, random = Math.random) {
         }
         const canSpeakForWind = windChanged && wind?.event > 0 &&
           (wind.dialoguePhase === undefined || wind.dialoguePhase === wind.phase);
-        const windLine = canSpeakForWind ? SPRING_ENVIRONMENT_LINES[wind.phase] : undefined;
+        const windLine = canSpeakForWind && !wind?.poetic ? SPRING_ENVIRONMENT_LINES[wind.phase] : undefined;
         if (windLine) {
           events.push(windLine);
           sitLineAt = undefined;
@@ -116,7 +127,14 @@ export function createSpringDialogue(save, random = Math.random) {
         welcomePending = false;
         save.discovered = true;
         save.lastEntryAt = wallTime;
-        return { text: SPRING_WELCOME, kind: "spring-entry" };
+        const nextWelcome = welcomeChoice === SPRING_WELCOME && random() >= .5
+          ? "不到春境，怎知春色如许。" : SPRING_WELCOME;
+        welcomeChoice = nextWelcome;
+        return { text: nextWelcome, kind: "spring-entry" };
+      }
+      if (windLineUntil > time && available("spring-environment")) {
+        windLineUntil = 0;
+        return { text: "风没有说话，满树的花却都听见了。", kind: "spring-environment" };
       }
       if (events.length && available("spring-environment")) {
         return { text: events.shift(), kind: "spring-environment" };
@@ -139,6 +157,7 @@ export function createSpringSeat() {
     get poseForSave() { return bank; },
     get sitAmount() { return ease(Math.max(0, (blend - .55) / .45)); },
     get facing() { return facing; },
+    get observing() { return Boolean(bank) && !leaving; },
     sit(player, position) {
       if (bank || !canReachSpringSeat(player)) return false;
       bank = { x: player.x, y: player.y, z: player.z, layer: player.layer };

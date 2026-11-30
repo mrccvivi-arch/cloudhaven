@@ -3,6 +3,7 @@ import { beijingDialogueTime, daysBetween } from "./beijing-time.js";
 export { beijingDialogueTime } from "./beijing-time.js";
 import { LIVING_DIALOGUE } from "./dialogue.js";
 import { MOON_LINES } from "./moon-lines.js";
+import { SPRING_DAILY_LINES } from "./spring-interaction.js";
 import { SUMMER_DIALOGUE } from "./summer-dialogue.js";
 
 const STORAGE_KEY = "cloudhaven-living-dialogue-v1";
@@ -25,7 +26,10 @@ const oldLines = [
   }))),
 ].filter(({ text }) => !officialByText.has(text) && !canonical.has(text))
   .map((line) => ({ trigger: "daily", weight: 1, ...line }));
-const autoLines = [...new Map([...oldLines, ...STAGE_LINES.flat(), ...MOON_LINES]
+const springDaily = SPRING_DAILY_LINES.map((text) => ({
+  text, trigger: "daily", category: "warm", weight: 1, feature: "spring", cooldown: 0,
+}));
+const autoLines = [...new Map([...oldLines, ...STAGE_LINES.flat(), ...MOON_LINES, ...springDaily]
   .filter(({ trigger }) => trigger !== "ginkgo-welcome").map((line) => [line.text, line])).values()];
 const sequenceFor = (id) => MOON_LINES.filter(({ sequenceId }) => sequenceId === id)
   .sort((a, b) => a.sequenceOrder - b.sequenceOrder);

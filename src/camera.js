@@ -57,6 +57,7 @@ export function createCameraRig(camera, initialYaw, initialDistance) {
   let shaftPitch = 0;
   let shaftTurn = 0;
   let minimumPitch = .12;
+  let springBlend = 0, springYaw = 0, springPitch = 0, springRequested = false;
   const target = new Vector3();
   const focus = new Vector3();
   const direction = new Vector3();
@@ -130,16 +131,24 @@ export function createCameraRig(camera, initialYaw, initialDistance) {
     return length;
   }
 
-  function update(player, dt, snap = false, cloud, closeUp, facilities) {
+  function update(player, dt, snap = false, cloud, closeUp, facilities, springFacing) {
+    const seated = Number.isFinite(springFacing) && player.layer === "ground";
+    if (seated && !springRequested) {
+      springYaw = Math.atan2(Math.sin(springFacing - yaw), Math.cos(springFacing - yaw));
+      springPitch = .12 - pitch;
+    }
+    springRequested = seated;
+    springBlend = snap ? Number(seated) : Math.max(0, Math.min(1, springBlend + dt * (seated ? 1 / 2.6 : -1 / 1.15)));
+    const springView = springBlend * springBlend * (3 - 2 * springBlend);
     minimumPitch = player.layer === WINTER ? -.86 : player.layer === SUMMER ? -.62 : .12;
     const blend = snap ? 1 : 1 - Math.exp(-12 * dt);
-    const turn = yaw - followYaw;
+    const turn = yaw + springYaw * springView - followYaw;
     followYaw += Math.atan2(Math.sin(turn), Math.cos(turn)) * blend;
-    followPitch += (pitch - followPitch) * blend;
+    followPitch += (pitch + springPitch * springView - followPitch) * blend;
     const subject = closeUp ?? player;
     const alongBridge = onIslandRainbowDeck(player);
     const bridgeView = alongBridge ? Math.max(0, Math.min(1, (player.z - ISLAND_BRIDGE.start) / 8)) : 0;
-    target.set(subject.x, subject.y + 1 + 1.40 * bridgeView, subject.z);
+    target.set(subject.x, subject.y + 1 + 1.40 * bridgeView + springView * 2.1, subject.z);
     if (player.layer === WINTER) {
       // Tilt toward the sky without pushing the chase camera into the snow
       // or filling the view with the avatar when the clearance ray shortens.
@@ -151,7 +160,7 @@ export function createCameraRig(camera, initialYaw, initialDistance) {
       // Leave room for the minimum chase distance even when the player tilts the view upward.
       focus.y = Math.min(focus.y, towerHeadCeiling(focus.x, focus.z, .06) - .31);
     }
-    orbitDistance += ((closeUp ? 5.3 : distance) - orbitDistance) * blend;
+    orbitDistance += ((closeUp ? 5.3 : distance + springView * 4.2) - orbitDistance) * blend;
     function aim(turn, angle) {
       const azimuth = followYaw + turn;
       direction.set(Math.sin(azimuth) * Math.cos(angle), Math.sin(angle), Math.cos(azimuth) * Math.cos(angle));
@@ -228,7 +237,7 @@ export function createCameraRig(camera, initialYaw, initialDistance) {
     },
     getDistance() { return distance; },
     getYaw() { return yaw; },
-    getMovementYaw() { return yaw + shaftTurn; },
+    getMovementYaw() { return springBlend > 0 ? followYaw + shaftTurn : yaw + shaftTurn; },
     face(angle, elevation = .37) { yaw = angle; pitch = elevation; },
     align(angle) { yaw = followYaw = angle; shaftTurn = shaftPitch = 0; },
   };

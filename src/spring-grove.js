@@ -1,12 +1,14 @@
 import { addTutorialGlow } from "./object-touch.js";
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { insideSpring } from "./spring-interaction.js";
+import { createSpringWindPetals } from "./spring-wind-petals.js";
 import { createFallingFoliage } from "./falling-foliage.js";
 import { seeded, terrainHeight } from "./map.js";
 import { CHERRY_FORK_HEIGHT, CHERRY_TRUNK_RADIUS, SPRING_BOULDERS, SPRING_FALLS, SPRING_MEADOW, SPRING_OUTLET_RANGE, SPRING_POOL, SPRING_RIVER_COLUMNS, SPRING_REST_ROCK, SPRING_TREES, forestCreekX, poolEdgeScale, springOutlet, springPoint, springWaterDepth, springWaterSample } from "./spring-layout.js";
 
 const blossomColors = [0xeb9fba, 0xf4aec6, 0xf9bfd2, 0xfbd1df, 0xffe2e9, 0xffefe9];
-const canopyColors = [0xf1b7cc, 0xf3bfd3, 0xf6cadd, 0xf8d1e0, 0xfbe0e9, 0xffedf2];
+const canopyColors = [0xf1b7cc, 0xf4bfd4, 0xf5c5d8, 0xf7cbdd, 0xfaddE8, 0xffe9f0];
 const stoneColors = [0x8c9d99, 0x99aca4, 0xa4b1ac, 0x92a5a2, 0x839695, 0x768c8b];
 const greenColors = [0x71965d, 0x87a86b, 0x96ad70, 0xa5bc78];
 const up = new THREE.Vector3(0, 1, 0);
@@ -487,7 +489,7 @@ function springWaterSurface(parent, ripples) {
 
   // Retain the forest river's existing lighting at the two outer edges of the local reach.
   const material = new THREE.MeshLambertMaterial({ color: 0x77b8bc });
-  const uniforms = { walkRipples: { value: ripples }, streamClock: { value: 0 }, streamNight: { value: 0 } };
+  const uniforms = { walkRipples: { value: ripples }, streamClock: { value: 0 }, streamNight: { value: 0 }, streamWind: { value: 0 } };
   material.uniforms = uniforms;
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
@@ -499,7 +501,7 @@ function springWaterSurface(parent, ripples) {
       waterXZ = position.xz;`);
     shader.fragmentShader = `varying vec4 waterData;
       varying vec2 waterXZ;
-      uniform float streamClock, streamNight;
+      uniform float streamClock, streamNight, streamWind;
       uniform vec3 walkRipples[${ripples.length}];
       ${shader.fragmentShader}`
       .replace("#include <opaque_fragment>", `
@@ -534,7 +536,7 @@ function springWaterSurface(parent, ripples) {
           float wake = 1.0 - smoothstep(.01, .05, abs(wave + .14));
           footsteps += (crest + wake * .36) * (1.0 - age) * smoothstep(0.0, .13, age);
         }
-        vec3 localWater = mix(day, dusk, streamNight) + light * (details + rings + foam + footsteps * .16);
+        vec3 localWater = mix(day, dusk, streamNight) + light * (details * (1.0 + streamWind * .48) + rings * (1.0 + streamWind * .15) + foam + footsteps * .16);
         outgoingLight = mix(outgoingLight, localWater, valley);
         #include <opaque_fragment>`);
   };
@@ -610,9 +612,10 @@ function groveWater(root, parent) {
   mist.frustumCulled = false;
   mist.userData.ignoreTouchOcclusion = true;
   root.add(mist);
-  return (player, camera, elapsed, night, time, nearby) => {
+  return (player, camera, elapsed, night, time, nearby, windStrength) => {
     surface.streamClock.value = time;
     surface.streamNight.value = night;
+    surface.streamWind.value = windStrength;
     if (!nearby) return;
     const distance = Math.hypot(player.x - lastX, player.z - lastZ);
     const step = lastTime === undefined ? 0 : Math.max(0, time - lastTime);
@@ -665,7 +668,7 @@ function grovePetals(parent, random, reduced) {
   const geometry = petalGeometry(reduced ? 2 : 3);
   const material = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, emissive: 0xdca1c0, emissiveIntensity: .16 });
   const falling = createFallingFoliage(root, geometry, material, {
-    name: "Drifting cherry petals", colors: blossomColors, count: reduced ? 408 : 672, calmCount: reduced ? 51 : 84,
+    name: "Drifting cherry petals", colors: blossomColors, count: reduced ? 96 : 155, calmCount: reduced ? 51 : 84,
     interval: reduced ? .048 : .032, nearFade: .85, range: 36, restScale: 1.65,
     surface(x, z) {
       const y = terrainHeight(x, z);
@@ -689,6 +692,7 @@ function grovePetals(parent, random, reduced) {
       petal.landed = false;
     },
   });
+  const spectacle = createSpringWindPetals(parent, geometry, material, seeded(7339), reduced);
   const floaters = Array.from({ length: reduced ? 13 : 19 }, (_, i) => {
     const angle = i * 2.39996;
     const radius = .14 + Math.sqrt(random()) * .36;
@@ -703,8 +707,15 @@ function grovePetals(parent, random, reduced) {
   floating.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   let nextDrift = 0, driftX = 0, driftZ = 0;
   return {
+    clear() {
+      falling.clear();
+      spectacle.clear();
+      driftX = driftZ = 0;
+    },
     update(player, camera, elapsed, night, time, wind) {
       falling.update(player, camera, elapsed, night, wind);
+      spectacle.update(camera, time, wind);
+      material.emissiveIntensity = .16 + night * .20;
       const follow = 1 - Math.exp(-elapsed * .65);
       driftX += (wind.x * 1.05 - driftX) * follow;
       driftZ += (wind.z * 1.05 - driftZ) * follow;
@@ -727,7 +738,7 @@ function restGroundGlow(root, strength) {
   const { x, z, sx } = SPRING_REST_ROCK;
   const radius = sx * 1.75;
   // Align with the terrain grid so the glow follows its slopes and shoreline.
-  const grid = 2;
+  const grid = 1;
   const left = Math.floor((x - radius) / grid) * grid, right = Math.ceil((x + radius) / grid) * grid;
   const back = Math.floor((z - radius) / grid) * grid, front = Math.ceil((z + radius) / grid) * grid;
   const width = right - left, depth = front - back;
@@ -849,54 +860,51 @@ function restStoneGlow(root, accents, reduced) {
 }
 
 export function createGroveBreeze(random = Math.random) {
-  const wind = { strength: 0, x: 0, z: 0, event: 0, phase: "calm", dialoguePhase: undefined };
-  let clock = 0, naturalWait = 30 + random() * 30, nextSeated;
-  let start = -18, duration = 0, rise = 2.7, fall = 4, angle = 0, intensity = 1, drift = .98;
-  let lastSeatedCue = -Infinity;
-  const phasesWithDialogue = ["rising", "peak", "calm"];
+  const wind = { strength: 0, x: 0, z: 0, event: 0, phase: "calm", age: -1 };
+  let clock = 0, next = 0, start, lastEnd, present = false, wasSeated = false;
+  const phases = ["rising", "peak", "calm"];
 
-  function begin(seated) {
-    start = clock;
-    duration = seated ? 4 + random() * 2 : 12 + random() * 6;
-    rise = seated ? duration * .28 : 2.7;
-    fall = seated ? duration * .33 : 4;
-    angle = random() * Math.PI * 2;
-    intensity = !seated || random() < .20 ? 1 : .74;
-    drift = seated ? 1.20 : .98;
-    wind.event++;
-    if (!seated) {
-      naturalWait = 30 + random() * 30;
-      wind.dialoguePhase = undefined;
-    } else if (clock - lastSeatedCue >= 60) {
-      wind.dialoguePhase = phasesWithDialogue[Math.floor(random() * phasesWithDialogue.length)];
-      lastSeatedCue = clock;
-    } else {
-      // Extra seated breezes are visual only while the scene's wind dialogue rests.
-      wind.dialoguePhase = null;
-    }
+  function reset() {
+    clock = 0;
+    start = lastEnd = undefined;
+    wasSeated = present = false;
+    Object.assign(wind, { strength: 0, x: 0, z: 0, phase: "calm", age: -1, poetic: false, dialoguePhase: undefined });
+    return wind;
   }
 
-  return (elapsed, seated = false) => {
-    clock += elapsed;
-    const calm = clock >= start + duration;
-    if (!seated) {
-      nextSeated = undefined;
-      naturalWait -= elapsed;
-      if (calm && naturalWait <= 0) begin(false);
-    } else if (nextSeated === undefined) {
-      nextSeated = clock + 2 + random();
-    } else if (clock >= nextSeated) {
-      if (calm) begin(true);
-      nextSeated = clock + 8 + random() * 4;
+  function update(elapsed, seated = false, inside = true) {
+    if (!inside) return present ? reset() : wind;
+    if (!present) {
+      present = true;
+      next = 15 + random() * 10;
     }
-    const age = clock - start;
-    wind.phase = age >= duration ? "calm" : age < rise ? "rising" : age < duration - fall ? "peak" : "falling";
-    wind.strength = intensity * THREE.MathUtils.smoothstep(age, 0, rise) *
-      (1 - THREE.MathUtils.smoothstep(age, duration - fall, duration));
-    wind.x = Math.cos(angle) * wind.strength * drift;
-    wind.z = Math.sin(angle) * wind.strength * drift;
+    clock += elapsed;
+    if (start !== undefined && clock >= start + 25) {
+      start = undefined;
+      lastEnd = clock;
+      next = clock + 45 + random() * 30;
+    }
+    if (seated && !wasSeated && start === undefined) {
+      const earliest = lastEnd === undefined ? 10 : lastEnd + 32;
+      if (clock >= earliest) next = Math.min(next, clock + 2.3);
+    }
+    wasSeated = seated;
+    if (start === undefined && clock >= next) {
+      start = clock;
+      wind.event++;
+      wind.poetic = random() < .35;
+      wind.dialoguePhase = phases[Math.floor(random() * phases.length)];
+    }
+    const age = start === undefined ? -1 : clock - start;
+    wind.age = age;
+    wind.phase = age < 0 ? "calm" : age < 4 ? "rising" : age < 10 ? "passing" : age < 18 ? "peak" : "falling";
+    wind.strength = THREE.MathUtils.smoothstep(age, 0, 10) * (1 - THREE.MathUtils.smoothstep(age, 18, 25));
+    wind.x = wind.strength * 1.13;
+    wind.z = wind.strength * .20;
     return wind;
-  };
+  }
+  update.reset = reset;
+  return update;
 }
 
 export function createSpringGrove(parent, reduced, breezeRandom = Math.random) {
@@ -928,8 +936,8 @@ export function createSpringGrove(parent, reduced, breezeRandom = Math.random) {
   batch(root, new THREE.CylinderGeometry(.6, 1, 1, 5), new THREE.MeshLambertMaterial(), [0x8b796e], distantTrunks);
   batch(root, new THREE.IcosahedronGeometry(1), canopy, blossomColors, distantCrowns);
   const breeze = createGroveBreeze(breezeRandom);
-  const canopyWind = { value: new THREE.Vector3() };
-  let lastBreezeTime;
+  const canopyWind = { value: new THREE.Vector4() };
+  let lastBreezeTime, inSpring = false;
   const restRock = shoreline(root, random);
   const { x, z } = SPRING_REST_ROCK;
   const rockRay = new THREE.Raycaster(new THREE.Vector3(x, terrainHeight(x, z) + 3, z), new THREE.Vector3(0, -1, 0));
@@ -975,7 +983,7 @@ export function createSpringGrove(parent, reduced, breezeRandom = Math.random) {
         }
         if (sways) {
           shader.uniforms.groveWind = canopyWind;
-          shader.vertexShader = `uniform vec3 groveWind;
+          shader.vertexShader = `uniform vec4 groveWind;
 ${shader.vertexShader}`.replace("#include <project_vertex>", `
             #include <project_vertex>
             if (dot(groveWind.xy, groveWind.xy) > 0.0) {
@@ -986,7 +994,9 @@ ${shader.vertexShader}`.replace("#include <project_vertex>", `
               float shelter = clamp(tip.y - 4.3, 0.0, 6.0);
               float delay = .10 + .08 * sin(tip.x * .31 + tip.z * .26);
               float response = smoothstep(delay, .74 + delay, length(groveWind.xy));
-              float sway = response * (.076 + .031 * sin(groveWind.z * 1.9 + tip.x * .44 + tip.z * .37));
+              float arrival = mix(.25, 3.8, smoothstep(-65.0, -29.0, tip.x));
+              float gustFront = smoothstep(arrival, arrival + 1.4, groveWind.w);
+              float sway = gustFront * response * (.076 + .031 * sin(groveWind.z * 1.9 + tip.x * .44 + tip.z * .37));
               mvPosition += modelViewMatrix * vec4(groveWind.x * shelter * sway, 0.0,
                 groveWind.y * shelter * sway, 0.0);
               gl_Position = projectionMatrix * mvPosition;
@@ -999,24 +1009,33 @@ ${shader.vertexShader}`.replace("#include <project_vertex>", `
   return {
     restRock, perch,
     get restRim() { return root.visible ? restGlow.rim : 0; },
-    wind: breeze(0),
+    wind: breeze(0, false, false),
+    leave() {
+      if (inSpring) petals.clear();
+      inSpring = false;
+      lastBreezeTime = undefined;
+      breeze.reset();
+    },
     teach,
     update(player, camera, elapsed, night, time, seated = false) {
       const distance = Math.hypot(camera.position.x - SPRING_POOL.x, camera.position.z - SPRING_POOL.z);
       // Let scene fog hide the grove before culling. The chase camera still
       // shortens against the same solid rocks and trunks.
       root.visible = distance < 94;
-      water(player, camera, elapsed, night, time, root.visible);
+      const inside = insideSpring(player, inSpring);
+      if (inSpring && !inside) petals.clear();
+      inSpring = inside;
       const breezeStep = lastBreezeTime === undefined || elapsed === 0 ? 0 : Math.min(1, Math.max(0, time - lastBreezeTime));
-      lastBreezeTime = root.visible ? time : undefined;
+      lastBreezeTime = inside ? time : undefined;
+      const wind = breeze(breezeStep, seated, inside);
+      water(player, camera, elapsed, night, time, root.visible, wind.strength);
       restGlow.update(seated && root.visible, time, night);
       if (!root.visible) return;
-      const wind = breeze(breezeStep, seated);
-      canopyWind.value.set(wind.x, wind.z, time);
+      canopyWind.value.set(wind.x, wind.z, time, wind.age);
       bark.color.setRGB(1 - night * .15, 1 - night * .12, 1 - night * .06);
       canopy.color.setScalar(1.0 - night * .11);
       canopy.emissiveIntensity = .075 + night * .155;
-      petals.update(player, camera, elapsed, night, time, wind);
+      if (inside) petals.update(player, camera, elapsed, night, time, wind);
     },
   };
 }

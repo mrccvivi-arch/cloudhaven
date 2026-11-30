@@ -31,12 +31,12 @@ test("every real spring entry and teleport speaks the fixed welcome, with hyster
   assert.equal(dialogue.update(inside, flags(60)).text, SPRING_WELCOME);
   const saved = readSave(JSON.parse(JSON.stringify(state)));
   assert.equal(saved.springDiscovery.discovered, true);
-  const loaded = createSpringDialogue(saved.springDiscovery);
+  const loaded = createSpringDialogue(saved.springDiscovery, () => .75);
   assert.equal(loaded.update(inside, flags(10, { ready: false })), undefined);
   assert.equal(loaded.update(inside, flags(20)).text, SPRING_WELCOME);
   loaded.reset();
-  assert.equal(loaded.update(inside, flags(30)).text, SPRING_WELCOME);
-  assert.equal(SPRING_LINES.length + Object.keys(SPRING_ENVIRONMENT_LINES).length + 1, 28);
+  assert.equal(loaded.update(inside, flags(30)).text, "不到春境，怎知春色如许。");
+  assert.equal(SPRING_LINES.length + Object.keys(SPRING_ENVIRONMENT_LINES).length + 2, 31);
   assert.ok(SPRING_LINES.includes("这里很适合发呆。"));
 });
 
@@ -49,7 +49,7 @@ test("touch uses quiet lines without changing affection gains or the existing co
   assert.equal(relationship.touch({ now: new Date("2026-11-25T09:00:01Z"), quiet: true }), undefined);
   assert.equal(affection.lastDialogueId, null);
   assert.notEqual(dialogue.touch(false), SPRING_LINES[13]);
-  const moon = createSpringDialogue({ discovered: true }, () => .60);
+  const moon = createSpringDialogue({ discovered: true }, () => .55);
   assert.equal(moon.touch(true), SPRING_LINES[13]);
   assert.notEqual(moon.touch(true), SPRING_LINES[13]);
 });
@@ -87,35 +87,35 @@ test("seating eases onto the petal-covered rock and returns to a saveable safe b
   assert.equal(seat.active, false);
 });
 
-test("seated breezes recur without overlap and standing restores natural timing", () => {
+test("spring wind lasts 25 seconds, survives standing, repeats and resets on leaving", () => {
   const breeze = createGroveBreeze(() => .5);
-  assert.equal(breeze(0, true).event, 0);
-  assert.equal(breeze(2.25, true).event, 0);
-  assert.equal(breeze(.25, false).event, 0, "standing cancels an unstarted breeze");
-  breeze(0, true);
-  assert.equal(breeze(2.5, true).phase, "rising");
-  assert.equal(breeze(1.5, true).dialoguePhase, "peak");
-  assert.equal(breeze(.25, true).strength, .74);
-  assert.equal(breeze(2.25, true).phase, "falling");
-  assert.equal(breeze(1, true).phase, "calm");
-  assert.equal(breeze(4.75, true).event, 1);
-  assert.equal(breeze(.25, true).event, 2);
-  assert.equal(breeze(2, false).phase, "peak", "standing lets the running breeze fade");
-  assert.equal(breeze(3, false).phase, "calm");
-  assert.equal(breeze(10, false).event, 2, "standing cancels the next seated breeze");
-  assert.equal(breeze(29.75, false).phase, "rising", "the natural schedule resumes");
-  breeze(0, true);
-  assert.equal(breeze(2.5, true).event, 3, "sitting never restarts running natural wind");
+  assert.equal(breeze(19.9).event, 0);
+  assert.equal(breeze(.1).phase, "rising");
+  assert.equal(breeze(4, true).phase, "passing");
+  assert.equal(breeze(6, false).phase, "peak");
+  assert.equal(breeze(8).phase, "falling");
+  assert.equal(breeze(7).phase, "calm");
+  assert.equal(breeze(59.9).event, 1);
+  assert.equal(breeze(.1).event, 2);
+  assert.equal(breeze(0, false, false).age, -1);
+  assert.equal(breeze(19.9).event, 2);
+  assert.equal(breeze(.1).event, 3);
 });
 
-test("seated flower showers can peak at full strength while repeated breezes stay quiet", () => {
-  const breeze = createGroveBreeze(() => 0);
+test("sitting can bring the spring wind forward after the cooldown, without starting a second event", () => {
+  const breeze = createGroveBreeze(() => .5);
+  breeze(11);
+  assert.equal(breeze(0, true).event, 0);
+  assert.equal(breeze(2.3, true).phase, "rising");
+  assert.equal(breeze(10, false).strength, 1);
+  assert.equal(breeze(15.01).phase, "calm");
+  assert.equal(breeze(20, true).event, 1);
+  breeze(13, false);
   breeze(0, true);
-  assert.equal(breeze(2, true).dialoguePhase, "rising");
-  assert.equal(breeze(2, true).strength, 1);
-  assert.equal(breeze(2, true).phase, "calm");
-  assert.equal(breeze(4, true).dialoguePhase, null);
+  assert.equal(breeze(2.31, true).event, 2);
+});
 
+test("existing wind cues still honor their selected phase", () => {
   const dialogue = createSpringDialogue({ discovered: true }, () => 0);
   const tick = (time, event, phase, dialoguePhase) => dialogue.update(inside, flags(time, {
     seated: true, wind: { event, phase, dialoguePhase },

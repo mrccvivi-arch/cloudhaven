@@ -93,6 +93,20 @@ test("the hidden entrance has room on both sides of the turn", () => {
   }
 });
 
+test("the hill reaches the raised viewing stone without a jump and the western gap is blocked", () => {
+  const entry = springPoint(74.1, 12.6);
+  const bank = springPoint(74.1, 8.15);
+  const player = spawnPlayer({ ...entry, layer: "ground" });
+  const start = player.y;
+  walk(player, bank.x, bank.z, (pose) => assert.equal(pose.grounded, true));
+  assert.ok(Math.hypot(player.x - bank.x, player.z - bank.z) < .05);
+  assert.ok(player.y > start + .7);
+  for (const [x,z] of [[28, -9], [29, -13]]) {
+    const point = springPoint(x, z);
+    assert.equal(blockingSolid("ground", point.x, terrainHeight(point.x, point.z), point.z)?.kind, "rock");
+  }
+});
+
 test("the three forest approaches remain grounded and passable both ways", () => {
   const routes = [
     [[34, 14.4], [38, 14.3], [43, 14], [48, 13.8]],
@@ -252,7 +266,7 @@ test("a random breeze eases the bounded petal pool in and out", () => {
     const grove = createSpringGrove(scene, reduced, () => .5);
     const petals = scene.getObjectByName("Drifting cherry petals");
     const calm = reduced ? 51 : 84;
-    const cap = calm * 8;
+    const cap = reduced ? 96 : 155;
     let time = 0;
     function countAt(end) {
       while (time + .001 < end) {
@@ -262,12 +276,20 @@ test("a random breeze eases the bounded petal pool in and out", () => {
       }
       return petals.count;
     }
-    assert.equal(countAt(44), calm);
-    const rising = countAt(46);
+    const layers = scene.getObjectByName("Spring wind · river, eddies and water");
+    assert.equal(countAt(19.5), calm);
+    assert.equal(layers.visible, false);
+    const rising = countAt(25);
     assert.ok(rising > calm && rising < cap);
-    assert.equal(countAt(49), cap);
-    assert.ok(countAt(61) > calm, "the wind stops while existing petals are still falling");
-    assert.equal(countAt(85), calm);
+    assert.equal(countAt(33), cap);
+    assert.equal(layers.visible, true);
+    assert.ok(layers.count + cap < calm * 4.1);
+    countAt(46);
+    assert.equal(layers.visible, false);
+    assert.equal(countAt(88), calm);
+    grove.leave();
+    assert.equal(layers.visible, false);
+    assert.equal(petals.visible, false);
     assert.equal(petals.instanceMatrix.count, cap);
   }
 });
