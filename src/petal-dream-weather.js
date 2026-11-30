@@ -98,7 +98,7 @@ export function createDreamWeather(scene, reduced, cloud, random = Math.random) 
       if (bag.at(-1) === last) [bag[0], bag[3]] = [bag[3], bag[0]];
     }
     kind = last = bag.pop();
-    remaining = between(15, 25);
+    remaining = 25;
     nextDrop = 0;
     root.visible = true;
   }
@@ -130,7 +130,7 @@ export function createDreamWeather(scene, reduced, cloud, random = Math.random) 
 
   return {
     get kind() { return kind; },
-    reset() { clear(); kind = undefined; remaining = between(20, 35); },
+    reset() { clear(); kind = undefined; remaining = between(8, 12); },
     stop() { clear(); kind = undefined; remaining = Infinity; },
     update(dt, player) {
       if (dt <= 0) return;
@@ -139,7 +139,7 @@ export function createDreamWeather(scene, reduced, cloud, random = Math.random) 
         if (remaining > 0) return;
         choose();
       } else if (remaining <= 0) {
-        clear(); kind = undefined; remaining = between(45, 90); return;
+        clear(); kind = undefined; remaining = between(3, 5); return;
       }
 
       nextDrop -= dt;

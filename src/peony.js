@@ -34,21 +34,23 @@ function petalGeometry(layer, variant, compact) {
     const rimWave = Math.sin(u * 7.3 + variant * 1.25) * .028 + Math.sin(u * 13.1 - variant * .6) * .012;
     const roundedTip = (shut ? .12 : .24 + variant * .023) * edge ** 2.1 * s ** 2.65;
     const rim = s - roundedTip + rimWave * s ** 3 * edge;
-    const sample = compact ? rim / (1 + .026 * edge) : rim;
+    // Keep the rounded lip continuous on the more open environment blooms.
+    const sample = compact ? s - roundedTip + rimWave * s**3 * edge**2 : rim;
     const { x, y } = curve.getPoint(clamp(sample, 0, 1));
     const fan = shut
       ? lerp(.35, layer.fan + .055, smoothstep(s, 0, .46))
       : lerp(.105, layer.fan * (1 + variant * .075), smoothstep(s, .08, .66));
     const sweep = (shut ? .14 + variant * .14 : .105 * variant + .055) * s ** 2;
-    const direction = u * fan + sweep;
+    const direction = u * fan * (compact ? .79 : 1) + sweep;
     const cup = (shut ? -.045 : .35 + variant * .035) * edge ** 2 * Math.sin(s * Math.PI * .90);
     const ruffle = (rimWave * 2.7 + .046 * Math.sin(5.1 * u + .55)) * s ** 3 * (shut ? .35 : 1);
     const radial = x + (shut ? .11 * u * s ** 2 + .048 * variant * s ** 2 : variant * .17 * s ** 2);
     const curl = shut ? variant * .056 * s ** 3 : variant * .23 * s ** 1.7;
+    const liftedLip = compact ? (.17 + .24 * edge**2) * s**2 : 0;
     // Slight asymmetric lapping keeps the overlaps staggered around the bud.
     return [
       radial * Math.sin(direction) + (shut ? variant * .12 * s ** 5 : 0),
-      y + cup + ruffle + curl,
+      y + cup + ruffle + curl + liftedLip,
       radial * Math.cos(direction) - layer.root,
     ];
   }

@@ -20,20 +20,20 @@ test("dream weather rotates through four modes and clears its shared pool", () =
   let started = 0;
   let nearby = false;
   weather.reset();
-  while (elapsed < 950 && order.length < 8) {
+  while (elapsed < 240 && order.length < 8) {
     const step = .125;
     elapsed += step;
     player.x = 15 * Math.sin(elapsed / 9);
     weather.update(step, player);
     if (weather.kind && !previous) {
       const delay = elapsed - lastEnd;
-      if (order.length) assert(delay >= 45 && delay <= 90.125);
-      else assert(delay >= 20 && delay <= 35.125);
+      if (order.length) assert(delay >= 3 && delay <= 5.125);
+      else assert(delay >= 8 && delay <= 12.125);
       order.push(weather.kind);
       started = elapsed;
     }
     if (!weather.kind && previous) {
-      assert(elapsed - started >= 15 && elapsed - started <= 25.125);
+      assert(elapsed - started === 25);
       assert.equal(root.visible, false);
       assert(batches.every(mesh => mesh.count === 0));
       lastEnd = elapsed;
@@ -58,7 +58,7 @@ test("dream weather rotates through four modes and clears its shared pool", () =
   assert.equal(weather.kind, undefined);
   assert(batches.every(mesh => mesh.count === 0));
   weather.reset();
-  weather.update(19, player);
+  weather.update(7, player);
   assert.equal(weather.kind, undefined);
   assert.deepEqual(root.children, batches);
 });

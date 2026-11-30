@@ -38,11 +38,11 @@ function bakedPeony(closure) {
     const geometry = o.geometry.clone();
     geometry.morphAttributes = {};
     const p = geometry.attributes.position;
+    const layer = o.name.startsWith("Inner") ? 2 : o.name.startsWith("Middle") ? 1 : 0;
     for(let i=0;i<p.count;i++) {
       o.getVertexPosition(i,point).applyMatrix4(o.matrixWorld);
-      const layer = o.name.startsWith("Inner") ? 2 : o.name.startsWith("Middle") ? 1 : 0;
       // Separate the overlapping lips while keeping the baked flower footprint.
-      p.setXYZ(i, point.x, point.y + layer * .17 + .065 * Math.hypot(point.x, point.z), point.z);
+      p.setXYZ(i, point.x, point.y + layer * .24 + .065 * Math.hypot(point.x, point.z), point.z);
     }
     geometry.computeVertexNormals();
     parts.push(geometry);
@@ -79,7 +79,7 @@ function leafGeometry() {
 function flowerCenter() {
   // A shallow receptacle seals the exposed underside of the petal roots.
   const cup = new THREE.LatheGeometry([
-    V(0,-.30), V(.52,-.25), V(.98,-.13), V(1.29,.08), V(1.34,.28),
+    V(0,-.30), V(.52,-.25), V(.98,-.13), V(1.41,.08), V(1.48,.28),
     V(1.14,.42), V(.82,.38), V(.59,.43), V(.27,.54), V(0,.54),
   ], 20);
   const colors = [];
@@ -219,7 +219,7 @@ function driftingPetals(scene,reduced) {
     const x=Math.cos(a)*r,z=Math.sin(a)*r;
     dot.position.set(x,dreamHeight(x,z)+.025,z);
     dot.rotation.set(-Math.PI/2,0,a);
-    dot.scale.setScalar(.27+(i%5)*.1);
+    dot.scale.setScalar((.27 + i % 5 * .1) * (i % 23 === 0 ? .70 : .39));
     dot.updateMatrix();
     ground.setMatrixAt(i,dot.matrix);ground.setColorAt(i,new THREE.Color(colors[i%4]));
   }
@@ -233,7 +233,8 @@ function driftingPetals(scene,reduced) {
       const y=Math.max(dreamHeight(x,z)+.25,source[2]*(1-phase)+dreamHeight(x,z));
       dot.position.set(x,y,z);
       dot.rotation.set(time*.93+i,Math.cos(time*.6+i)*.76,time*.41+i);
-      dot.scale.setScalar((.42+i%5*.3)*(i%7===0?1.47:1)*smoothstep(phase,0,.10)*(1-smoothstep(phase,.80,1)));
+      const scale = (.42 + i % 5 * .3) * (i % 29 === 0 ? .77 : .35 + i % 4 * .04);
+      dot.scale.setScalar(scale * smoothstep(phase,0,.10) * (1 - smoothstep(phase,.80,1)));
       dot.updateMatrix();leaves.setMatrixAt(i,dot.matrix);
     }
     leaves.instanceMatrix.needsUpdate=true;
