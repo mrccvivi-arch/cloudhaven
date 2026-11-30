@@ -1,3 +1,4 @@
+import { PETAL_DREAM, dreamHeight } from "./petal-dream-layout.js";
 import { WINTER, WINTER_TREE, winterHeight } from "./winter-layout.js";
 import { ISLAND_BRIDGE, LANTERN_BASE_RADIUS, PIER, PIER_THICKNESS, SUMMER, TOWER, TOWER_LANDING, canReturnFromTower,
   islandBridgeHeight, islandHeight, onIslandRainbowDeck, onRainbow, pierHeight, pierLocal, pierWidth, towerFloor, towerGalleryCeiling, towerHeadCeiling, towerShellAt } from "./summer-layout.js";
@@ -18,7 +19,7 @@ function box(x, y, z, w, h, d) {
 }
 
 function cameraObstacles(layer, trees, decks, gates) {
-  const obstacles = staticColliders(layer).filter(({ kind }) => kind === "rock" || kind === "rail" || kind === "ginkgo-trunk" || kind === "cherry-trunk")
+  const obstacles = staticColliders(layer).filter(({ kind }) => kind === "rock" || kind === "rail" || kind === "ginkgo-trunk" || kind === "cherry-trunk" || kind === "dream-stem")
     .map(({ x, z, w, d, cos, sin, bottom, top, radius }) =>
       box(x, (top + bottom) / 2, z, (radius ? radius * 2 : w * Math.abs(cos) + d * Math.abs(sin)) + .2,
         top - bottom + .2, (radius ? radius * 2 : d * Math.abs(cos) + w * Math.abs(sin)) + .2));
@@ -35,6 +36,7 @@ function cameraObstacles(layer, trees, decks, gates) {
 }
 
 const obstacles = {
+  [PETAL_DREAM]: cameraObstacles(PETAL_DREAM, [], [], []),
   [WINTER]: [box(WINTER_TREE.x, winterHeight(WINTER_TREE.x, WINTER_TREE.z) + 2, WINTER_TREE.z, 2.4, 4, 2.4)],
   ground: cameraObstacles("ground", TREES, GROUND_DECKS, [
     { ...SKY_GATE, y: terrainHeight(SKY_GATE.x, SKY_GATE.z) },
@@ -102,10 +104,11 @@ export function createCameraRig(camera, initialYaw, initialDistance) {
         if (point.y < Math.max(.07, floor) + .20) return Math.min(length, Math.max(.60, step - .40));
       }
     }
-    if (layer === WINTER) {
+    if (layer === WINTER || layer === PETAL_DREAM) {
+      const terrain = layer === WINTER ? winterHeight : dreamHeight;
       for (let step = .5; step <= length + .3; step += .32) {
         ray.at(Math.min(step, length), point);
-        if (point.y < winterHeight(point.x, point.z) + .30) return Math.min(length, Math.max(.55, step - .36));
+        if (point.y < terrain(point.x, point.z) + .30) return Math.min(length, Math.max(.55, step - .36));
       }
     }
     if (layer === "ground") {
@@ -140,7 +143,7 @@ export function createCameraRig(camera, initialYaw, initialDistance) {
     springRequested = seated;
     springBlend = snap ? Number(seated) : Math.max(0, Math.min(1, springBlend + dt * (seated ? 1 / 2.6 : -1 / 1.15)));
     const springView = springBlend * springBlend * (3 - 2 * springBlend);
-    minimumPitch = player.layer === WINTER ? -.86 : player.layer === SUMMER ? -.62 : .12;
+    minimumPitch = player.layer === WINTER ? -.86 : player.layer === SUMMER || player.layer === PETAL_DREAM ? -.62 : .12;
     const blend = snap ? 1 : 1 - Math.exp(-12 * dt);
     const turn = yaw + springYaw * springView - followYaw;
     followYaw += Math.atan2(Math.sin(turn), Math.cos(turn)) * blend;
@@ -236,6 +239,7 @@ export function createCameraRig(camera, initialYaw, initialDistance) {
       return true;
     },
     getDistance() { return distance; },
+    setDistance(value) { distance = cameraDistance(value); },
     getYaw() { return yaw; },
     getMovementYaw() { return springBlend > 0 ? followYaw + shaftTurn : yaw + shaftTurn; },
     face(angle, elevation = .37) { yaw = angle; pitch = elevation; },

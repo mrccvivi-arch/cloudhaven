@@ -1,3 +1,4 @@
+import { DREAM_ENTRY, PETAL_DREAM, dreamHeight, dreamWalkable } from "./petal-dream-layout.js";
 import { WINTER, WINTER_ENTRY, WINTER_LIMIT, constrainWinterStep, winterHeight, winterWalkable } from "./winter-layout.js";
 import { COAST_HEADROOM, FOREST_BRIDGE, RAINBOW_WIDTH, SUMMER, SUMMER_ENTRY, TOWER_LANDING, canReturnFromTower, clampGalleryStep, clampShoreStep,
   onRainbow, onTowerGallery, rainbowHeight, restoreTowerPose, summerDeckCeiling, summerFloor, summerWalkable, towerFloor, towerGalleryCeiling, towerHeadCeiling } from "./summer-layout.js";
@@ -33,6 +34,7 @@ function forestRainbowHeight(z) {
 }
 
 export function floorAt(layer, x, z, ceiling = Infinity, cloudOffset = 0, cloudCeiling = ceiling, facilities) {
+  if (layer === PETAL_DREAM) return { y: dreamHeight(x, z) };
   if (layer === WINTER) return { y: winterHeight(x, z) };
   if (layer === SUMMER) return { y: summerFloor(x, z, ceiling) };
   let best = layer === "ground" ? { y: terrainHeight(x, z) } : { y: -Infinity };
@@ -67,7 +69,8 @@ function safePosition(pose, cloudOffset, facilities) {
   const y = floorAt(pose.layer, pose.x, pose.z, ceiling, cloudOffset, cloudCeiling, facilities).y;
   const clear = (x, y, z) => Number.isFinite(y) &&
     !blockingSolid(pose.layer, x, y, z, facilities?.solids) && !underCloud(pose.layer, x, y, z) &&
-    (pose.layer !== SUMMER || summerWalkable({ x, y, z }, x, z, radius));
+    (pose.layer !== SUMMER || summerWalkable({ x, y, z }, x, z, radius)) &&
+    (pose.layer !== PETAL_DREAM || dreamWalkable(x, z));
   if (clear(pose.x, y, pose.z)) return { ...pose, y };
   for (let distance = .25; distance <= 6; distance += .25) {
     for (let angle = Math.PI; angle < 3 * Math.PI; angle += Math.PI / 8) {
@@ -78,7 +81,7 @@ function safePosition(pose, cloudOffset, facilities) {
       if (clear(x, y, z)) return { ...pose, x, y, z };
     }
   }
-  const fallback = pose.layer === SUMMER ? SUMMER_ENTRY : pose.layer === "sky" ? SKY : HOME;
+  const fallback = pose.layer === PETAL_DREAM ? DREAM_ENTRY : pose.layer === SUMMER ? SUMMER_ENTRY : pose.layer === "sky" ? SKY : HOME;
   return { ...fallback, y: floorAt(fallback.layer, fallback.x, fallback.z).y };
 }
 
@@ -147,6 +150,7 @@ function movementSolid(player, x, z, facilities) {
 }
 
 function canMove(player, x, z, cloudOffset, facilities) {
+  if (player.layer === PETAL_DREAM) return dreamWalkable(x, z) && !movementSolid(player, x, z);
   if (player.layer === WINTER) return winterWalkable(player.x, player.z, x, z);
   if (Math.abs(x) > WORLD_LIMIT || Math.abs(z) > WORLD_LIMIT) return false;
   const solid = movementSolid(player, x, z, facilities);

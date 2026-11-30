@@ -1,3 +1,4 @@
+import { PETAL_DREAM, DREAM_BLOOMS, dreamHeight } from "./petal-dream-layout.js";
 import { WINTER, WINTER_TREE, winterHeight } from "./winter-layout.js";
 import { CAPE_ROCKS, COAST_TREES, LANTERN_BASE_RADIUS, PIER_SUPPORTS, SUMMER, SWING, TOWER, TOWER_WALL_THICKNESS,
   TOWER_INNER_GUARD_RADIUS, TOWER_LANDING, islandHeight, pierHeight, towerAngle, towerInteriorLimit, towerPoint, towerShaftRadius, towerShellAt } from "./summer-layout.js";
@@ -27,6 +28,10 @@ function railColliders(deck) {
 
 const winterTreeY = winterHeight(WINTER_TREE.x, WINTER_TREE.z);
 const layers = {
+  [PETAL_DREAM]: DREAM_BLOOMS.map(([x, z, height, size]) => {
+    const y = dreamHeight(x, z);
+    return circle("dream-stem", { x, z }, .14 + size * .115, y - .15, y + Math.min(4, height));
+  }),
   [WINTER]: [circle("winter-trunk", WINTER_TREE, WINTER_TREE.trunk, winterTreeY - .1, winterTreeY + 4.5)],
   ground: [
     circle("altar-plinth", ALTAR_PLINTH, ALTAR_PLINTH.radius, ALTAR_FLOOR, ALTAR_FLOOR + ALTAR_PLINTH.height),

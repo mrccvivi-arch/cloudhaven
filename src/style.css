@@ -1258,3 +1258,35 @@ button.altar-prompt.visible { pointer-events: auto; }
 #forgotten-offer, #forgotten-sword { min-height: 44px; white-space: nowrap; }
 #forgotten-collapse { position: absolute; inset: 0; background: #000; z-index: 13; }
 #game > .forgotten-choice:disabled { pointer-events: none; }
+
+.dream-action {
+  position: absolute;
+  z-index: 12;
+  min-height: 44px;
+  padding: 0 15px;
+  background: #fff2e6eb;
+  border: 1px solid #f5d3dc;
+  border-radius: 15px;
+  color: #644152;
+  font: 600 14px/1.2 system-ui, sans-serif;
+  box-shadow: 0 4px 18px #693e4828;
+  touch-action: manipulation;
+}
+#spring-dream, #dream-quick-wake {
+  top: max(14px, env(safe-area-inset-top));
+  right: max(14px, env(safe-area-inset-right));
+}
+#dream-wake {
+  left: 50%;
+  bottom: max(58px, calc(env(safe-area-inset-bottom) + 44px));
+  transform: translateX(-50%);
+}
+#dream-veil {
+  position: absolute;
+  z-index: 23;
+  inset: 0;
+  background: #fae4df;
+  pointer-events: none;
+}
+#game.petal-dream-mode > :is(.top-bar, .minimap, .region, .control-hint),
+#game.dream-in-motion > :is(.top-bar, .minimap, .region) { visibility: hidden; }

@@ -24,10 +24,10 @@ const layers = [
   },
 ];
 
-function petalGeometry(layer, variant) {
+function petalGeometry(layer, variant, compact) {
   const open = polar(layer.open), closed = polar(layer.closed);
   const positions = [], targets = [], swept = [], colors = [], index = [];
-  const rows = 24, columns = 16;
+  const rows = compact ? 10 : 24, columns = compact ? 9 : 16;
   const color = new THREE.Color();
   function point(curve, shut, s, u) {
     const edge = Math.abs(u);
@@ -94,7 +94,7 @@ function petalGeometry(layer, variant) {
   return geometry;
 }
 
-export function createPeony() {
+export function createPeony(compact = false) {
   const root = new THREE.Group();
   root.name = "Peony";
   const petals = [];
@@ -103,7 +103,7 @@ export function createPeony() {
     emissive: 0xaf6e83, emissiveIntensity: .035,
   });
   for (const [tier, layer] of layers.entries()) {
-    const shapes = [-1, 0, 1].map(variant => petalGeometry(layer, variant));
+    const shapes = [-1, 0, 1].map(variant => petalGeometry(layer, variant, compact));
     for (let i = 0; i < layer.count; i++) {
       const angle = layer.offset + i * Math.PI * 2 / layer.count + Math.sin(i * 2.36 + tier) * .06;
       const pivot = new THREE.Group();
@@ -121,21 +121,23 @@ export function createPeony() {
   // Small static ivory petals bridge the lowest corolla and the stone.
   const center = new THREE.Group();
   center.name = "Ivory petals around the stone";
-  const trimGeometry = petalGeometry(layers[2], 0);
-  trimGeometry.morphAttributes = {};
-  const trimMaterial = new THREE.MeshStandardMaterial({
-    color: ivory, roughness: .81, side: THREE.DoubleSide,
-    emissive: 0xe8c98d, emissiveIntensity: .055,
-  });
-  for (let i = 0; i < 6; i++) {
-    const azimuth = .51 + i * Math.PI / 3 + .10 * Math.sin(i * 1.9);
-    const trim = new THREE.Mesh(trimGeometry, trimMaterial);
-    trim.position.set(Math.sin(azimuth) * .81, .23 + .03 * Math.cos(i * 2.4), Math.cos(azimuth) * .81);
-    trim.rotation.set(-.12, azimuth, .08 * Math.sin(i * 2.6), "YXZ");
-    trim.scale.setScalar(.23 + .044 * Math.sin(i * 5.1 + .65));
-    center.add(trim);
+  if (!compact) {
+    const trimGeometry = petalGeometry(layers[2], 0);
+    trimGeometry.morphAttributes = {};
+    const trimMaterial = new THREE.MeshStandardMaterial({
+      color: ivory, roughness: .81, side: THREE.DoubleSide,
+      emissive: 0xe8c98d, emissiveIntensity: .055,
+    });
+    for (let i = 0; i < 6; i++) {
+      const azimuth = .51 + i * Math.PI / 3 + .10 * Math.sin(i * 1.9);
+      const trim = new THREE.Mesh(trimGeometry, trimMaterial);
+      trim.position.set(Math.sin(azimuth) * .81, .23 + .03 * Math.cos(i * 2.4), Math.cos(azimuth) * .81);
+      trim.rotation.set(-.12, azimuth, .08 * Math.sin(i * 2.6), "YXZ");
+      trim.scale.setScalar(.23 + .044 * Math.sin(i * 5.1 + .65));
+      center.add(trim);
+    }
+    root.add(center);
   }
-  root.add(center);
 
   return {
     root,

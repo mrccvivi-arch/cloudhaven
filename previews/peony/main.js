@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { createCottonCandy } from "../../src/cotton-candy.js";
-import { createPeony } from "./flower.js";
+import { createPeony } from "../../src/peony.js";
 
 const view = document.querySelector("#view");
 const status = document.querySelector("#stage");

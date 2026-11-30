@@ -85,6 +85,7 @@ export function createSpringDialogue(save, random = Math.random) {
       events.length = 0;
       windLineUntil = 0;
     },
+    resume(player) { inside = insideSpring(player); },
     touch: quietLine,
     update(player, { time, wallTime, seated, night, wind, available, ready }) {
       const wasInside = inside;
