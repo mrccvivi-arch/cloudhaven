@@ -1001,7 +1001,7 @@ export async function start() {
       return;
     }
     const floor = practice ? 0 : floorAt(player.layer, player.x, player.z, player.y + .1, cloudOffset, undefined, facilities).y;
-    avatar.shadow.visible = Number.isFinite(floor);
+    avatar.shadow.visible = player.layer !== PETAL_DREAM && Number.isFinite(floor);
     if (avatar.shadow.visible) {
       const winter = player.layer === WINTER && world?.winter;
       avatar.shadow.material = winter ? winter.shadowMaterial : normalContactShadow;
