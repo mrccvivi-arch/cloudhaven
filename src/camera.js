@@ -1,4 +1,4 @@
-import { PETAL_DREAM, dreamHeight } from "./petal-dream-layout.js";
+import { PETAL_DREAM, dreamFieldBlend, dreamHeight } from "./petal-dream-layout.js";
 import { WINTER, WINTER_TREE, winterHeight } from "./winter-layout.js";
 import { ISLAND_BRIDGE, LANTERN_BASE_RADIUS, PIER, PIER_THICKNESS, SUMMER, TOWER, TOWER_LANDING, canReturnFromTower,
   islandBridgeHeight, islandHeight, onIslandRainbowDeck, onRainbow, pierHeight, pierLocal, pierWidth, towerFloor, towerGalleryCeiling, towerHeadCeiling, towerShellAt } from "./summer-layout.js";
@@ -147,11 +147,12 @@ export function createCameraRig(camera, initialYaw, initialDistance) {
     const blend = snap ? 1 : 1 - Math.exp(-12 * dt);
     const turn = yaw + springYaw * springView - followYaw;
     followYaw += Math.atan2(Math.sin(turn), Math.cos(turn)) * blend;
-    followPitch += (pitch + springPitch * springView - followPitch) * blend;
+    const meadow = player.layer === PETAL_DREAM ? dreamFieldBlend(player.x) : 0;
+    followPitch += (pitch + springPitch * springView - .085 * meadow - followPitch) * blend;
     const subject = closeUp ?? player;
     const alongBridge = onIslandRainbowDeck(player);
     const bridgeView = alongBridge ? Math.max(0, Math.min(1, (player.z - ISLAND_BRIDGE.start) / 8)) : 0;
-    target.set(subject.x, subject.y + 1 + 1.40 * bridgeView + springView * 2.1, subject.z);
+    target.set(subject.x, subject.y + 1 + .43 * meadow + 1.40 * bridgeView + springView * 2.1, subject.z);
     if (player.layer === WINTER) {
       // Tilt toward the sky without pushing the chase camera into the snow
       // or filling the view with the avatar when the clearance ray shortens.
@@ -163,7 +164,7 @@ export function createCameraRig(camera, initialYaw, initialDistance) {
       // Leave room for the minimum chase distance even when the player tilts the view upward.
       focus.y = Math.min(focus.y, towerHeadCeiling(focus.x, focus.z, .06) - .31);
     }
-    orbitDistance += ((closeUp ? 5.3 : distance + springView * 4.2) - orbitDistance) * blend;
+    orbitDistance += ((closeUp ? 5.3 : distance + springView * 4.2 + meadow * 1.8) - orbitDistance) * blend;
     function aim(turn, angle) {
       const azimuth = followYaw + turn;
       direction.set(Math.sin(azimuth) * Math.cos(angle), Math.sin(angle), Math.cos(azimuth) * Math.cos(angle));

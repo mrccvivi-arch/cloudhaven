@@ -7,7 +7,7 @@ import { createWinterFeather } from "./winter-feather.js";
 import { createFeatherMusic } from "./winter-feather-music.js";
 import { createFeatherPrompt } from "./winter-feather-prompt.js";
 import { createObjectTap, createObjectTutorial } from "./object-touch.js";
-import { PETAL_DREAM, DREAM_ENTRY } from "./petal-dream-layout.js";
+import { PETAL_DREAM, DREAM_ENTRY, DREAM_VIEW_DISTANCE } from "./petal-dream-layout.js";
 import { createPeony } from "./peony.js";
 import { canReachSpringSeat, createSpringDialogue, createSpringSeat, insideSpring, nearSpringFalls } from "./spring-interaction.js";
 import { createSpringMusic } from "./spring-music.js";
@@ -1081,7 +1081,7 @@ export async function start() {
       whaleVoice.stop();
     }
     if (fromWinter && player.layer === WINTER) world?.winter?.clearMotion();
-    camera.far = player.layer === WINTER ? WINTER_VIEW_DISTANCE : player.layer === SUMMER ? SUMMER_VIEW_DISTANCE : 100;
+    camera.far = player.layer === WINTER ? WINTER_VIEW_DISTANCE : player.layer === SUMMER ? SUMMER_VIEW_DISTANCE : player.layer === PETAL_DREAM ? DREAM_VIEW_DISTANCE : 100;
     camera.updateProjectionMatrix();
     canvas.dataset.layer = player.layer;
     syncWinterViewport();
@@ -1243,7 +1243,7 @@ export async function start() {
       if (!dreamWorld) {
         const { createPetalDream, createDreamGathering } = await import("./petal-dream.js");
         if (dreamTransition !== pending) return;
-        const flower = createPeony();
+        const flower = createPeony(false, "gate");
         const gathering = createDreamGathering(flower.root);
         dreamWorld = createPetalDream(matchMedia("(pointer: coarse)").matches);
         realFlower = flower;

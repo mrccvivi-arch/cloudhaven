@@ -1,5 +1,7 @@
 export const PETAL_DREAM = "petal-dream";
 export const DREAM_ENTRY = { x: 0, z: 23, layer: PETAL_DREAM };
+export const DREAM_FIELD = { x: 93, z: -2, rx: 74, rz: 54 };
+export const DREAM_VIEW_DISTANCE = 205;
 export const DREAM_RADII = { x: 44, z: 43 };
 export const DREAM_BLOOMS = [
   [-19,11,9.2,2.56,-.75,0], [22,9,13.6,3.0,.8,2],
@@ -13,7 +15,10 @@ export const DREAM_BLOOMS = [
 ];
 
 export function dreamDistance(x,z) {
-  return Math.hypot(x / DREAM_RADII.x, (z+2) / DREAM_RADII.z);
+  const grove = Math.hypot(x / DREAM_RADII.x, (z+2) / DREAM_RADII.z);
+  const field = Math.hypot((x - DREAM_FIELD.x) / DREAM_FIELD.rx, (z - DREAM_FIELD.z) / DREAM_FIELD.rz);
+  const overlap = Math.max(0, .18 - Math.abs(grove - field));
+  return Math.min(grove, field) - overlap * overlap / .72;
 }
 
 const ease = t => { t = Math.max(0,Math.min(1,t)); return t*t*(3-2*t); };
@@ -24,9 +29,14 @@ export function dreamHeight(x,z) {
   const hollow = .84 * Math.exp(-(((x-29)/11)**2 + ((z+20)/12)**2));
   const slopes = .88 * Math.exp(-(((x+24)/14)**2 + ((z-7)/15)**2))
     + .67 * Math.exp(-(((x-22)/15)**2 + ((z-10)/12)**2));
-  return slopes + .43 + .46*Math.sin(x*.16+z*.1) + .24*Math.cos(z*.21-x*.09) + rim + hill - hollow;
+  const field = dreamFieldBlend(x);
+  const waves = .46*Math.sin(x*.16+z*.1) + .24*Math.cos(z*.21-x*.09);
+  const rolls = .65 * Math.sin(x*.063 + z*.071) + .29 * Math.cos(z*.12-x*.041);
+  return slopes + .43 + waves * (1 - field) + rolls * field + rim + hill - hollow;
 }
 
 export function dreamWalkable(x,z) {
   return dreamDistance(x,z) < .995;
 }
+
+export function dreamFieldBlend(x) { return ease((x - 33) / 29); }

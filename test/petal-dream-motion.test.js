@@ -24,3 +24,19 @@ test("dream entry, ring and perimeter use normal ground movement", () => {
     assert(Math.hypot(ring.x - x, ring.z - z) < .35, "stem blocks the ring");
   }
 });
+
+test("the field joins the grove without a movement or terrain seam", () => {
+  const player = spawnPlayer({ ...DREAM_ENTRY, x: 10, z: 3 });
+  const dt = .01;
+  let maxStep = 0;
+  for (let i = 0; i < 2300; i++) {
+    const oldY = player.y;
+    movePlayer(player, MOVE_SPEED * dt, 0, dt);
+    assert(player.grounded);
+    maxStep = Math.max(maxStep, Math.abs(player.y - oldY));
+  }
+  assert(player.x > 165 && player.x < 167);
+  assert(maxStep < .11);
+  for (let i = 0; i < 1900; i++) movePlayer(player, -MOVE_SPEED * dt, 0, dt);
+  assert(player.x < 13 && player.grounded);
+});

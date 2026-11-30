@@ -2,14 +2,14 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { cloudGeometry, createDreamWeather } from "./petal-dream-weather.js";
 import { createPeony } from "./peony.js";
-import { DREAM_BLOOMS, DREAM_ENTRY, dreamDistance, dreamHeight } from "./petal-dream-layout.js";
+import { DREAM_BLOOMS, DREAM_ENTRY, dreamDistance, DREAM_FIELD, dreamHeight } from "./petal-dream-layout.js";
 
 const V = (x,y,z) => new THREE.Vector3(x,y,z);
 const { smoothstep } = THREE.MathUtils;
 const TAU = Math.PI*2;
 
 function meadow(scene) {
-  const geometry = new THREE.PlaneGeometry(152,152,76,76).rotateX(-Math.PI/2);
+  const geometry = new THREE.PlaneGeometry(264,152,132,76).rotateX(-Math.PI/2).translate(56,0,0);
   const p = geometry.attributes.position, colors = [];
   const green = new THREE.Color(0xa2c683), sunlit = new THREE.Color(0xc9d995), shade = new THREE.Color(0x83b786);
   const color = new THREE.Color();
@@ -17,7 +17,9 @@ function meadow(scene) {
     const x = p.getX(i), z = p.getZ(i), dist = dreamDistance(x,z);
     p.setY(i,dreamHeight(x,z));
     const loop = Math.abs(Math.hypot(x/28,(z+3)/26)-1);
-    const path = 1-smoothstep(loop,.025,.16);
+    const fieldPath = (1 - smoothstep(Math.abs(z - (9 + 6 * Math.sin(x * .065))), 1, 5)) *
+      smoothstep(x, 22, 44) * (1 - smoothstep(x, 127, 152));
+    const path = Math.max(1-smoothstep(loop,.025,.16), fieldPath * .74);
     const patch = .5+.23*Math.sin(x*.26+z*.14)+.20*Math.cos(z*.3-x*.21);
     color.copy(green).lerp(shade,patch*.66).lerp(sunlit,path*.60+smoothstep(dist,.85,1.09)*.16);
     colors.push(color.r,color.g,color.b);
@@ -147,6 +149,14 @@ function forest(scene) {
     }
     plants.push(plant);
   }
+  for (const [i, [x, z]] of [[37, 20], [43, -16], [51, 21], [58, -18]].entries()) {
+    const blossom = new THREE.Mesh(blooms[i % blooms.length], palette[i % palette.length]);
+    blossom.position.set(x, dreamHeight(x, z) + .09, z);
+    blossom.scale.setScalar(.30 - i * .036);
+    blossom.rotation.y = i * 1.83;
+    blossom.add(new THREE.Mesh(center, centerMaterial));
+    scene.add(blossom);
+  }
   return plants;
 }
 
@@ -156,8 +166,9 @@ function distanceScenery(scene, cloud) {
   for (let i = 0; i < 12; i++) {
     const angle = i * TAU / 12;
     const hill = new THREE.Mesh(hills, hillColors[i % 3]);
-    const radius = 61 + 7 * (i % 3);
-    hill.position.set(Math.cos(angle) * radius, -4, Math.sin(angle) * radius);
+    const east = Math.cos(angle) > .05;
+    const x = east ? DREAM_FIELD.x + Math.cos(angle) * 86 : Math.cos(angle) * 63;
+    hill.position.set(x, -5, Math.sin(angle) * (east ? 62 : 54));
     hill.scale.set(16 + i % 4 * 2, 10 + i % 3 * 3, 14 + i % 3 * 3);
     scene.add(hill);
   }
@@ -166,8 +177,8 @@ function distanceScenery(scene, cloud) {
   for (let i = 0; i < 10; i++) {
     const angle = i * TAU / 10;
     const puff = new THREE.Mesh(cloud, material);
-    const x = Math.cos(angle) * 73;
-    puff.position.set(x, 17 + i % 4 * 4, Math.sin(angle) * 73);
+    const x = 48 + Math.cos(angle) * 116;
+    puff.position.set(x, 17 + i % 4 * 4, Math.sin(angle) * 82);
     puff.scale.set(6 + i % 4 * 2, 2.8 + i % 3, 4 + i % 3);
     scene.add(puff);
     sky.push({ puff, x, phase: angle });
@@ -241,11 +252,54 @@ function driftingPetals(scene,reduced) {
   };
 }
 
+function dreamAtmosphere(scene, ambient) {
+  const colors = {
+    clear: [0x75b3e0, 0xd1e9f2, 0xfff9ee],
+    candy: [0xae99e6, 0xffc4bb, 0xffdce3],
+    rain: [0x58bce8, 0xd5f8f3, 0xf1fbff],
+    cloud: [0x497fcf, 0xb9ddf4, 0xf0f5ff],
+    stars: [0x777bdd, 0xe5ccf3, 0xffeddc],
+  };
+  const palette = Object.fromEntries(Object.entries(colors).map(([name, shades]) =>
+    [name, shades.map(shade => new THREE.Color(shade))]));
+  const [blue, mist, daylight] = palette.clear;
+  const material = new THREE.ShaderMaterial({
+    side: THREE.BackSide, depthWrite: false,
+    uniforms: { zenith: { value: blue.clone() }, horizon: { value: mist.clone() } },
+    vertexShader: `varying vec3 sky;
+      void main() { sky = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+    fragmentShader: `varying vec3 sky;
+      uniform vec3 zenith;
+      uniform vec3 horizon;
+      void main() {
+        float h = smoothstep(-.045, .55, normalize(sky).y);
+        gl_FragColor = vec4(mix(horizon, zenith, pow(h,.67)), 1.);
+        #include <colorspace_fragment>
+      }`,
+  });
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(184, 26, 16), material);
+  dome.renderOrder = -100;
+  dome.frustumCulled = false;
+  dome.name = "Dream weather sky";
+  scene.add(dome);
+  return (kind, strength, player) => {
+    const [high, low, fill] = palette[kind] || palette.clear;
+    material.uniforms.zenith.value.copy(blue).lerp(high, strength);
+    material.uniforms.horizon.value.copy(mist).lerp(low, strength);
+    scene.fog.color.copy(material.uniforms.horizon.value);
+    // Keep the directional key neutral; a small hemisphere tint preserves Moon's face and grass.
+    ambient.color.copy(daylight).lerp(fill, strength * .24);
+    dome.position.set(player.x, 0, player.z);
+  };
+}
+
 export function createPetalDream(reduced) {
   const scene=new THREE.Scene();
   scene.background=new THREE.Color(0x9dd3eb);
-  scene.fog=new THREE.Fog(0xc5e2ed,38,104);
-  scene.add(new THREE.HemisphereLight(0xfff9ee,0xacbc9e,1.72));
+  scene.fog=new THREE.Fog(0xc5e2ed,52,173);
+  const ambient = new THREE.HemisphereLight(0xfff9ee,0xacbc9e,1.72);
+  scene.add(ambient);
+  const atmosphere = dreamAtmosphere(scene, ambient);
   const key=new THREE.DirectionalLight(0xffeed6,1.82);
   key.position.set(-24,35,13);
   scene.add(key);
@@ -255,18 +309,27 @@ export function createPetalDream(reduced) {
   meadowTufts(scene, reduced);
   const weather = createDreamWeather(scene, reduced, cloud);
   weather.stop();
-  const flower=createPeony();
+  const flower=createPeony(false, "wake");
   const height=dreamHeight(DREAM_ENTRY.x,DREAM_ENTRY.z);
   flower.root.position.set(DREAM_ENTRY.x,height-.10,DREAM_ENTRY.z);
   flower.setPose(1,0,0);
   scene.add(flower.root);
   let clock=0, nextPetals=0;
   return { scene, flower,
-    reset(){clock=nextPetals=0;flower.setPose(1,0,0);petals(0);weather.reset();},
+    reset() {
+      clock = nextPetals = 0;
+      flower.setPose(1,0,0);
+      petals(0);
+      weather.reset();
+      atmosphere(undefined, 0, DREAM_ENTRY);
+    },
     stopWeather: weather.stop,
     update(dt, player, weatherTime){
       clock+=dt;
-      if (player) weather.update(weatherTime, player);
+      if (player) {
+        weather.update(weatherTime, player);
+        atmosphere(weather.kind, weather.strength, player);
+      }
       for(const [i,plant] of plants.entries()){
         plant.rotation.x=Math.sin(clock*.61+i*2.1)*.023;
         plant.rotation.z=Math.cos(clock*.51+i*1.8)*.019;
