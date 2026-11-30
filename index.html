@@ -90,7 +90,9 @@
       <span class="object-tutorial-instruction">轻触石头，坐一会儿</span>
       <span class="object-tutorial-gesture">☝︎</span>
     </div>
-    <button type="button" id="spring-dream" class="dream-action" hidden>做个梦</button>
+    <button type="button" id="spring-dream" class="spring-dream" disabled>
+      <span aria-hidden="true" class="spring-peony">✿</span><span>做个梦</span>
+    </button>
     <button type="button" id="dream-wake" class="dream-action" hidden>醒来</button>
     <button type="button" id="dream-quick-wake" class="dream-action" hidden>返回春境</button>
     <div id="dream-veil" hidden aria-hidden="true"></div>
@@ -98,7 +100,6 @@
       <span class="spring-music-status" role="status"></span>
       <button type="button" aria-label="播放春日秘境音乐" disabled>
         <span class="spring-music-icon" aria-hidden="true"></span>
-        <span class="spring-music-hint" aria-hidden="true">听一会儿音乐</span>
       </button>
     </div>
     <button id="feather-music-control" class="feather-note" type="button" aria-label="听一会儿音乐" disabled><span aria-hidden="true">♫</span></button>

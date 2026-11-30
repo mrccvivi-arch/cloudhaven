@@ -6,7 +6,7 @@ import { createWinterDialogue } from "./winter-dialogue.js";
 import { createWinterFeather } from "./winter-feather.js";
 import { createFeatherMusic } from "./winter-feather-music.js";
 import { createFeatherPrompt } from "./winter-feather-prompt.js";
-import { anchorBelowObject, createObjectTap, createObjectTutorial } from "./object-touch.js";
+import { createObjectTap, createObjectTutorial } from "./object-touch.js";
 import { PETAL_DREAM, DREAM_ENTRY } from "./petal-dream-layout.js";
 import { createPeony } from "./peony.js";
 import { canReachSpringSeat, createSpringDialogue, createSpringSeat, insideSpring, nearSpringFalls } from "./spring-interaction.js";
@@ -111,7 +111,33 @@ export async function start() {
   const featherMusic = createFeatherMusic(featherPrompt, featherControl, state.audio, audio, winterDialogue.featherCue);
   const springMusicPanel = document.querySelector("#spring-music");
   const springMusic = createSpringMusic(springMusicPanel, state.audio);
-  let positionSpringMusic;
+  const seatAnchor = new THREE.Vector3();
+  const seatRight = new THREE.Vector3();
+
+  function positionSpringActions() {
+    camera.updateMatrixWorld();
+    const width = canvas.clientWidth;
+    const height = canvas.clientHeight;
+    const perch = world.spring.perch;
+    seatRight.setFromMatrixColumn(camera.matrixWorld, 0);
+    seatAnchor.copy(perch);
+    seatAnchor.y += .72;
+    seatAnchor.project(camera);
+    const center = THREE.MathUtils.clamp((seatAnchor.x + 1) * width / 2, 116, width - 116);
+    const y = THREE.MathUtils.clamp((1 - seatAnchor.y) * height / 2, 58, height - 120);
+    seatAnchor.copy(perch).addScaledVector(seatRight, 2.2);
+    seatAnchor.y += .72;
+    seatAnchor.project(camera);
+    const gap = THREE.MathUtils.clamp(Math.abs((seatAnchor.x + 1) * width / 2 - center), 62, 104);
+    springMusicPanel.style.setProperty("--seat-x", `${center - gap}px`);
+    springDreamButton.style.setProperty("--seat-x", `${center + gap}px`);
+    for (const button of [springMusicPanel, springDreamButton]) button.style.setProperty("--seat-y", `${y}px`);
+  }
+
+  function showSpringDream(show) {
+    springDreamButton.disabled = !show;
+    springDreamButton.classList.toggle("visible", show);
+  }
   const soundEnabled = document.querySelector("#sound-enabled");
   const soundVolume = document.querySelector("#sound-volume");
   soundEnabled.checked = state.audio.enabled;
@@ -1190,7 +1216,8 @@ export async function start() {
     dreamTransition = { mode, time: 0, eye: camera.position.clone() };
     controls.clear();
     game.classList.add("dream-in-motion");
-    springDreamButton.hidden = wakeButton.hidden = quickWakeButton.hidden = interactButton.hidden = true;
+    showSpringDream(false);
+    wakeButton.hidden = quickWakeButton.hidden = interactButton.hidden = true;
   }
 
   function unlockDream() {
@@ -1252,6 +1279,7 @@ export async function start() {
       dreamWorld.scene.add(avatar.root, avatar.shadow);
       realFlower.root.removeFromParent();
     } else {
+      dreamWorld.stopWeather();
       const { pose, yaw, distance } = dreamBank;
       teleport(pose, yaw);
       scene.add(avatar.root, avatar.shadow);
@@ -1339,14 +1367,17 @@ export async function start() {
       const growth = enter ? Math.min(1, time / 3) : 1;
       const closure = Math.max(0, Math.min(1, (time - (enter ? 5 : .55)) / 4));
       flower.setPose(growth, closure, time);
-      if (enter) gatherDreamPetals(dreamEase(time / 2) * (1 - dreamEase((time - 6) / 3)), time);
+      if (enter) {
+        const glow = dreamEase(time / 2) * (1 - dreamEase((time - 8) / 1.3));
+        gatherDreamPetals(glow, time, nightBlend(state.worldTime));
+      }
       frameDreamFlower(flower, time / 3.5, transition.eye, false);
       return;
     }
     const opened = Math.max(0, Math.min(1, (time - reveal) / 4));
     const growth = enter ? 1 : 1 - dreamEase((time - reveal - 4) / .85);
     flower.setPose(growth, 1 - opened, time);
-    if (!enter) gatherDreamPetals(0, time);
+    if (!enter) gatherDreamPetals(growth * (1 - opened), time, nightBlend(state.worldTime), false);
     rig.update(player, dt, true, world?.habitat.cloud, undefined, facilities,
       springSeat.observing ? springSeat.facing : undefined);
     if (opened < .999) {
@@ -1394,7 +1425,7 @@ export async function start() {
     wakeButton.hidden = Boolean(dreamTransition) || !nearDreamFlower();
     quickWakeButton.hidden = Boolean(dreamTransition) || !dreaming;
     updateAvatar(moving, dt);
-    if (dreaming) dreamWorld.update(dt);
+    if (dreaming) dreamWorld.update(dt, player, dreamTransition ? 0 : runningTime);
     renderer.render(dreaming ? dreamWorld.scene : scene, camera);
   }
 
@@ -1422,7 +1453,7 @@ export async function start() {
       frame = requestAnimationFrame(tick);
       return;
     }
-    springDreamButton.hidden = !springSeat.settled || paused();
+    showSpringDream(springSeat.settled && !paused());
     if (!practice && player.layer === "ground") {
       const prior = cloudOffset;
       cloudTime += runningTime;
@@ -1798,7 +1829,7 @@ export async function start() {
     }
     companionBubble.update(avatar.root, camera, time, practice || paused());
     if (winter) showFeatherPrompt(!paused() && winterFeather.near(player), time, !paused() && featherMusic.playing);
-    if (springSeat.settled) positionSpringMusic(camera);
+    if (springSeat.settled) positionSpringActions();
     refreshInterface();
     materialPrompt.update(nearbyMaterial, camera);
     updateSpringPrompt(time, elapsed);
@@ -1821,7 +1852,6 @@ export async function start() {
     const reducedEcology = matchMedia("(pointer: coarse)").matches ||
       matchMedia("(prefers-reduced-motion: reduce)").matches || (navigator.hardwareConcurrency ?? 8) <= 4;
     world = createWorld(scene, reducedEcology);
-    positionSpringMusic = anchorBelowObject(springMusicPanel, world.spring.restRock, world.spring.perch, terrainHeight);
     world.construction.sync(state.placements);
     if (player.layer === "ground") world.construction.update(nightBlend(state.worldTime), 0, player);
     ecology = createForestEcology(world.ground, livingDialogue.seed, reducedEcology);

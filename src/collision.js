@@ -30,7 +30,7 @@ const winterTreeY = winterHeight(WINTER_TREE.x, WINTER_TREE.z);
 const layers = {
   [PETAL_DREAM]: DREAM_BLOOMS.map(([x, z, height, size]) => {
     const y = dreamHeight(x, z);
-    return circle("dream-stem", { x, z }, .14 + size * .115, y - .15, y + Math.min(4, height));
+    return circle("dream-stem", { x, z }, .10 + size * .077, y - .15, y + Math.min(4, height));
   }),
   [WINTER]: [circle("winter-trunk", WINTER_TREE, WINTER_TREE.trunk, winterTreeY - .1, winterTreeY + 4.5)],
   ground: [

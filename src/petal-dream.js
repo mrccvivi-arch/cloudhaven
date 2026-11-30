@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { cloudGeometry, createDreamWeather } from "./petal-dream-weather.js";
 import { createPeony } from "./peony.js";
 import { DREAM_BLOOMS, DREAM_ENTRY, dreamDistance, dreamHeight } from "./petal-dream-layout.js";
 
@@ -39,7 +40,9 @@ function bakedPeony(closure) {
     const p = geometry.attributes.position;
     for(let i=0;i<p.count;i++) {
       o.getVertexPosition(i,point).applyMatrix4(o.matrixWorld);
-      p.setXYZ(i,point.x,point.y,point.z);
+      const layer = o.name.startsWith("Inner") ? 2 : o.name.startsWith("Middle") ? 1 : 0;
+      // Separate the overlapping lips while keeping the baked flower footprint.
+      p.setXYZ(i, point.x, point.y + layer * .17 + .065 * Math.hypot(point.x, point.z), point.z);
     }
     geometry.computeVertexNormals();
     parts.push(geometry);
@@ -52,16 +55,19 @@ function bakedPeony(closure) {
 
 function leafGeometry() {
   const points = [], index = [];
-  for(let i=0;i<=9;i++) {
-    const t=i/9;
-    const fan=.46*Math.sin(t*Math.PI)**.8;
-    for(let j=0;j<3;j++) {
-      const edge=j-1;
-      points.push(t, (.33*Math.sin(t*Math.PI*.96)) - .16*t*t - Math.abs(edge)*fan*.20, edge*fan);
-    }
-    if(i)for(let n=0;n<2;n++){
-      const a=i*3+n,b=a-3;
-      index.push(b,a,b+1,b+1,a,a+1);
+  const segments = 5;
+  for (let i = 0; i <= 14; i++) {
+    const t = i / 14;
+    const fan = .46 * Math.sin(t * Math.PI) ** .82;
+    for (let j = 0; j <= segments; j++) {
+      const u = j / segments * 2 - 1;
+      points.push(t, .31 * Math.sin(t * Math.PI) - .22 * t ** 3 - u * u * fan * .40,
+        u * fan + .13 * t * t);
+      if (i && j) {
+        const a = i * (segments + 1) + j;
+        const b = a - segments - 1;
+        index.push(b-1, a-1, b, b, a-1, a);
+      }
     }
   }
   const mesh = new THREE.BufferGeometry();
@@ -70,12 +76,49 @@ function leafGeometry() {
   return mesh;
 }
 
+function flowerCenter() {
+  // A shallow receptacle seals the exposed underside of the petal roots.
+  const cup = new THREE.LatheGeometry([
+    V(0,-.30), V(.52,-.25), V(.98,-.13), V(1.29,.08), V(1.34,.28),
+    V(1.14,.42), V(.82,.38), V(.59,.43), V(.27,.54), V(0,.54),
+  ], 20);
+  const colors = [];
+  const tint = new THREE.Color();
+  const butter = new THREE.Color(0xffe3a7);
+  const cream = new THREE.Color(0xffecdc);
+  const p = cup.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    tint.copy(cream).lerp(butter, smoothstep(p.getY(i), .26, .55) * .74);
+    colors.push(tint.r, tint.g, tint.b);
+  }
+  cup.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
+  const parts = [cup];
+  const petals = new THREE.SphereGeometry(1, 8, 6);
+  for (let i = 0; i < 14; i++) {
+    const angle = i * 2.399;
+    const radius = i < 8 ? .93 : .30 + .042 * (i - 8);
+    const petal = petals.clone().scale(i < 8 ? .33 : .075, i < 8 ? .14 : .20, i < 8 ? .22 : .075)
+      .rotateZ(.24).rotateY(angle).translate(Math.cos(angle) * radius, i < 8 ? .44 : .57, -Math.sin(angle) * radius);
+    const tone = i < 8 ? cream : butter;
+    const values = [];
+    for (let j = 0; j < petal.attributes.position.count; j++) values.push(tone.r, tone.g, tone.b);
+    petal.setAttribute("color", new THREE.Float32BufferAttribute(values, 3));
+    parts.push(petal);
+  }
+  const center = mergeGeometries(parts);
+  parts.forEach(part => part.dispose());
+  petals.dispose();
+  return center;
+}
+
 function forest(scene) {
-  const blooms=[0,.35,.62].map(bakedPeony);
-  const palette=[0xffdce6,0xfff2df,0xf3b2c3,0xe99bb0].map(color=>new THREE.MeshLambertMaterial({
-    color,vertexColors:true,side:THREE.DoubleSide,emissive:0x834a60,emissiveIntensity:.12,
+  const blooms=[0,.16,.29].map(bakedPeony);
+  const palette=[0xffdce6,0xfff2df,0xf3b2c3,0xe99bb0].map(color=>new THREE.MeshPhongMaterial({
+    color,vertexColors:true,side:THREE.DoubleSide,emissive:0x935569,emissiveIntensity:.25, shininess: 5, specular: 0x30242b,
   }));
-  const stemMat=new THREE.MeshLambertMaterial({color:0x548457});
+  const center = flowerCenter();
+  const centerMaterial = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+  const stemMat=new THREE.MeshLambertMaterial({color:0x7c9f69});
   const leafMats=[0x68965f,0x85a968].map(color=>new THREE.MeshLambertMaterial({color,side:THREE.DoubleSide}));
   const leaf=leafGeometry(), plants=[];
   for(const [index,[x,z,height,size,yaw,tint]] of DREAM_BLOOMS.entries()) {
@@ -83,13 +126,16 @@ function forest(scene) {
     plant.position.set(x,dreamHeight(x,z),z);
     plant.rotation.y=yaw;
     scene.add(plant);
-    const curve = new THREE.QuadraticBezierCurve3(V(0,-.14,0),V(.17*size,height*.72,-.15*size),V(1.2*size,height,.39*size));
-    const stem = new THREE.Mesh(new THREE.TubeGeometry(curve,9,.14+size*.115,6,false),stemMat);
+    const curve = new THREE.CubicBezierCurve3(V(0,-.14,0),
+      V(-.12*size,height*.30,.42*size), V(-.65*size,height*.73,-.55*size),
+      V((1.05+.25*Math.sin(index))*size,height,.59*size));
+    const stem = new THREE.Mesh(new THREE.TubeGeometry(curve,12,.10+size*.077,7,false),stemMat);
     plant.add(stem);
     const crown = new THREE.Mesh(blooms[index%7===4?2:index%4===0?1:0],palette[tint]);
     crown.position.copy(curve.getPoint(1));
     crown.scale.setScalar(size);
     crown.rotation.set((index%4-1.5)*.20, .42*index, index%6===2 ? -.59 : -.25-(index%3)*.14);
+    crown.add(new THREE.Mesh(center, centerMaterial));
     plant.add(crown);
     for(let i=0;i<3;i++){
       const blade=new THREE.Mesh(leaf,leafMats[(index+i)%2]);
@@ -104,22 +150,51 @@ function forest(scene) {
   return plants;
 }
 
-function clouds(scene) {
-  const shape=new THREE.SphereGeometry(1,9,5);
-  const material=new THREE.MeshBasicMaterial({color:0xfff7ec,fog:false});
-  const layers=[];
-  for(let i=0;i<7;i++){
-    const cloud=new THREE.Group();
-    cloud.position.set(-70+i*22,29+i%3*3,-90+i%2*14);
-    for(let j=0;j<4;j++){
-      const puff=new THREE.Mesh(shape,material);
-      puff.position.set(j*3.1,Math.sin(j*2.1+i)*.9,j%2);
-      puff.scale.set(5.9-i%2,1.9+j%2,2.8);
-      cloud.add(puff);
-    }
-    scene.add(cloud);layers.push(cloud);
+function distanceScenery(scene, cloud) {
+  const hills = new THREE.SphereGeometry(1, 16, 9);
+  const hillColors = [0xa0c6ac, 0x96b8af, 0x8faec2].map(color => new THREE.MeshLambertMaterial({ color }));
+  for (let i = 0; i < 12; i++) {
+    const angle = i * TAU / 12;
+    const hill = new THREE.Mesh(hills, hillColors[i % 3]);
+    const radius = 61 + 7 * (i % 3);
+    hill.position.set(Math.cos(angle) * radius, -4, Math.sin(angle) * radius);
+    hill.scale.set(16 + i % 4 * 2, 10 + i % 3 * 3, 14 + i % 3 * 3);
+    scene.add(hill);
   }
-  return layers;
+  const material = new THREE.MeshBasicMaterial({ color: 0xfff9f6, fog: false });
+  const sky = [];
+  for (let i = 0; i < 10; i++) {
+    const angle = i * TAU / 10;
+    const puff = new THREE.Mesh(cloud, material);
+    const x = Math.cos(angle) * 73;
+    puff.position.set(x, 17 + i % 4 * 4, Math.sin(angle) * 73);
+    puff.scale.set(6 + i % 4 * 2, 2.8 + i % 3, 4 + i % 3);
+    scene.add(puff);
+    sky.push({ puff, x, phase: angle });
+  }
+  return sky;
+}
+
+function meadowTufts(scene, reduced) {
+  const batch = new THREE.InstancedMesh(leafGeometry(),
+    new THREE.MeshLambertMaterial({ color: 0x7da871, side: THREE.DoubleSide }), reduced ? 110 : 170);
+  const pose = new THREE.Object3D();
+  let written = 0;
+  for (let i = 0; i < 380 && written < batch.count; i++) {
+    const angle = i * 2.399;
+    const radius = 9 + (i * .618 % 1) * 32;
+    const x = Math.cos(angle) * radius;
+    const z = Math.sin(angle) * radius;
+    const trail = Math.hypot(x / 28, (z + 3) / 26);
+    if (Math.abs(trail - 1) < .13 || Math.hypot(x, z - 23) < 8 || Math.sin(x * .33 + z * .31) < -.16) continue;
+    pose.position.set(x, dreamHeight(x,z) - .035, z);
+    pose.rotation.set(0, angle, .85 + i % 3 * .14, "YXZ");
+    pose.scale.setScalar(.24 + i % 5 * .062);
+    pose.updateMatrix();
+    batch.setMatrixAt(written++, pose.matrix);
+  }
+  batch.count = written;
+  scene.add(batch);
 }
 
 function driftingPetals(scene,reduced) {
@@ -168,13 +243,17 @@ function driftingPetals(scene,reduced) {
 export function createPetalDream(reduced) {
   const scene=new THREE.Scene();
   scene.background=new THREE.Color(0x9dd3eb);
-  scene.fog=new THREE.Fog(0xc5e2ed,35,100);
-  scene.add(new THREE.HemisphereLight(0xfff9ee,0xacbc9e,2.15));
-  const key=new THREE.DirectionalLight(0xffe9cb,2.10);
+  scene.fog=new THREE.Fog(0xc5e2ed,38,104);
+  scene.add(new THREE.HemisphereLight(0xfff9ee,0xacbc9e,1.72));
+  const key=new THREE.DirectionalLight(0xffeed6,1.82);
   key.position.set(-24,35,13);
   scene.add(key);
   meadow(scene);
-  const plants=forest(scene), sky=clouds(scene), petals=driftingPetals(scene,reduced);
+  const cloud = cloudGeometry();
+  const plants = forest(scene), sky = distanceScenery(scene, cloud), petals = driftingPetals(scene,reduced);
+  meadowTufts(scene, reduced);
+  const weather = createDreamWeather(scene, reduced, cloud);
+  weather.stop();
   const flower=createPeony();
   const height=dreamHeight(DREAM_ENTRY.x,DREAM_ENTRY.z);
   flower.root.position.set(DREAM_ENTRY.x,height-.10,DREAM_ENTRY.z);
@@ -182,14 +261,16 @@ export function createPetalDream(reduced) {
   scene.add(flower.root);
   let clock=0, nextPetals=0;
   return { scene, flower,
-    reset(){clock=nextPetals=0;flower.setPose(1,0,0);petals(0);},
-    update(dt){
+    reset(){clock=nextPetals=0;flower.setPose(1,0,0);petals(0);weather.reset();},
+    stopWeather: weather.stop,
+    update(dt, player, weatherTime){
       clock+=dt;
+      if (player) weather.update(weatherTime, player);
       for(const [i,plant] of plants.entries()){
         plant.rotation.x=Math.sin(clock*.61+i*2.1)*.023;
         plant.rotation.z=Math.cos(clock*.51+i*1.8)*.019;
       }
-      for(const [i,cloud] of sky.entries())cloud.position.x=-70+i*22+9*Math.sin(clock*.03+i*.81);
+      for (const {puff, x, phase} of sky) puff.position.x = x + 8 * Math.sin(clock * .022 + phase);
       if(clock>=nextPetals){petals(clock);nextPetals=clock+.047;}
     },
   };
@@ -217,10 +298,13 @@ export function createDreamGathering(root) {
   glow.scale.set(2.75, 1.45, 1);
   root.add(petals, glow);
   const pose = new THREE.Object3D();
-  return (amount, time) => {
+  const corolla = root.children.find(child => child.children[0]?.isMesh)?.children[0].material;
+  if (corolla) corolla.emissive.setHex(0xffd8bc);
+  return (amount, time, night = 0, gathering = true) => {
+    if (corolla) corolla.emissiveIntensity = .035 + night * .29;
     glow.visible = amount > .01;
-    glow.material.opacity = .62 * amount;
-    petals.visible = amount > .01;
+    glow.material.opacity = (.48 + .34 * night) * amount;
+    petals.visible = gathering && amount > .01;
     if (!petals.visible) return;
     for (let i = 0; i < petals.count; i++) {
       const age = (i * .618 + time / 3) % 1;

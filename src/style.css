@@ -1086,75 +1086,49 @@ button.altar-prompt.visible { pointer-events: auto; }
   pointer-events: none;
 }
 
-.spring-music {
+.spring-music, .spring-dream {
   position: absolute;
-  z-index: 2;
-  left: clamp(calc(env(safe-area-inset-left) + 84px), var(--anchor-x, 50%), calc(100% - env(safe-area-inset-right) - 84px));
-  top: clamp(calc(env(safe-area-inset-top) + 8px), calc(var(--anchor-y, 65%) + 12px), calc(100% - env(safe-area-inset-bottom) - 58px));
-  transform: translateX(-50%);
+  z-index: 8;
+  left: var(--seat-x, 50%);
+  top: var(--seat-y, 55%);
+  transform: translate(-50%, -50%);
   visibility: hidden;
   opacity: 0;
   pointer-events: none;
   transition: opacity .4s ease, visibility 0s linear .4s;
 }
-.spring-music.visible {
+.spring-music.visible, .spring-dream.visible {
   visibility: visible;
   opacity: 1;
   transition-delay: 0s;
 }
-.spring-music button {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 148px;
-  height: 48px;
-  min-height: 48px;
-  padding: 0;
-  border: 1px solid #fffdf4dc;
-  border-radius: 999px;
-  background: #fff9e9db;
-  color: #425a4b;
-  font-size: .84rem;
-  box-shadow: 0 2px 10px #243e3433;
-  transition: width .32s ease, background-color .25s ease;
-}
-.spring-music.visible button:not(:disabled) { pointer-events: auto; }
-.spring-music-icon {
+.spring-music button, .spring-dream {
   display: grid;
-  place-items: center;
-  flex: 0 0 24px;
-  height: 24px;
-  font: 22px/1 Georgia, serif;
+  justify-items: center;
+  align-content: center;
+  width: 60px;
+  min-height: 52px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  touch-action: manipulation;
 }
-.spring-music-icon::before { content: "♪"; }
-.spring-music-hint {
-  max-width: 100px;
-  margin-left: .32rem;
-  overflow: hidden;
-  white-space: nowrap;
-  transition: opacity .23s ease .08s, max-width .32s ease, margin .32s ease;
+.spring-music.visible button:not(:disabled), .spring-dream.visible:not(:disabled) { pointer-events: auto; }
+.spring-music-icon, .spring-peony {
+  font: 29px/1 Georgia, serif;
+  color: #fff0bb;
+  text-shadow: 0 1px 4px #486052, 0 0 10px #ffe29a;
+  animation: seat-icon-breathe 3.8s ease-in-out infinite;
 }
-.spring-music[data-state="playing"] button {
-  width: 48px;
-  background: #fff9e9e8;
-  transition-delay: .09s, 0s;
-  animation: spring-music-breathe 3.6s ease-in-out infinite;
+.spring-music-icon::before { content: "♫"; }
+.spring-peony { color: #ffd4e3; text-shadow: 0 1px 4px #6c4352, 0 0 10px #ffc0d8; }
+.spring-dream { color: #fff1fa; font: 600 12px/1.2 system-ui, sans-serif; text-shadow: 0 1px 4px #38222d; }
+.spring-dream > :last-child { opacity: .86; }
+.spring-music[data-state="playing"] .spring-music-icon { animation-duration: 2s; }
+@keyframes seat-icon-breathe {
+  50% { transform: translateY(-3px); filter: brightness(1.18); }
 }
-.spring-music[data-state="playing"] .spring-music-hint {
-  opacity: 0;
-  max-width: 0;
-  margin: 0;
-  transition-delay: 0s, .09s, .09s;
-}
-.spring-music[data-state="playing"] .spring-music-icon::before {
-  content: "";
-  width: 5px;
-  height: 12px;
-  box-sizing: content-box;
-  border-inline: 3px solid currentColor;
-  border-radius: 1px;
-}
-.spring-music[data-state="loading"] .spring-music-icon { opacity: .68; }
 .spring-music-status {
   position: absolute;
   top: calc(100% + 4px);
@@ -1181,8 +1155,8 @@ button.altar-prompt.visible { pointer-events: auto; }
   .object-tutorial, #lookout-prompt, #game > :is(.top-bar, .region, .minimap, .control-hint) { transition-duration: .01s; }
   .object-tutorial.visible .object-tutorial-gesture::before,
   #lookout-prompt .object-tutorial-gesture::before { animation: none; opacity: .75; }
-  .spring-music, .spring-music button, .spring-music-hint { transition: none; }
-  .spring-music[data-state="playing"] button { animation: none; }
+  .spring-music, .spring-dream { transition: none; }
+  .spring-music .spring-music-icon, .spring-peony { animation: none; }
 }
 
 #gate-glow.cloud-passage {
@@ -1272,7 +1246,7 @@ button.altar-prompt.visible { pointer-events: auto; }
   box-shadow: 0 4px 18px #693e4828;
   touch-action: manipulation;
 }
-#spring-dream, #dream-quick-wake {
+#dream-quick-wake {
   top: max(14px, env(safe-area-inset-top));
   right: max(14px, env(safe-area-inset-right));
 }

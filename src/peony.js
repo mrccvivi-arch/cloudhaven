@@ -27,13 +27,15 @@ const layers = [
 function petalGeometry(layer, variant, compact) {
   const open = polar(layer.open), closed = polar(layer.closed);
   const positions = [], targets = [], swept = [], colors = [], index = [];
-  const rows = compact ? 10 : 24, columns = compact ? 9 : 16;
+  const rows = compact ? 15 : 24, columns = compact ? 12 : 16;
   const color = new THREE.Color();
   function point(curve, shut, s, u) {
     const edge = Math.abs(u);
     const rimWave = Math.sin(u * 7.3 + variant * 1.25) * .028 + Math.sin(u * 13.1 - variant * .6) * .012;
     const roundedTip = (shut ? .12 : .24 + variant * .023) * edge ** 2.1 * s ** 2.65;
-    const { x, y } = curve.getPoint(clamp(s - roundedTip + rimWave * s ** 3 * edge, 0, 1));
+    const rim = s - roundedTip + rimWave * s ** 3 * edge;
+    const sample = compact ? rim / (1 + .026 * edge) : rim;
+    const { x, y } = curve.getPoint(clamp(sample, 0, 1));
     const fan = shut
       ? lerp(.35, layer.fan + .055, smoothstep(s, 0, .46))
       : lerp(.105, layer.fan * (1 + variant * .075), smoothstep(s, .08, .66));
