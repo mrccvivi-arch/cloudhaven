@@ -22,11 +22,14 @@ export const SPRING_TREES = [
   [46, -10.9, 1.13], [51.8, -8.5, .94], [54.8, -13.7, .92], [58.4, -18.5, 1.09],
   [70.4, -19, 1.12], [77.3, -15.3, 1.06], [80.6, -10.4, .99], [82.3, -3.2, 1.1],
   [80, 3.3, .98], [78, 8.0, 1.03], [77, 15.1, .92], [71.9, 18.5, 1.08],
-  [55.9, -4.5, .67, .1], [79.0, -6.2, .7, 3.05], [79.1, 1.8, .71, -2.5],
-].map(([x, z, size, overhang]) => ({ ...springPoint(x, z), size, overhang }));
+  [55.9, -4.5, 1.15, .1, true], [79.0, -6.2, .7, 3.05], [79.1, 1.8, .71, -2.5],
+].map(([x, z, size, overhang, featured = false]) => ({ ...springPoint(x, z), size, overhang, featured }));
 
-export const CHERRY_FORK_HEIGHT = 6.05;
-export const CHERRY_TRUNK_RADIUS = .32;
+export function cherryScale(tree) {
+  return [tree.size * .78, tree.size * 1.13, tree.size * .72];
+}
+export const CHERRY_FORK_HEIGHT = 5.2;
+export const CHERRY_TRUNK_RADIUS = .43;
 
 export const SPRING_BOULDERS = [
   // A short spur screens the falls from the approach and opens onto the meadow.
