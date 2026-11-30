@@ -1273,23 +1273,3 @@ button.altar-prompt.visible { pointer-events: auto; }
 }
 #game.petal-dream-mode > :is(.top-bar, .minimap, .region, .control-hint),
 #game.dream-in-motion > :is(.top-bar, .minimap, .region) { visibility: hidden; }
-
-
-.dream-astronomy-credit { display: none; }
-#game.petal-dream-mode:not(.dream-in-motion) > .dream-astronomy-credit {
-  display: block;
-  position: absolute;
-  z-index: 4;
-  max-width: min(350px, 48vw);
-  top: max(12px, env(safe-area-inset-top));
-  left: max(12px, env(safe-area-inset-left));
-  padding: 4px 6px;
-  border-radius: 5px;
-  color: #dce5fa;
-  background: #080914ad;
-  text-decoration: none;
-  font: 10px/1.35 system-ui,sans-serif;
-}
-
-.dream-astronomy-credit a { display: block; color: inherit; text-decoration: none; }
-.dream-astronomy-credit a:hover, .dream-astronomy-credit a:focus-visible { text-decoration: underline; }

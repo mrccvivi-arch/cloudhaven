@@ -1,13 +1,56 @@
-Orion M42 (orion-m42.webp)
+Cloudhaven · Dream A astronomy image provenance
+Licenses checked 2026-11-30. All listed assets are used under CC BY 4.0.
+License deed: https://creativecommons.org/licenses/by/4.0/
+Catalog and full credits: ../../nebula-credits.html
+
+The game loads only orion-m42.webp and carina.webp. The other six files are
+optional local reference textures. Source mirror below is the binary source;
+individual release pages and their linked terms are the licensing basis.
+
+Orion Nebula (M42) | orion-m42.webp | mirror: m42.jpg
 NASA, ESA, M. Robberto (Space Telescope Science Institute/ESA) and the Hubble Space Telescope Orion Treasury Project Team
-https://esahubble.org/images/heic0601a/
-CC BY 4.0 (ESA/Hubble): https://esahubble.org/copyright/
-Image served from a local WebP of the solar-atlas-gesture mirror; projected and color-graded in Cloudhaven.
+Original: https://esahubble.org/images/heic0601a/
+Terms: https://esahubble.org/copyright/
+Changes: local cropped WebP, projected and color-graded in Cloudhaven.
 
-Carina Nebula (carina.webp)
+Carina Nebula (NGC 3372) | carina.webp | mirror: carneb.jpg
 ESO/T. Preibisch
-https://commons.wikimedia.org/wiki/File:Carina_Nebula.jpg
-CC BY 4.0: https://creativecommons.org/licenses/by/4.0/
-Image served from a local WebP of the solar-atlas-gesture mirror; softly masked and color-graded in Cloudhaven.
+Original: https://www.eso.org/public/images/eso1208a/
+Terms: https://www.eso.org/public/copyright/
+File record: https://commons.wikimedia.org/wiki/File:Carina_Nebula.jpg
+Changes: local cropped WebP, masked, projected and color-graded in Cloudhaven.
 
-Mirror: https://github.com/HUANGCHIHHUNGLeo/solar-atlas-gesture/tree/main/tex
+Eagle Nebula (M16) | eagle-m16.webp | mirror: m16.jpg
+NASA, ESA/Hubble and the Hubble Heritage Team
+Original: https://esahubble.org/images/heic1501a/
+Terms: https://esahubble.org/copyright/
+
+Lagoon Nebula (M8) | lagoon-m8.webp | mirror: m8.jpg
+NASA, ESA, STScI
+Original: https://esahubble.org/images/heic1808a/
+Terms: https://esahubble.org/copyright/
+
+Trifid Nebula (M20) | trifid-m20.webp | mirror: m20.jpg
+NASA, ESA, STScI; Image Processing: Joseph DePasquale (STScI)
+Original: https://esahubble.org/images/heic2608a/
+NASA release: https://www.nasa.gov/image-article/the-day-of-the-trifid-nebula/
+Terms: https://esahubble.org/copyright/
+
+Helix Nebula (NGC 7293) | helix-ngc7293.webp | mirror: helix.jpg
+NOIRLab/NSF/AURA
+Original: https://noirlab.edu/public/images/noao-02179/
+File record and terms: https://commons.wikimedia.org/wiki/File:The_Helix_Nebula,_NGC_7293_(noao-02179).jpg#Licensing
+
+Ring Nebula (M57) | ring-m57.webp | mirror: m57.jpg
+NASA, ESA, and C. Robert O’Dell (Vanderbilt University)
+Original: https://esahubble.org/images/heic1310a/
+Terms: https://esahubble.org/copyright/
+
+Crab Nebula (M1) | crab-m1.webp | mirror: m1.jpg
+NASA, ESA and Allison Loll/Jeff Hester (Arizona State University). Acknowledgement: Davide De Martin (ESA/Hubble)
+Original: https://esahubble.org/images/heic0515a/
+Terms: https://esahubble.org/copyright/
+
+Library-only images: converted from the resized and cropped source-mirror
+JPEGs to WebP. No image text or watermark was removed.
+Binary mirror (all eight): https://github.com/HUANGCHIHHUNGLeo/solar-atlas-gesture/tree/2e5959fda11ccda3a58ed98c01938b1f4cc47167/tex
