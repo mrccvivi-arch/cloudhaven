@@ -28,6 +28,11 @@ export const SPRING_TREES = [
 export const CHERRY_FORK_HEIGHT = 6.05;
 export const CHERRY_TRUNK_RADIUS = .32;
 
+// The filled western strip also excludes forest decoration embedded in the wall.
+export function insideSpringWestRidge(x, z) {
+  return x <= -69.5 && z >= -72 && z <= -37;
+}
+
 export const SPRING_BOULDERS = [
   // A short spur screens the falls from the approach and opens onto the meadow.
   [50.9, 8.1, 2.15, 7.6, 2.0, -.28], [53.1, 5.4, 2.35, 9.0, 2.35, .29],
@@ -52,8 +57,15 @@ export const SPRING_BOULDERS = [
   [52.4, 23, 3.1, 6.3, 2.4, -.15], [47.0, 21.3, 3.5, 6.0, 2.5, .2],
   [42.2, 20.2, 3.4, 6.9, 2.4, -.27], [37.2, 17.9, 2.6, 5.7, 2.0, .32],
   [34.4, 11.1, 2.6, 5.8, 2.6, -.08],
-  // Rock shoulders close the western sliver against the outer map rocks.
-  [31.4, -8.8, 5.3, 6.2, 2.7, -.12], [30.4, -13.1, 4.4, 5.5, 3.1, .24],
+  // Fill the entire space between the west map edge and the spring cliff. The
+  // staggered slabs overlap through their bases, while the crest varies in height.
+  [27.5, -18.8, 7.4, 7.6, 4.9, .06],
+  [35.0, -16.6, 3.8, 6.7, 3.05, -.17],
+  [27.2, -12.7, 7.2, 8.6, 4.9, -.08],
+  [27.1, -6.7, 7.0, 7.0, 4.8, .06],
+  [27.7, -.6, 7.0, 8.9, 4.9, -.09],
+  [27.3, 5.4, 7.4, 7.4, 4.8, .10],
+  [27, 10.6, 7.55, 6.6, 3.9, -.025],
   // Reuse the waterfall rock composition at the back of the basin.
   [59.2, -14.2, 2.65, 10.9, 2.9, -.18], [62.15, -15.3, 2.6, 11.5, 2.8, -.34],
   [67.65, -15.15, 2.65, 11.25, 2.75, .24], [70.4, -14.2, 2.8, 10.0, 2.7, .24],

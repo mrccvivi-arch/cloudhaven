@@ -1,6 +1,6 @@
 import { SNOW_GATE, WINTER, WINTER_GATE, WINTER_TREE, winterCanopy } from "./winter-layout.js";
 import { FOREST_BRIDGE, SUMMER, SUMMER_MARKERS, TOWER, TOWER_LANDING, towerRadiusAt } from "./summer-layout.js";
-import { forestCreekCenter, forestCreekHalfWidth, insideSpringClearing, springGroundHeight } from "./spring-layout.js";
+import { forestCreekCenter, forestCreekHalfWidth, insideSpringClearing, insideSpringWestRidge, springGroundHeight } from "./spring-layout.js";
 import { HABITAT_MARKER, MOON_STORAGE, canReachMoon } from "./cloud-house-layout.js";
 import { ENERGY_ALTAR } from "./energy-altar-layout.js";
 
@@ -165,7 +165,7 @@ for (let i = 0; i < 320; i++) {
   forestTrees.push({ x, z, size, style: i % 4, radius: .24 * size });
 }
 
-export const TREES = forestTrees.filter(({ x, z }) => !insideSpringClearing(x, z)).map((tree) =>
+export const TREES = forestTrees.filter(({ x, z }) => !insideSpringClearing(x, z) && !insideSpringWestRidge(x, z)).map((tree) =>
   Math.abs(tree.x + 70.7344) < .001 && Math.abs(tree.z - 37.1520) < .001
     ? { ...tree, x: -73.2, z: 27.6 }
     : Math.abs(tree.x + 58.1721) < .001 && Math.abs(tree.z - 45.8638) < .001
@@ -177,7 +177,7 @@ const decorRandom = seeded(778);
 for (let i = 0; i < 105; i++) {
   const x = decorRandom() * 148 - 74;
   const z = decorRandom() * 148 - 74;
-  if (Math.hypot(x + 41, z - 29) < 20 || Math.abs(z - creekZ(x)) < 3.5 || insideSpringClearing(x, z)) continue;
+  if (Math.hypot(x + 41, z - 29) < 20 || Math.abs(z - creekZ(x)) < 3.5 || insideSpringClearing(x, z) || insideSpringWestRidge(x, z)) continue;
   FOREST_DECOR.push({ x, z, y: terrainHeight(x, z), kind: i % 4 === 0 ? "flower" : i % 3 === 0 ? "rock" : "mushroom" });
 }
 

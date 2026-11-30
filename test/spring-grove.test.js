@@ -4,13 +4,13 @@ import { PerspectiveCamera, Raycaster, Scene, Vector3 } from "three";
 import { createCameraRig } from "../src/camera.js";
 import { PLAYER_RADIUS, blockingSolid, staticColliders } from "../src/collision.js";
 import { BODY_RADIUS } from "../src/cotton-candy.js";
-import { DAILY_WORLD, GOLDEN_GINKGO, GROUND_DECKS, HOME, MAP_FACILITIES, PIANO, ROUTE, SKY_GATE, WORLD_LIMIT, terrainHeight } from "../src/map.js";
+import { DAILY_WORLD, FOREST_DECOR, GOLDEN_GINKGO, GROUND_DECKS, HOME, MAP_FACILITIES, PIANO, ROUTE, SKY_GATE, TREES, WORLD_LIMIT, terrainHeight } from "../src/map.js";
 import { jump, movePlayer, spawnPlayer } from "../src/motion.js";
 import { SEASONAL_SPACE } from "../src/seasonal-space.js";
 import { HABITAT, MOON_STORAGE } from "../src/cloud-house-layout.js";
 import { CONSTRUCTION_SITES } from "../src/construction-sites.js";
 import { createSpringGrove } from "../src/spring-grove.js";
-import { SPRING_BOULDERS, SPRING_PATH, SPRING_POOL, SPRING_REST_ROCK, SPRING_TREES, SPRING_OUTLET_RANGE, FOREST_CREEK_LEVEL, forestCreekCenter, forestCreekHalfWidth, insideSpringClearing, poolEdgeScale, springOutlet, springPoint, springWaterDepth } from "../src/spring-layout.js";
+import { SPRING_BOULDERS, SPRING_PATH, SPRING_POOL, SPRING_REST_ROCK, SPRING_TREES, SPRING_OUTLET_RANGE, FOREST_CREEK_LEVEL, forestCreekCenter, forestCreekHalfWidth, insideSpringClearing, insideSpringWestRidge, poolEdgeScale, springOutlet, springPoint, springWaterDepth } from "../src/spring-layout.js";
 
 test("seasonal planning fits the existing world with one relocated spring site and an untouched ginkgo anchor", () => {
   const { spring, summer, autumn, winter } = SEASONAL_SPACE;
@@ -104,6 +104,43 @@ test("the hill reaches the raised viewing stone without a jump and the western g
   for (const [x,z] of [[28, -9], [29, -13]]) {
     const point = springPoint(x, z);
     assert.equal(blockingSolid("ground", point.x, terrainHeight(point.x, point.z), point.z)?.kind, "rock");
+  }
+});
+
+test("the western cliff fills the full old passage at ground and jump height", () => {
+  for (let z = -67; z <= -37; z += .25) {
+    for (let x = -77; x <= -71.5; x += .25) {
+      const y = terrainHeight(x, z);
+      for (const height of [0, 2.5]) {
+        assert.equal(blockingSolid("ground", x, y + height, z)?.kind, "rock", `west ridge gap at ${x},${z},${height}`);
+      }
+    }
+  }
+  assert.ok([...TREES, ...SPRING_TREES, ...FOREST_DECOR].every(({x,z}) => !insideSpringWestRidge(x,z)));
+});
+
+test("the filled western corridor rejects a run or jump from either end and from the valley", () => {
+  for (const [x, z, targetX, targetZ] of [
+    [-74.5, -34.5, -74.5, -40], [-67.3, -71, -75, -66], [-64.5, -55, -74.5, -55],
+  ]) {
+    for (const jumping of [false, true]) {
+      const player = spawnPlayer({ layer: "ground", x, z });
+      assert.ok(Math.hypot(x - player.x, z - player.z) < .1, "approach must begin at an open foothold");
+      if (jumping) assert.equal(jump(player), true);
+      for (let frame = 0; frame < 85; frame++) {
+        const length = Math.hypot(targetX - player.x, targetZ - player.z);
+        if (length < .04) break;
+        const speed = Math.min(.23, length) / length;
+        assert.equal(movePlayer(player, (targetX - player.x) * speed, (targetZ - player.z) * speed, 1 / 60).fell, false);
+      }
+      assert.ok(Math.hypot(targetX - player.x, targetZ - player.z) > 1.3, "blocked approach let Moon enter the old passage");
+      assert.equal(blockingSolid("ground", player.x, player.y, player.z), undefined, "Moon ended embedded in rock");
+    }
+  }
+  for (const z of [-66, -53, -39]) {
+    const restored = spawnPlayer({ layer: "ground", x: -75, z });
+    assert.ok(!insideSpringWestRidge(restored.x, restored.z));
+    assert.equal(blockingSolid("ground", restored.x, restored.y, restored.z), undefined);
   }
 });
 
