@@ -31,6 +31,27 @@ function bakedPeony(closure) {
     geometry.computeVertexNormals();
     parts.push(geometry);
   });
+  // A shallow scalloped envelope joins the separate petal roots. Its tapered edge
+  // sits inside the open corolla and leaves the outer petal silhouettes exposed.
+  const lining = new THREE.LatheGeometry([
+    new THREE.Vector2(0,.17),new THREE.Vector2(.62,.18),new THREE.Vector2(1.22,.25),
+    new THREE.Vector2(1.84,.39),new THREE.Vector2(2.48,.60),new THREE.Vector2(2.92,.91),
+  ],48);
+  lining.deleteAttribute("uv");
+  const points=lining.attributes.position, colors=[];
+  const inner=new THREE.Color(0xffeed8), outer=new THREE.Color(0xe9d8ef), tint=new THREE.Color();
+  for(let i=0;i<points.count;i++){
+    const x=points.getX(i), z=points.getZ(i), radius=Math.hypot(x,z);
+    const outerLip=smoothstep(radius,.72,2.92);
+    const wave=Math.cos(Math.atan2(z,x)*8+.3);
+    points.setXYZ(i,x*(1+.07*wave*outerLip),points.getY(i)+(.10*wave+closure*.59)*outerLip,
+      z*(1+.07*wave*outerLip));
+    tint.copy(inner).lerp(outer,outerLip);
+    colors.push(tint.r,tint.g,tint.b);
+  }
+  lining.computeVertexNormals();
+  lining.setAttribute("color",new THREE.Float32BufferAttribute(colors,3));
+  parts.push(lining);
   const result = mergeGeometries(parts);
   for(const part of [...parts,...original])part.dispose();
   flower.root.children[0].children[0].material.dispose();
@@ -97,15 +118,19 @@ function flowerCenter() {
 
 function pearlMaterial(color) {
   const material = new THREE.MeshPhongMaterial({
-    color, vertexColors:true, side:THREE.DoubleSide, transparent:true, depthWrite:true,
-    forceSinglePass:true, opacity:.91, emissive:0x917b9e, emissiveIntensity:.22,
-    shininess:8, specular:0x302e44,
+    color, vertexColors:true, side:THREE.DoubleSide, depthWrite:true,
+    emissive:0xb095ac, emissiveIntensity:.25, shininess:6, specular:0x272337,
   });
   material.onBeforeCompile = shader => {
-    shader.fragmentShader = shader.fragmentShader.replace("#include <opaque_fragment>", `
-      float pearlRim = pow(1.0-abs(dot(normal,normalize(vViewPosition))),3.6);
-      outgoingLight += vec3(.29,.25,.31)*pearlRim*.24;
-      diffuseColor.a *= 1.0-pearlRim*.15;
+    shader.vertexShader = "varying vec3 petalLocal;\n" + shader.vertexShader.replace(
+      "#include <begin_vertex>", "#include <begin_vertex>\npetalLocal=position;");
+    shader.fragmentShader = "varying vec3 petalLocal;\n" + shader.fragmentShader.replace("#include <opaque_fragment>", `
+      float radius = length(petalLocal.xz);
+      float core = 1.0-smoothstep(.62,4.3,radius);
+      float pearlRim = pow(1.0-abs(dot(normal,normalize(vViewPosition))),4.2);
+      outgoingLight = outgoingLight*.73 + diffuseColor.rgb*(.15+core*.21);
+      outgoingLight += vec3(.44,.34,.23)*core*core*.36;
+      outgoingLight += vec3(.29,.26,.32)*pearlRim*.10;
       #include <opaque_fragment>
     `);
   };
@@ -134,7 +159,7 @@ function stemGeometry(curve, size) {
 
 function forest(scene) {
   const blooms=[0,.16,.29].map(bakedPeony);
-  const palette=[0xffe8fa,0xfff5eb,0xd9c5ef,0xbfcde9].map(pearlMaterial);
+  const palette=[0xffe7bf,0xffe5eb,0xc4e2ff,0xdfcff4,0xf1bac6].map(pearlMaterial);
   const center = flowerCenter();
   const centerMaterial = new THREE.MeshLambertMaterial({ vertexColors:true, side:THREE.DoubleSide,
     emissive:0x726477, emissiveIntensity:.32 });
@@ -149,10 +174,10 @@ function forest(scene) {
     plant.position.set(x,dreamHeight(x,z),z);
     plant.rotation.y=yaw;
     scene.add(plant);
-    const crown=new THREE.Mesh(blooms[index%5===4?2:index%3===0?1:0],palette[tint]);
+    const crown=new THREE.Mesh(blooms[index%5===4?2:index%3===0?1:0],palette[(tint+index%3)%palette.length]);
     crown.scale.setScalar(size);
     const heart=new THREE.Mesh(center,centerMaterial);
-    heart.scale.set(.87,.49,.87);
+    heart.scale.set(.64,.33,.64);
     crown.add(heart);
     plant.add(crown);
     let tilt=.30+index%3*.15;
@@ -187,13 +212,23 @@ function forest(scene) {
     crown.position.set(x,dreamHeight(x,z)+2.75+i*.60,z);
     crown.scale.setScalar(.32-i*.05);
     const heart=new THREE.Mesh(center,centerMaterial);
-    heart.scale.set(.87,.49,.87);
+    heart.scale.set(.64,.33,.64);
     crown.add(heart);
     scene.add(crown);
     plants.push({plant:crown,crown,rooted:false,tilt:.48+i*.31,y:crown.position.y,
       phase:2.4+i,rate:.44+i*.09,yaw:i*1.83,small:true,x,z});
   }
-  return plants;
+  const passes=Array.from({length:3},(_,i)=>{
+    const crown=new THREE.Mesh(blooms[i],palette[(i+2)%palette.length]);
+    crown.name="Low drifting peony";
+    const heart=new THREE.Mesh(center,centerMaterial);
+    heart.scale.set(.64,.33,.64);
+    crown.add(heart);
+    crown.visible=false;
+    scene.add(crown);
+    return {crown,x:0,z:0,angle:0,cycle:-1};
+  });
+  return {plants,passes};
 }
 
 function floatFlowers(plants,time) {
@@ -212,6 +247,32 @@ function floatFlowers(plants,time) {
   }
 }
 
+function passFlowers(passes,time,player,camera) {
+  const phaseLength=27;
+  for(const [i,pass] of passes.entries()){
+    const clock=time+i*7;
+    const cycle=Math.floor(clock/phaseLength), u=clock/phaseLength-cycle;
+    if(pass.cycle!==cycle){
+      pass.cycle=cycle;
+      pass.x=player.x;
+      pass.z=player.z;
+      camera.getWorldDirection(pass.crown.position);
+      pass.angle=Math.atan2(pass.crown.position.x,pass.crown.position.z);
+    }
+    const side=(i===1?-1:1)*(cycle%2?-1:1);
+    const across=side*(3.2+u*10.5);
+    const forward=6.2+Math.sin(Math.PI*u)*2.8;
+    const x=pass.x+Math.sin(pass.angle)*forward+Math.cos(pass.angle)*across;
+    const z=pass.z+Math.cos(pass.angle)*forward-Math.sin(pass.angle)*across;
+    const crown=pass.crown;
+    crown.position.set(x,dreamHeight(x,z)+1.65+i*.49+Math.sin(clock*.37)*.28,z);
+    crown.rotation.set(.36*Math.sin(clock*.13),pass.angle+clock*.14,side*(.71+.13*Math.sin(clock*.31)));
+    const amount=smoothstep(u,0,.13)*(1-smoothstep(u,.77,1));
+    crown.scale.setScalar((.33+i*.082)*amount);
+    crown.visible=amount>.01 && Math.hypot(x-player.x,z-player.z)>3.25;
+  }
+}
+
 function driftingPetals(scene,reduced,plants) {
   const outline=new THREE.Shape();
   outline.moveTo(0,-.63);outline.bezierCurveTo(-.8,.02,-.72,.67,0,.48);
@@ -220,8 +281,8 @@ function driftingPetals(scene,reduced,plants) {
   const p=geometry.attributes.position;
   for(let i=0;i<p.count;i++)p.setZ(i,.28*(p.getX(i)**2+p.getY(i)**2));
   geometry.computeVertexNormals();
-  const material=new THREE.MeshLambertMaterial({side:THREE.DoubleSide,emissive:0xe295ae,emissiveIntensity:.13});
-  const count=reduced?8:13;
+  const material=new THREE.MeshLambertMaterial({side:THREE.DoubleSide,transparent:true,opacity:.69,depthWrite:false,emissive:0xe295ae,emissiveIntensity:.26});
+  const count=reduced?6:9;
   const leaves=new THREE.InstancedMesh(geometry,material,count);
   leaves.frustumCulled=false;
   leaves.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -229,7 +290,10 @@ function driftingPetals(scene,reduced,plants) {
   const point=V(0,0,0);
   const colors=[0xf6d9f1,0xffe9ea,0xdac4ec,0xe0e9ff];
   for(let i=0;i<count;i++)leaves.setColorAt(i,new THREE.Color(colors[i%4]));
-  scene.add(leaves);
+  const sparks=new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1,0),
+    new THREE.MeshBasicMaterial({color:0xffecfa,transparent:true,opacity:.58,depthWrite:false}),count);
+  sparks.frustumCulled=false;
+  scene.add(leaves,sparks);
   return time=>{
     for(let i=0;i<count;i++){
       const phase=(time/(15+i%7)+i*.618)%1;
@@ -244,7 +308,7 @@ function driftingPetals(scene,reduced,plants) {
       dot.updateMatrix();
       leaves.setMatrixAt(i,dot.matrix);
     }
-    leaves.instanceMatrix.needsUpdate=true;
+    leaves.instanceMatrix.needsUpdate=sparks.instanceMatrix.needsUpdate=true;
   };
 }
 
@@ -261,7 +325,7 @@ export function createPetalDream(reduced, onFishComplete) {
   rim.position.set(18, 8, -24);
   scene.add(rim);
   const nebula = createDreamNebula(scene,reduced);
-  const plants = forest(scene), petals = driftingPetals(scene,reduced,plants);
+  const {plants,passes} = forest(scene), petals = driftingPetals(scene,reduced,plants);
   const weatherEnabled = false;
   const weather = weatherEnabled ? createDreamWeather(scene, reduced, cloudGeometry()) : undefined;
   const life = createDreamLife(scene, reduced, onFishComplete);
@@ -271,6 +335,7 @@ export function createPetalDream(reduced, onFishComplete) {
     reset() {
       clock = nextPetals = 0;
       wakeBubble.update(0, false);
+      for(const pass of passes){pass.cycle=-1;pass.crown.visible=false;}
       floatFlowers(plants,0);
       petals(0);
       weather?.reset();
@@ -291,6 +356,7 @@ export function createPetalDream(reduced, onFishComplete) {
         weather?.update(sceneTime, player);
         life.update(Math.min(.10, sceneTime || 0), player, camera);
         nebula.update(clock,dt,player,sceneTime>0);
+        if(camera && sceneTime>0)passFlowers(passes,clock,player,camera);
       }
       floatFlowers(plants,clock);
       if(clock>=nextPetals){petals(clock);nextPetals=clock+.047;}
