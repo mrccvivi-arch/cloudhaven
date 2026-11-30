@@ -4,46 +4,71 @@ const { clamp, lerp, smoothstep } = THREE.MathUtils;
 const step = (value) => smoothstep(clamp(value, 0, 1), 0, 1);
 const polar = (points) => new THREE.CatmullRomCurve3(points.map(([radius, y]) => new THREE.Vector3(radius, y, 0)));
 const ivory = new THREE.Color("#FFF1E6"), blush = new THREE.Color("#F5D3DC");
-const peach = new THREE.Color("#E7A7BD"), rouge = new THREE.Color("#CB819D");
+const rose = new THREE.Color("#F0BCCB"), peach = new THREE.Color("#E7A7BD");
+const rouge = new THREE.Color("#CB819D");
+const layers = [
+  {
+    name: "Outer", count: 8, root: 1.15, offset: -.08, fan: .51, tone: peach, lip: .25,
+    open: [[1.15,.085],[1.54,.13],[2.31,.25],[3.13,.44],[3.88,.69],[4.43,.94]],
+    closed: [[1.15,.065],[1.57,.34],[1.9,.81],[1.94,1.52],[1.69,2.22],[1.25,2.71],[.61,3.00],[.14,3.11]],
+  },
+  {
+    name: "Middle", count: 8, root: 1.095, offset: .29, fan: .50, tone: rose, lip: .19,
+    open: [[1.095,.098],[1.41,.18],[1.98,.35],[2.64,.56],[3.14,.87],[3.61,1.23]],
+    closed: [[1.095,.075],[1.42,.34],[1.78,.82],[1.83,1.50],[1.58,2.14],[1.14,2.63],[.48,2.91],[.035,3.04]],
+  },
+  {
+    name: "Inner", count: 6, root: 1.035, offset: .58, fan: .59, tone: blush, lip: .13,
+    open: [[1.035,.109],[1.23,.181],[1.66,.35],[2.05,.58],[2.33,.84],[2.49,1.00]],
+    closed: [[1.035,.083],[1.32,.35],[1.63,.87],[1.67,1.48],[1.44,2.13],[.98,2.59],[.35,2.84],[-.15,2.97]],
+  },
+];
 
-function petalGeometry(inner) {
-  const root = inner ? 1.02 : 1.13;
-  const open = polar(inner
-    ? [[root,.12],[1.32,.17],[1.83,.28],[2.47,.51],[3.02,.87],[3.22,1.17]]
-    : [[root,.08],[1.52,.12],[2.30,.19],[3.08,.28],[3.98,.48],[4.48,.74]]);
-  const closed = polar(inner
-    ? [[root,.12],[1.30,.37],[1.64,.91],[1.66,1.57],[1.34,2.23],[.89,2.67],[.38,2.96],[-.055,3.025]]
-    : [[root,.08],[1.57,.34],[1.90,.81],[1.94,1.52],[1.62,2.25],[1.17,2.77],[.55,3.04],[.055,3.14]]);
-  const positions = [], targets = [], colors = [], index = [];
+function petalGeometry(layer, variant) {
+  const open = polar(layer.open), closed = polar(layer.closed);
+  const positions = [], targets = [], swept = [], colors = [], index = [];
   const rows = 24, columns = 16;
   const color = new THREE.Color();
   function point(curve, shut, s, u) {
     const edge = Math.abs(u);
-    const roundLip = (shut ? .142 : .12) * edge ** 2.4 * s ** 2.8;
-    const wave = Math.sin(u * 8.8 + .3) * .013 * s ** 3 * edge ** .5;
-    const { x: radius, y } = curve.getPoint(clamp(s - roundLip + wave, 0, 1));
-    const fan = lerp(shut ? .29 : .11, shut ? .54 : .53, smoothstep(s, 0, .54));
-    const direction = u * fan * (1 - .08 * smoothstep(s, .86, 1));
-    const cup = (shut ? -.06 : inner ? .26 : .22) * edge ** 2 * Math.sin(s * Math.PI * .82);
-    const rim = .062 * Math.sin(u * 10.2 + (inner ? 1.6 : .3)) * s ** 3.5;
-    // Opposite sides of each petal lap over their neighbors without sharing a surface.
-    const lap = radius + (shut ? .085 * u * s ** 2 : 0);
+    const rimWave = Math.sin(u * 7.3 + variant * 1.25) * .028 + Math.sin(u * 13.1 - variant * .6) * .012;
+    const roundedTip = (shut ? .12 : .24 + variant * .023) * edge ** 2.1 * s ** 2.65;
+    const { x, y } = curve.getPoint(clamp(s - roundedTip + rimWave * s ** 3 * edge, 0, 1));
+    const fan = shut
+      ? lerp(.35, layer.fan + .055, smoothstep(s, 0, .46))
+      : lerp(.105, layer.fan * (1 + variant * .075), smoothstep(s, .08, .66));
+    const sweep = (shut ? .14 + variant * .14 : .105 * variant + .055) * s ** 2;
+    const direction = u * fan + sweep;
+    const cup = (shut ? -.045 : .35 + variant * .035) * edge ** 2 * Math.sin(s * Math.PI * .90);
+    const ruffle = (rimWave * 2.7 + .046 * Math.sin(5.1 * u + .55)) * s ** 3 * (shut ? .35 : 1);
+    const radial = x + (shut ? .11 * u * s ** 2 + .048 * variant * s ** 2 : variant * .17 * s ** 2);
+    const curl = shut ? variant * .056 * s ** 3 : variant * .23 * s ** 1.7;
+    // Slight asymmetric lapping keeps the overlaps staggered around the bud.
     return [
-      lap * Math.sin(direction),
-      y + cup + rim,
-      lap * Math.cos(direction) - root,
+      radial * Math.sin(direction) + (shut ? variant * .12 * s ** 5 : 0),
+      y + cup + ruffle + curl,
+      radial * Math.cos(direction) - layer.root,
     ];
   }
   for (let row = 0; row <= rows; row++) {
     const s = row / rows;
     for (let col = 0; col <= columns; col++) {
       const u = 2 * col / columns - 1;
-      positions.push(...point(open, false, s, u));
-      targets.push(...point(closed, true, s, u));
-      color.copy(ivory).lerp(blush, smoothstep(s, .03, .56));
-      color.lerp(peach, smoothstep(s, inner ? .45 : .36, 1) * (inner ? .61 : .83));
-      const rim = Math.max(smoothstep(s, .82, 1), smoothstep(Math.abs(u), .73, 1) * s);
-      color.lerp(rouge, rim * (inner ? .16 : .38));
+      const opened = point(open, false, s, u);
+      const folded = point(closed, true, s, u);
+      positions.push(...opened);
+      targets.push(...folded);
+      // The lip swings around the character on an outward arc.
+      const midX = (opened[0] + folded[0]) / 2;
+      const midZ = (opened[2] + folded[2]) / 2;
+      const outward = (layer.count === 6 ? .82 : .48) * smoothstep(s, .29, .91);
+      const length = Math.hypot(midX, midZ + layer.root);
+      swept.push(midX + outward * midX / length, (opened[1] + folded[1]) / 2,
+        midZ + outward * (midZ + layer.root) / length);
+      color.copy(ivory).lerp(blush, smoothstep(s, .035, .56));
+      color.lerp(layer.tone, smoothstep(s, .28, 1) * (.68 + variant * .08));
+      const rim = Math.max(smoothstep(s, .83, 1), smoothstep(Math.abs(u), .76, 1) * s);
+      color.lerp(rouge, rim * (layer.lip + variant * .034));
       colors.push(color.r, color.g, color.b);
       if (row && col) {
         const a = row * (columns + 1) + col, b = a - columns - 1;
@@ -56,14 +81,16 @@ function petalGeometry(inner) {
   geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
   geometry.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
   geometry.computeVertexNormals();
-  const target = new THREE.BufferGeometry();
-  target.setIndex(geometry.index);
-  target.setAttribute("position", new THREE.Float32BufferAttribute(targets, 3));
-  target.computeVertexNormals();
-  geometry.morphAttributes.position = [target.attributes.position];
-  geometry.morphAttributes.normal = [target.attributes.normal];
+  for (const positions of [targets, swept]) {
+    const target = new THREE.BufferGeometry();
+    target.setIndex(geometry.index);
+    target.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+    target.computeVertexNormals();
+    (geometry.morphAttributes.position ??= []).push(target.attributes.position);
+    (geometry.morphAttributes.normal ??= []).push(target.attributes.normal);
+    target.dispose();
+  }
   geometry.computeBoundingSphere();
-  target.dispose();
   return geometry;
 }
 
@@ -71,38 +98,64 @@ export function createPeony() {
   const root = new THREE.Group();
   root.name = "Peony";
   const petals = [];
-  const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .76, side: THREE.DoubleSide });
-  for (const inner of [false, true]) {
-    const geometry = petalGeometry(inner);
-    for (let i = 0; i < 8; i++) {
-      const angle = (i + (inner ? .5 : 0)) * Math.PI / 4 + Math.sin(i * 2.5) * .018;
+  const material = new THREE.MeshStandardMaterial({
+    vertexColors: true, roughness: .81, side: THREE.DoubleSide,
+    emissive: 0xaf6e83, emissiveIntensity: .035,
+  });
+  for (const [tier, layer] of layers.entries()) {
+    const shapes = [-1, 0, 1].map(variant => petalGeometry(layer, variant));
+    for (let i = 0; i < layer.count; i++) {
+      const angle = layer.offset + i * Math.PI * 2 / layer.count + Math.sin(i * 2.36 + tier) * .06;
       const pivot = new THREE.Group();
-      const reach = inner ? 1.02 : 1.13;
-      pivot.position.set(Math.sin(angle) * reach, 0, Math.cos(angle) * reach);
+      pivot.position.set(Math.sin(angle) * layer.root, 0, Math.cos(angle) * layer.root);
       pivot.rotation.y = angle;
-      const petal = new THREE.Mesh(geometry, material);
-      petal.name = inner ? "Inner petal" : "Outer petal";
-      const variation = Math.sin(i * 3.16 + (inner ? 1 : -.23));
+      const shape = (i * 2 + tier + Math.floor(i / 3)) % 3;
+      const petal = new THREE.Mesh(shapes[shape], material);
+      petal.name = layer.name + " petal";
       pivot.add(petal);
       root.add(pivot);
-      petals.push({ pivot, petal, inner, variation, i });
+      petals.push({ pivot, petal, tier, i });
     }
   }
+
+  // Small static ivory petals bridge the lowest corolla and the stone.
+  const center = new THREE.Group();
+  center.name = "Ivory petals around the stone";
+  const trimGeometry = petalGeometry(layers[2], 0);
+  trimGeometry.morphAttributes = {};
+  const trimMaterial = new THREE.MeshStandardMaterial({
+    color: ivory, roughness: .81, side: THREE.DoubleSide,
+    emissive: 0xe8c98d, emissiveIntensity: .055,
+  });
+  for (let i = 0; i < 6; i++) {
+    const azimuth = .51 + i * Math.PI / 3 + .10 * Math.sin(i * 1.9);
+    const trim = new THREE.Mesh(trimGeometry, trimMaterial);
+    trim.position.set(Math.sin(azimuth) * .81, .23 + .03 * Math.cos(i * 2.4), Math.cos(azimuth) * .81);
+    trim.rotation.set(-.12, azimuth, .08 * Math.sin(i * 2.6), "YXZ");
+    trim.scale.setScalar(.23 + .044 * Math.sin(i * 5.1 + .65));
+    center.add(trim);
+  }
+  root.add(center);
 
   return {
     root,
     setPose(growth, closure, seconds, stagger = true) {
       root.visible = growth > .001;
-      for (const { pivot, petal, inner, variation, i } of petals) {
-        const offset = (inner ? .05 : 0) + i * .006;
-        const amount = stagger ? step((growth - offset) / (1 - offset)) : growth;
-        const delay = (inner ? 0 : .095) + i * .005;
-        const fold = stagger ? step((closure - delay) / (1 - delay)) : closure;
+      const unfurl = step((growth - .13) / .77);
+      center.visible = unfurl > .001;
+      center.scale.setScalar(unfurl);
+      for (const { pivot, petal, tier, i } of petals) {
+        const onset = tier * .028 + i * .006 + (.013 * Math.sin(i * 2.14));
+        const amount = stagger ? step((growth - onset) / (1 - onset)) : growth;
+        const delay = (2 - tier) * .072 + i * .0065;
+        const speed = 1 + .11 * Math.sin(i * 2.33 + tier * 1.5);
+        const fold = stagger ? step(clamp((closure - delay) / (1 - delay), 0, 1) ** speed) : closure;
         const drift = 1 - fold;
-        const loosen = .016 * variation * drift;
+        const loosen = .022 * Math.sin(i * 3.16 + tier) * drift;
         pivot.rotation.x = drift * (.009 * Math.sin(seconds * 1.55 + i * .78) + loosen) * amount;
         petal.scale.set(amount * (1 + loosen), amount, amount * (1 + loosen));
-        petal.morphTargetInfluences[0] = fold;
+        petal.morphTargetInfluences[0] = fold ** 2;
+        petal.morphTargetInfluences[1] = 2 * fold * (1 - fold);
       }
     },
   };

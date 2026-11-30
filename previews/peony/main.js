@@ -14,11 +14,11 @@ view.append(renderer.domElement);
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xe6ddd7);
 scene.fog = new THREE.FogExp2(0xe6ddd7, .038);
-scene.add(new THREE.HemisphereLight(0xfff7f1, 0xbba9ae, 2.15));
-const key = new THREE.DirectionalLight(0xffeee4, 2.0);
+scene.add(new THREE.HemisphereLight(0xfff6f4, 0xe4c6cd, 2.23));
+const key = new THREE.DirectionalLight(0xfff0eb, 1.74);
 key.position.set(-5, 8, -5);
 scene.add(key);
-const fill = new THREE.DirectionalLight(0xf1e7f4, .65);
+const fill = new THREE.DirectionalLight(0xffecf0, .78);
 fill.position.set(5, 3, 4);
 scene.add(fill);
 
@@ -50,9 +50,8 @@ function halo(color, y, size, opacity) {
   return mesh;
 }
 const contact = halo(0x6b4b4e, -.025, 3.2, .43);
-const gold = halo(0xE8C98D, .01, 3.35, 0);
 const centerLight = new THREE.PointLight(0xE8C98D, 0, 3.9, 2);
-centerLight.position.set(0, .83, -.20);
+centerLight.position.set(0, .52, -.13);
 scene.add(centerLight);
 
 const stoneOutline = [[0,0],[.68,0],[.89,.055],[1.01,.147],[.98,.253],[.88,.35],[.65,.415],[0,.441]];
@@ -156,8 +155,7 @@ renderer.setAnimationLoop((time) => {
   peony.setPose(growth, closure, now);
   moon.update(dt, false, true, 0, 1);
   const glow = THREE.MathUtils.smoothstep(growth, .7, 1) * (1 - THREE.MathUtils.smoothstep(closure, .25, .82));
-  gold.material.opacity = glow * .36;
-  centerLight.intensity = glow * 1.48;
+  centerLight.intensity = glow * 1.23;
   contact.scale.setScalar(3.2 + growth * (1 - closure) * 5.4);
   orbit.update();
   renderer.render(scene, camera);
