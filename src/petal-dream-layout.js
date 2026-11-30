@@ -3,7 +3,7 @@ export const DREAM_ENTRY = { x: 0, z: 23, layer: PETAL_DREAM };
 export const DREAM_FIELD = { x: 93, z: -2, rx: 74, rz: 54 };
 export const DREAM_VIEW_DISTANCE = 205;
 export const DREAM_RADII = { x: 44, z: 43 };
-export const DREAM_BLOOMS = [
+const bloomSites = [
   [-19,11,9.2,2.56,-.75,0], [22,9,13.6,3.0,.8,2],
   [-24,5,8.2,1.83,.35,1], [-20,1,13.4,2.72,-.8,2], [22,-5,10.5,2.07,.7,1],
   [26,-5,6.9,1.8,1.5,0], [-21,-14,14.2,2.85,-.7,3], [-14,-9,6.6,1.23,1.6,0],
@@ -13,6 +13,11 @@ export const DREAM_BLOOMS = [
   [34,-14,10.5,2.30,.1,0], [-30,26,8.8,1.70,-1.4,2], [30,26,11.2,2.28,2.0,1],
   [-35,-29,16,2.5,.6,1], [32,-31,14.8,2.5,-.1,0], [12,-43,17.5,2.88,.5,2],
 ];
+
+const rootedSites = new Set([0, 4, 6, 15, 18]);
+export const DREAM_BLOOMS = [0, 2, 4, 6, 7, 8, 9, 10, 11, 13, 14, 15, 18, 19, 21]
+  .map(index => [...bloomSites[index], rootedSites.has(index)]);
+export const dreamStemRadius = size => .045 + size * .042;
 
 export function dreamDistance(x,z) {
   const grove = Math.hypot(x / DREAM_RADII.x, (z+2) / DREAM_RADII.z);

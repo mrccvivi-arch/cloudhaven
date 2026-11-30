@@ -5,7 +5,7 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { cloudGeometry, createDreamWeather } from "./petal-dream-weather.js";
 import { createPeony } from "./peony.js";
-import { DREAM_BLOOMS, DREAM_ENTRY, dreamHeight } from "./petal-dream-layout.js";
+import { DREAM_BLOOMS, DREAM_ENTRY, dreamHeight, dreamStemRadius } from "./petal-dream-layout.js";
 
 const V = (x,y,z) => new THREE.Vector3(x,y,z);
 const { smoothstep } = THREE.MathUtils;
@@ -95,54 +95,124 @@ function flowerCenter() {
   return center;
 }
 
+function pearlMaterial(color) {
+  const material = new THREE.MeshPhongMaterial({
+    color, vertexColors:true, side:THREE.DoubleSide, transparent:true, depthWrite:true,
+    forceSinglePass:true, opacity:.91, emissive:0x917b9e, emissiveIntensity:.22,
+    shininess:8, specular:0x302e44,
+  });
+  material.onBeforeCompile = shader => {
+    shader.fragmentShader = shader.fragmentShader.replace("#include <opaque_fragment>", `
+      float pearlRim = pow(1.0-abs(dot(normal,normalize(vViewPosition))),3.6);
+      outgoingLight += vec3(.29,.25,.31)*pearlRim*.24;
+      diffuseColor.a *= 1.0-pearlRim*.15;
+      #include <opaque_fragment>
+    `);
+  };
+  return material;
+}
+
+function stemGeometry(curve, size) {
+  const segments=16, sides=7;
+  const geometry=new THREE.TubeGeometry(curve,segments,dreamStemRadius(size),sides,false);
+  const pos=geometry.attributes.position, colors=[], center=V(0,0,0);
+  for(let i=0;i<=segments;i++){
+    const t=i/segments;
+    curve.getPointAt(t,center);
+    const width=.28+.72*smoothstep(t,0,.34);
+    for(let j=0;j<=sides;j++){
+      const n=i*(sides+1)+j;
+      pos.setXYZ(n,center.x+(pos.getX(n)-center.x)*width,
+        center.y+(pos.getY(n)-center.y)*width,center.z+(pos.getZ(n)-center.z)*width);
+      colors.push(.64,.68,.87,smoothstep(t,0,.29)*.72);
+    }
+  }
+  geometry.setAttribute("color",new THREE.Float32BufferAttribute(colors,4));
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
 function forest(scene) {
   const blooms=[0,.16,.29].map(bakedPeony);
-  const palette=[0xffdce6,0xfff2df,0xf3b2c3,0xe99bb0].map(color=>new THREE.MeshPhongMaterial({
-    color,vertexColors:true,side:THREE.DoubleSide,emissive:0xa273a0,emissiveIntensity:.25, shininess: 9, specular: 0x766586,
-  }));
+  const palette=[0xffe8fa,0xfff5eb,0xd9c5ef,0xbfcde9].map(pearlMaterial);
   const center = flowerCenter();
-  const centerMaterial = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
-  const stemMat=new THREE.MeshLambertMaterial({color:0x7a7884, emissive:0x1c1935});
-  const leafMats=[0x727388,0x888097].map(color=>new THREE.MeshLambertMaterial({color,side:THREE.DoubleSide}));
+  const centerMaterial = new THREE.MeshLambertMaterial({ vertexColors:true, side:THREE.DoubleSide,
+    emissive:0x726477, emissiveIntensity:.32 });
+  const stemMat = new THREE.MeshLambertMaterial({vertexColors:true, transparent:true, depthWrite:false,
+    forceSinglePass:true, side:THREE.DoubleSide, emissive:0x302940});
+  const leafMat = new THREE.MeshLambertMaterial({color:0xbdb1d9,side:THREE.DoubleSide, transparent:true,
+    opacity:.60, depthWrite:false, forceSinglePass:true, emissive:0x4c3e61});
   const leaf=leafGeometry(), plants=[];
-  for(const [index,[x,z,height,size,yaw,tint]] of DREAM_BLOOMS.entries()) {
-    const plant = new THREE.Group();
+  for(const [index,[x,z,height,size,yaw,tint,rooted]] of DREAM_BLOOMS.entries()) {
+    const plant=new THREE.Group();
+    plant.name=rooted?"Nebula peony":"Rootless peony";
     plant.position.set(x,dreamHeight(x,z),z);
     plant.rotation.y=yaw;
     scene.add(plant);
-    const curve = new THREE.CubicBezierCurve3(V(0,-.34,0),
-      V(-.12*size,height*.30,.42*size), V(-.65*size,height*.73,-.55*size),
-      V((1.05+.25*Math.sin(index))*size,height,.59*size));
-    const stem = new THREE.Mesh(new THREE.TubeGeometry(curve,12,.10+size*.077,7,false),stemMat);
-    plant.add(stem);
-    const crown = new THREE.Mesh(blooms[index%7===4?2:index%4===0?1:0],palette[tint]);
-    crown.position.copy(curve.getPoint(1));
+    const crown=new THREE.Mesh(blooms[index%5===4?2:index%3===0?1:0],palette[tint]);
     crown.scale.setScalar(size);
-    crown.rotation.set((index%4-1.5)*.20, .42*index, index%6===2 ? -.59 : -.25-(index%3)*.14);
-    crown.add(new THREE.Mesh(center, centerMaterial));
+    const heart=new THREE.Mesh(center,centerMaterial);
+    heart.scale.set(.87,.49,.87);
+    crown.add(heart);
     plant.add(crown);
-    for(let i=0;i<3;i++){
-      const blade=new THREE.Mesh(leaf,leafMats[(index+i)%2]);
-      blade.position.copy(curve.getPoint(.21+i*.21));
-      blade.rotation.y=i*2.46+.85;
-      blade.rotation.z=.11+i*.11;
-      blade.scale.setScalar(2.25+size*(.9+.17*i));
-      plant.add(blade);
+    let tilt=.30+index%3*.15;
+    if(rooted){
+      const curve=new THREE.CubicBezierCurve3(V(0,-.34,0),
+        V(-1.22*size,height*.34,.84*size), V(.89*size,height*.70,-.93*size),
+        V((.99+.30*Math.sin(index))*size,height,.47*size));
+      plant.add(new THREE.Mesh(stemGeometry(curve,size),stemMat));
+      crown.position.copy(curve.getPoint(1));
+      for(let i=0;i<2;i++){
+        const blade=new THREE.Mesh(leaf,leafMat);
+        blade.position.copy(curve.getPoint(.40+i*.28));
+        blade.rotation.set(.14,i*3.65+.95,.24-i*.2);
+        blade.scale.setScalar(1.25+size*.81);
+        plant.add(blade);
+      }
+      tilt=-tilt*.62;
+    }else{
+      // Raise broad sideways crowns above the movement space; smaller flowers can drift close to eye level.
+      tilt=index%7===3?2.68:index%4===2?1.31:tilt;
+      const sideClearance=Math.abs(Math.sin(tilt)) * size * 4.8;
+      const nearby=size<1.3 ? 3.8+index%3*.46 : height*.81;
+      crown.position.set(0,Math.max(nearby,sideClearance+2.9),0);
     }
-    plants.push(plant);
+    crown.rotation.set(.19*Math.sin(index*1.1),index*.64,tilt);
+    plants.push({plant,crown,rooted,tilt,y:crown.position.y,phase:index*2.399,
+      rate:.29+index%6*.056,yaw:crown.rotation.y});
   }
-  for (const [i, [x, z]] of [[37, 20], [43, -16], [51, 21], [58, -18]].entries()) {
-    const blossom = new THREE.Mesh(blooms[i % blooms.length], palette[i % palette.length]);
-    blossom.position.set(x, dreamHeight(x, z) + .09, z);
-    blossom.scale.setScalar(.30 - i * .036);
-    blossom.rotation.y = i * 1.83;
-    blossom.add(new THREE.Mesh(center, centerMaterial));
-    scene.add(blossom);
+  for(const [i,[x,z]] of [[37,20],[51,21]].entries()){
+    const crown=new THREE.Mesh(blooms[i],palette[i]);
+    crown.name="Small floating peony";
+    crown.position.set(x,dreamHeight(x,z)+2.75+i*.60,z);
+    crown.scale.setScalar(.32-i*.05);
+    const heart=new THREE.Mesh(center,centerMaterial);
+    heart.scale.set(.87,.49,.87);
+    crown.add(heart);
+    scene.add(crown);
+    plants.push({plant:crown,crown,rooted:false,tilt:.48+i*.31,y:crown.position.y,
+      phase:2.4+i,rate:.44+i*.09,yaw:i*1.83,small:true,x,z});
   }
   return plants;
 }
 
-function driftingPetals(scene,reduced) {
+function floatFlowers(plants,time) {
+  for(const {plant,crown,rooted,tilt,y,phase,rate,yaw,small,x,z} of plants){
+    const cycle=time*rate+phase;
+    if(rooted){
+      plant.rotation.x=Math.sin(cycle)*.024;
+      plant.rotation.z=Math.cos(cycle*.76)*.029;
+    }else{
+      crown.position.x=(small?x:0)+Math.sin(cycle*.71)*.69;
+      crown.position.z=(small?z:0)+Math.cos(cycle*.62)*.60;
+      crown.position.y=y+Math.sin(cycle)*.48;
+      crown.rotation.z=tilt+.075*Math.sin(cycle*.79);
+      crown.rotation.y=yaw+.24*Math.sin(cycle*.67);
+    }
+  }
+}
+
+function driftingPetals(scene,reduced,plants) {
   const outline=new THREE.Shape();
   outline.moveTo(0,-.63);outline.bezierCurveTo(-.8,.02,-.72,.67,0,.48);
   outline.bezierCurveTo(.68,.72,.77,.04,0,-.63);
@@ -151,36 +221,28 @@ function driftingPetals(scene,reduced) {
   for(let i=0;i<p.count;i++)p.setZ(i,.28*(p.getX(i)**2+p.getY(i)**2));
   geometry.computeVertexNormals();
   const material=new THREE.MeshLambertMaterial({side:THREE.DoubleSide,emissive:0xe295ae,emissiveIntensity:.13});
-  const count=reduced?20:32;
+  const count=reduced?8:13;
   const leaves=new THREE.InstancedMesh(geometry,material,count);
   leaves.frustumCulled=false;
   leaves.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  const ground=new THREE.InstancedMesh(geometry,material,48);
   const dot=new THREE.Object3D();
-  const colors=[0xf6c1d4,0xffe0e6,0xeab5c3,0xffeddd];
+  const point=V(0,0,0);
+  const colors=[0xf6d9f1,0xffe9ea,0xdac4ec,0xe0e9ff];
   for(let i=0;i<count;i++)leaves.setColorAt(i,new THREE.Color(colors[i%4]));
-  for(let i=0;i<ground.count;i++){
-    const a=i*2.399,r=9+Math.sqrt(i/ground.count)*28;
-    const x=Math.cos(a)*r,z=Math.sin(a)*r;
-    dot.position.set(x,dreamHeight(x,z)+.025,z);
-    dot.rotation.set(-Math.PI/2,0,a);
-    dot.scale.setScalar((.27 + i % 5 * .1) * (i % 23 === 0 ? .70 : .39));
-    dot.updateMatrix();
-    ground.setMatrixAt(i,dot.matrix);ground.setColorAt(i,new THREE.Color(colors[i%4]));
-  }
-  scene.add(ground,leaves);
+  scene.add(leaves);
   return time=>{
     for(let i=0;i<count;i++){
-      const phase=(time/(11+i%7)+i*.618)%1;
-      const source=DREAM_BLOOMS[i%DREAM_BLOOMS.length];
-      const x=source[0]+Math.sin(time*.49+i)*1.6+4.1*phase;
-      const z=source[1]+Math.cos(i+time*.34)*1.15+phase*3.2;
-      const y=Math.max(dreamHeight(x,z)+.25,source[2]*(1-phase)+dreamHeight(x,z));
-      dot.position.set(x,y,z);
-      dot.rotation.set(time*.93+i,Math.cos(time*.6+i)*.76,time*.41+i);
-      const scale = (.42 + i % 5 * .3) * (i % 29 === 0 ? .77 : .35 + i % 4 * .04);
-      dot.scale.setScalar(scale * smoothstep(phase,0,.10) * (1 - smoothstep(phase,.80,1)));
-      dot.updateMatrix();leaves.setMatrixAt(i,dot.matrix);
+      const phase=(time/(15+i%7)+i*.618)%1;
+      const {crown}=plants[(i*5+Math.floor(time/(15+i%7)))%plants.length];
+      point.set(Math.sin(i*2.399)*2.25,.62,Math.cos(i*2.399)*2.25);
+      crown.localToWorld(point);
+      dot.position.set(point.x+phase*(3.2+i%4),point.y-1.4*phase+Math.sin(phase*TAU)*.4,
+        point.z+Math.cos(i*2.4)*phase*5.1);
+      dot.rotation.set(time*.54+i,Math.cos(time*.42+i)*.66,time*.32+i);
+      const scale=.18+i%4*.062;
+      dot.scale.setScalar(scale*smoothstep(phase,0,.08)*(1-smoothstep(phase,.76,1)));
+      dot.updateMatrix();
+      leaves.setMatrixAt(i,dot.matrix);
     }
     leaves.instanceMatrix.needsUpdate=true;
   };
@@ -199,7 +261,7 @@ export function createPetalDream(reduced, onFishComplete) {
   rim.position.set(18, 8, -24);
   scene.add(rim);
   const nebula = createDreamNebula(scene,reduced);
-  const plants = forest(scene), petals = driftingPetals(scene,reduced);
+  const plants = forest(scene), petals = driftingPetals(scene,reduced,plants);
   const weatherEnabled = false;
   const weather = weatherEnabled ? createDreamWeather(scene, reduced, cloudGeometry()) : undefined;
   const life = createDreamLife(scene, reduced, onFishComplete);
@@ -209,6 +271,7 @@ export function createPetalDream(reduced, onFishComplete) {
     reset() {
       clock = nextPetals = 0;
       wakeBubble.update(0, false);
+      floatFlowers(plants,0);
       petals(0);
       weather?.reset();
       life.reset();
@@ -229,10 +292,7 @@ export function createPetalDream(reduced, onFishComplete) {
         life.update(Math.min(.10, sceneTime || 0), player, camera);
         nebula.update(clock,dt,player,sceneTime>0);
       }
-      for(const [i,plant] of plants.entries()){
-        plant.rotation.x=Math.sin(clock*.61+i*2.1)*.023;
-        plant.rotation.z=Math.cos(clock*.51+i*1.8)*.019;
-      }
+      floatFlowers(plants,clock);
       if(clock>=nextPetals){petals(clock);nextPetals=clock+.047;}
     },
   };
