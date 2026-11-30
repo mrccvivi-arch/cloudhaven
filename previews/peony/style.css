@@ -1,0 +1,16 @@
+:root { color-scheme: light; font-family: "Songti SC", "Noto Serif CJK SC", serif; color: #43353a; background: #f5efea; }
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; min-height: 100dvh; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; }
+header { padding: max(14px, env(safe-area-inset-top)) max(18px, env(safe-area-inset-right)) 12px max(18px, env(safe-area-inset-left)); display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+h1, p { margin: 0; }
+h1 { font-size: clamp(20px, 3.7vw, 30px); font-weight: 600; }
+p { color: #6e5e62; font: 13px system-ui, sans-serif; }
+#view { min-height: 240px; height: 100%; }
+canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+footer { padding: 9px max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); text-align: center; }
+output { display: block; min-height: 1.7em; color: #675158; font-size: 14px; }
+#controls { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+button { appearance: none; border: 1px solid #bfa7ac; background: #fbf6f3; color: inherit; border-radius: 9px; min-height: 44px; padding: 7px 13px; font: 14px system-ui, sans-serif; cursor: pointer; }
+button[data-action="play"] { background: #785563; color: #fff8f5; border-color: #785563; }
+button:focus-visible { outline: 2px solid #795865; outline-offset: 2px; }
+@media (max-width: 460px) { header { align-items: flex-start; flex-direction: column; gap: 4px; } }
