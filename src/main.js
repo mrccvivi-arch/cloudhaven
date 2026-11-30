@@ -1280,7 +1280,7 @@ export async function start() {
       dreamWorld.scene.add(avatar.root, avatar.shadow);
       realFlower.root.removeFromParent();
     } else {
-      dreamWorld.stopWeather();
+      dreamWorld.stopEffects();
       const { pose, yaw, distance } = dreamBank;
       teleport(pose, yaw);
       scene.add(avatar.root, avatar.shadow);
@@ -1428,7 +1428,7 @@ export async function start() {
     wakeButton.hidden = Boolean(dreamTransition) || !nearDreamFlower();
     quickWakeButton.hidden = Boolean(dreamTransition) || !dreaming;
     updateAvatar(moving, dt);
-    if (dreaming) dreamWorld.update(dt, player, dreamTransition ? 0 : runningTime);
+    if (dreaming) dreamWorld.update(dt, player, dreamTransition ? 0 : runningTime, camera);
     renderer.render(dreaming ? dreamWorld.scene : scene, camera);
   }
 

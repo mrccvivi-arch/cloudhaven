@@ -1,3 +1,4 @@
+import { createDreamLife } from "./dream-life.js";
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { cloudGeometry, createDreamWeather } from "./petal-dream-weather.js";
@@ -293,7 +294,7 @@ function dreamAtmosphere(scene, ambient) {
   };
 }
 
-export function createPetalDream(reduced) {
+export function createPetalDream(reduced, onFishComplete) {
   const scene=new THREE.Scene();
   scene.background=new THREE.Color(0x9dd3eb);
   scene.fog=new THREE.Fog(0xc5e2ed,52,173);
@@ -307,28 +308,34 @@ export function createPetalDream(reduced) {
   const cloud = cloudGeometry();
   const plants = forest(scene), sky = distanceScenery(scene, cloud), petals = driftingPetals(scene,reduced);
   meadowTufts(scene, reduced);
-  const weather = createDreamWeather(scene, reduced, cloud);
-  weather.stop();
+  const weatherEnabled = false;
+  const weather = weatherEnabled ? createDreamWeather(scene, reduced, cloud) : undefined;
+  const life = createDreamLife(scene, reduced, onFishComplete);
   const flower=createPeony(false, "wake");
   const height=dreamHeight(DREAM_ENTRY.x,DREAM_ENTRY.z);
   flower.root.position.set(DREAM_ENTRY.x,height-.10,DREAM_ENTRY.z);
   flower.setPose(1,0,0);
   scene.add(flower.root);
   let clock=0, nextPetals=0;
-  return { scene, flower,
+  return { scene, flower, waterTransition: life.waterTransition,
     reset() {
       clock = nextPetals = 0;
       flower.setPose(1,0,0);
       petals(0);
-      weather.reset();
+      weather?.reset();
+      life.reset();
       atmosphere(undefined, 0, DREAM_ENTRY);
     },
-    stopWeather: weather.stop,
-    update(dt, player, weatherTime){
+    stopEffects() {
+      weather?.stop();
+      life.stop();
+    },
+    update(dt, player, sceneTime, camera){
       clock+=dt;
       if (player) {
-        weather.update(weatherTime, player);
-        atmosphere(weather.kind, weather.strength, player);
+        weather?.update(sceneTime, player);
+        life.update(Math.min(.10, sceneTime || 0), player, camera);
+        atmosphere(weather?.kind, weather?.strength ?? 0, player);
       }
       for(const [i,plant] of plants.entries()){
         plant.rotation.x=Math.sin(clock*.61+i*2.1)*.023;
