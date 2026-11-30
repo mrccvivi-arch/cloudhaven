@@ -34,7 +34,7 @@ function openGround(x, z) {
     summerWalkable({ x, z, y: 0 }, x, z, BODY_RADIUS + 1.15);
 }
 
-function bubbleTexture() {
+export function bubbleTexture() {
   const size = 96;
   const pixels = new Uint8Array(size * size * 4);
   const color = new THREE.Color(), rim = new THREE.Color(), highlight = new THREE.Color(0xfffbff);

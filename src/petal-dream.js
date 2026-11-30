@@ -1,3 +1,4 @@
+import { createWakeBubble } from "./dream-bubble.js";
 import { createDreamLife } from "./dream-life.js";
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
@@ -311,27 +312,25 @@ export function createPetalDream(reduced, onFishComplete) {
   const weatherEnabled = false;
   const weather = weatherEnabled ? createDreamWeather(scene, reduced, cloud) : undefined;
   const life = createDreamLife(scene, reduced, onFishComplete);
-  const flower=createPeony(false, "wake");
-  const height=dreamHeight(DREAM_ENTRY.x,DREAM_ENTRY.z);
-  flower.root.position.set(DREAM_ENTRY.x,height-.10,DREAM_ENTRY.z);
-  flower.setPose(1,0,0);
-  scene.add(flower.root);
+  const wakeBubble = createWakeBubble(scene);
   let clock=0, nextPetals=0;
-  return { scene, flower, waterTransition: life.waterTransition,
+  return { scene, wakeBubble, waterTransition: life.waterTransition,
     reset() {
       clock = nextPetals = 0;
-      flower.setPose(1,0,0);
+      wakeBubble.update(0, false);
       petals(0);
       weather?.reset();
       life.reset();
       atmosphere(undefined, 0, DREAM_ENTRY);
     },
     stopEffects() {
+      wakeBubble.update(0,false);
       weather?.stop();
       life.stop();
     },
-    update(dt, player, sceneTime, camera){
+    update(dt, player, sceneTime, camera, showWakeBubble = true){
       clock+=dt;
+      wakeBubble.update(clock,showWakeBubble);
       if (player) {
         weather?.update(sceneTime, player);
         life.update(Math.min(.10, sceneTime || 0), player, camera);
@@ -344,46 +343,5 @@ export function createPetalDream(reduced, onFishComplete) {
       for (const {puff, x, phase} of sky) puff.position.x = x + 8 * Math.sin(clock * .022 + phase);
       if(clock>=nextPetals){petals(clock);nextPetals=clock+.047;}
     },
-  };
-}
-
-export function createDreamGathering(root) {
-  const petals = new THREE.InstancedMesh(leafGeometry(), new THREE.MeshLambertMaterial({
-    color: 0xffecc1, side: THREE.DoubleSide,
-  }), 16);
-  petals.frustumCulled = false;
-  const pixels = new Uint8Array(32 * 32 * 4);
-  for (let y = 0; y < 32; y++) for (let x = 0; x < 32; x++) {
-    const distance = Math.hypot(x - 15.5, y - 15.5) / 15.5;
-    const offset = (y * 32 + x) * 4;
-    pixels.set([255, 210, 139, Math.round(145 * Math.max(0, 1 - distance) ** 2)], offset);
-  }
-  const texture = new THREE.DataTexture(pixels, 32, 32);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.magFilter = THREE.LinearFilter;
-  texture.needsUpdate = true;
-  const glow = new THREE.Sprite(new THREE.SpriteMaterial({
-    map: texture, depthWrite: false, blending: THREE.AdditiveBlending,
-  }));
-  glow.position.y = .65;
-  glow.scale.set(2.75, 1.45, 1);
-  root.add(petals, glow);
-  const pose = new THREE.Object3D();
-  return (amount, time, night = 0, gathering = true) => {
-    glow.visible = amount > .01;
-    glow.material.opacity = (.48 + .34 * night) * amount;
-    petals.visible = gathering && amount > .01;
-    if (!petals.visible) return;
-    for (let i = 0; i < petals.count; i++) {
-      const age = (i * .618 + time / 3) % 1;
-      const angle = i * 2.4 + age * 1.7;
-      const radius = 2.9 - age * 1.83;
-      pose.position.set(Math.cos(angle) * radius, .4 + (1 - age) * 2.6, Math.sin(angle) * radius);
-      pose.rotation.set(angle, time * .9, i);
-      pose.scale.setScalar(.12 * amount * Math.sin(Math.PI * age));
-      pose.updateMatrix();
-      petals.setMatrixAt(i, pose.matrix);
-    }
-    petals.instanceMatrix.needsUpdate = true;
   };
 }

@@ -1115,14 +1115,23 @@ button.altar-prompt.visible { pointer-events: auto; }
   touch-action: manipulation;
 }
 .spring-music.visible button:not(:disabled), .spring-dream.visible:not(:disabled) { pointer-events: auto; }
-.spring-music-icon, .spring-peony {
+.spring-music-icon, .spring-bubble {
   font: 29px/1 Georgia, serif;
   color: #fff0bb;
   text-shadow: 0 1px 4px #486052, 0 0 10px #ffe29a;
   animation: seat-icon-breathe 3.8s ease-in-out infinite;
 }
 .spring-music-icon::before { content: "♫"; }
-.spring-peony { color: #ffd4e3; text-shadow: 0 1px 4px #6c4352, 0 0 10px #ffc0d8; }
+.spring-bubble {
+  width: 25px;
+  height: 25px;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at 28% 24%, #fff9fac9, transparent 32%),
+    radial-gradient(circle at 50% 50%, transparent 44%, #e8d1ed66 66%, #b8dbffcf 78%, #ffe0f9 97%);
+  border: 1px solid #fff6fbbb;
+  box-shadow: 0 1px 5px #7898b581, inset 0 0 7px #ffe7f588;
+  animation: seat-icon-breathe 3.8s ease-in-out infinite;
+}
 .spring-dream { color: #fff1fa; font: 600 12px/1.2 system-ui, sans-serif; text-shadow: 0 1px 4px #38222d; }
 .spring-dream > :last-child { opacity: .86; }
 .spring-music[data-state="playing"] .spring-music-icon { animation-duration: 2s; }
@@ -1156,7 +1165,7 @@ button.altar-prompt.visible { pointer-events: auto; }
   .object-tutorial.visible .object-tutorial-gesture::before,
   #lookout-prompt .object-tutorial-gesture::before { animation: none; opacity: .75; }
   .spring-music, .spring-dream { transition: none; }
-  .spring-music .spring-music-icon, .spring-peony { animation: none; }
+  .spring-music .spring-music-icon, .spring-bubble { animation: none; }
 }
 
 #gate-glow.cloud-passage {
