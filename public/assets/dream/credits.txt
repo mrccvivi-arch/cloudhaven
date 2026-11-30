@@ -3,8 +3,8 @@ Licenses checked 2026-11-30. All listed assets are used under CC BY 4.0.
 License deed: https://creativecommons.org/licenses/by/4.0/
 Catalog and full credits: ../../nebula-credits.html
 
-The game loads only orion-m42.webp and carina.webp. The other six files are
-optional local reference textures. Source mirror below is the binary source;
+The game selects and loads two textures per dream visit. Cards apply projection,
+color tint and a soft boundary mask. Source mirror below is the binary source;
 individual release pages and their linked terms are the licensing basis.
 
 Orion Nebula (M42) | orion-m42.webp | mirror: m42.jpg

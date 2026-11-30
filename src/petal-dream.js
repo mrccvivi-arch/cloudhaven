@@ -216,7 +216,7 @@ export function createPetalDream(reduced, onFishComplete) {
       nebula.update(0,0,DREAM_ENTRY,false);
     },
     stopEffects() {
-      nebula.reset();
+      nebula.stop();
       wakeBubble.update(0,false);
       weather?.stop();
       life.stop();
