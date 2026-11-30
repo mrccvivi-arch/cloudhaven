@@ -7,7 +7,7 @@ import { createWinterFeather } from "./winter-feather.js";
 import { createFeatherMusic } from "./winter-feather-music.js";
 import { createFeatherPrompt } from "./winter-feather-prompt.js";
 import { createObjectTap, createObjectTutorial } from "./object-touch.js";
-import { PETAL_DREAM, DREAM_ENTRY, DREAM_VIEW_DISTANCE } from "./petal-dream-layout.js";
+import { PETAL_DREAM, DREAM_VIEW_DISTANCE } from "./petal-dream-layout.js";
 import { canReachSpringSeat, createSpringDialogue, createSpringSeat, insideSpring, nearSpringFalls } from "./spring-interaction.js";
 import { createSpringMusic } from "./spring-music.js";
 import { acquaintanceDays, beijingDialogueTime } from "./beijing-time.js";
@@ -163,11 +163,11 @@ export async function start() {
   const springSeat = createSpringSeat();
   const springDreamButton = document.querySelector("#spring-dream");
   const wakeButton = document.querySelector("#dream-wake");
-  const quickWakeButton = document.querySelector("#dream-quick-wake");
-  const dreamVeil = document.querySelector("#dream-veil");
+
   const dreamEye = new THREE.Vector3();
   const dreamFocus = new THREE.Vector3();
-  let dreamWorld, dreamTransition, dreamBank, dreamRide, dreamBubbleTiming, sampleDreamBubble;
+  let dreamTransition, dreamBank, dreamRide, dreamBubbleTiming, sampleDreamBubble, dreamFlight;
+  let flightLayer, flightClock;
   const springHud = game.querySelectorAll(".top-bar, .minimap, .region");
   const speechElement = document.querySelector("#companion-bubble");
   const companionBubble = createCompanionBubble(speechElement);
@@ -1141,10 +1141,11 @@ export async function start() {
     joystick: document.querySelector("#joystick"),
     jumpButton: document.querySelector("#jump"),
     isPaused: paused,
-    onTap: tapScene,
-    onInteract: interact,
-    onJump: jumpOrStand,
+    onTap: (x, y) => { if (!flightLayer) tapScene(x, y); },
+    onInteract: () => { if (!flightLayer) interact(); },
+    onJump: () => { if (!flightLayer) jumpOrStand(); },
     onZoom(amount) {
+      if (flightLayer) { dreamFlight.zoom(amount); return; }
       if (inForgotten) {forgotten.zoom(amount);return;}
       livingDialogue.resetIdle();
       if (rig.zoom(amount)) {
@@ -1153,6 +1154,7 @@ export async function start() {
       }
     },
     onLook(dx, dy) {
+      if (flightLayer) { dreamFlight.look(dx, dy); return; }
       if (inForgotten) forgotten.look(dx,dy);
       else {rig.look(dx,dy);dirty=true;}
     },
@@ -1200,16 +1202,6 @@ export async function start() {
 
   const updateAurora = createAuroraSchedule();
 
-  function nearWakeBubble() {
-    return player.layer === PETAL_DREAM && player.grounded &&
-      Math.hypot(player.x - DREAM_ENTRY.x, player.z - DREAM_ENTRY.z) < 5.3;
-  }
-
-  function setDreamVeil(opacity) {
-    dreamVeil.style.opacity = opacity;
-    dreamVeil.hidden = opacity <= 0;
-  }
-
   function lockDream(mode) {
     dreamTransition = { mode, time: 0, eye: camera.position.clone(), orientation: camera.quaternion.clone(),
       orbit: camera.position.clone().sub(avatar.root.position), heading: avatar.root.rotation.y,
@@ -1217,12 +1209,11 @@ export async function start() {
     controls.clear();
     game.classList.add("dream-in-motion");
     showSpringDream(false);
-    wakeButton.hidden = quickWakeButton.hidden = interactButton.hidden = true;
+    wakeButton.hidden = interactButton.hidden = true;
   }
 
   function unlockDream() {
     dreamTransition = undefined;
-    setDreamVeil(0);
     game.classList.remove("dream-in-motion");
     controls.clear();
   }
@@ -1231,7 +1222,7 @@ export async function start() {
     if (paused() || practice || !springSeat.settled) return;
     setPose();
     save();
-    dreamBank = { pose: { ...springSeat.poseForSave }, yaw: rig.getYaw(), distance: rig.getDistance() };
+    dreamBank = { heading: avatar.root.rotation.y };
     lockDream("loading");
     const pending = dreamTransition;
     springMusic.pause();
@@ -1240,16 +1231,13 @@ export async function start() {
     materialPrompt.hide();
     companionBubble.dismiss("ambient");
     try {
-      if (!dreamWorld) {
-        const [{ createPetalDream }, bubble] = await Promise.all([import("./petal-dream.js"), import("./dream-bubble.js")]);
-        if (dreamTransition !== pending) return;
-        const world = createPetalDream(matchMedia("(pointer: coarse)").matches);
-        const ride = bubble.createDreamBubbleRide();
-        dreamWorld = world;
-        dreamRide = ride;
-        sampleDreamBubble = bubble.sampleDreamBubble;
-        dreamBubbleTiming = { ...bubble.DREAM_BUBBLE_TRAVEL, height: bubble.DREAM_BUBBLE_HEIGHT };
-      }
+      const [flight, bubble] = await Promise.all([import("./dream-flight.js"), import("./dream-bubble.js")]);
+      if (dreamTransition !== pending) return;
+      dreamFlight ??= flight.createDreamFlight();
+      dreamRide ??= bubble.createDreamBubbleRide();
+      sampleDreamBubble = bubble.sampleDreamBubble;
+      dreamBubbleTiming = { ...bubble.DREAM_BUBBLE_TRAVEL, height: bubble.DREAM_BUBBLE_HEIGHT };
+      pending.destination = flight.chooseDreamFlight();
       scene.add(dreamRide.root);
       pending.time = 0;
       pending.mode = "enter";
@@ -1258,50 +1246,44 @@ export async function start() {
     }
   }
 
-  function beginWake(quick = false) {
-    if (paused() || player.layer !== PETAL_DREAM || (!quick && !nearWakeBubble())) return;
-    lockDream(quick ? "quick" : "wake");
-    if (!quick) {
-      dreamTransition.wakeCenter = dreamWorld.wakeBubble.center(new THREE.Vector3());
-      dreamWorld.wakeBubble.root.visible = false;
-      dreamWorld.scene.add(dreamRide.root);
-    }
+  function beginWake() {
+    if (paused() || !flightLayer) return;
+    lockDream("wake");
+    scene.add(dreamRide.root);
   }
 
   springDreamButton.addEventListener("click", beginDream);
-  wakeButton.addEventListener("click", () => beginWake());
-  quickWakeButton.addEventListener("click", () => beginWake(true));
+  wakeButton.addEventListener("click", beginWake);
 
-  function switchDreamScene(entering) {
-    if (entering) {
-      dreamWorld.reset();
-      teleport(DREAM_ENTRY, 0);
-      rig.face(0, .045);
-      rig.setDistance(9.4);
-      dreamWorld.scene.add(avatar.root, avatar.shadow);
+  function showFlightLayer(layer) {
+    flightLayer = layer;
+    world.showLayer(layer ?? "ground");
+    camera.far = layer === WINTER ? WINTER_VIEW_DISTANCE : layer === SUMMER ? SUMMER_VIEW_DISTANCE : 100;
+    camera.updateProjectionMatrix();
+    canvas.dataset.layer = layer ?? "ground";
+    game.classList.toggle("dream-flight-mode", Boolean(layer));
+    syncWinterViewport();
+    if (layer) {
+      flightClock = 0;
+      dreamFlight.start(layer);
+      scene.add(dreamFlight.root);
+      if (layer === WINTER) world.winter.enter();
+      avatar.setSpringRim(0);
     } else {
-      dreamWorld.stopEffects();
-      const { pose, yaw, distance } = dreamBank;
-      teleport(pose, yaw);
-      scene.add(avatar.root, avatar.shadow);
-      rig.setDistance(distance);
-      springSeat.sit(player, world.spring.perch);
-      springSeat.update(player, .63);
-      avatar.root.rotation.y = springSeat.facing;
-      springDialogue.resume(player);
-      moonlight.update(state.worldTime, "ground", camera);
-      updateSpringHud();
+      dreamFlight?.stop();
+      flightClock = undefined;
+      avatar.root.rotation.set(0, dreamBank.heading, 0);
       updateAvatar(false, 0);
-      rig.update(player, 0, true, world?.habitat.cloud, undefined, facilities, springSeat.facing);
+      rig.update(player, 0, true, world.habitat.cloud, undefined, facilities, springSeat.facing);
+      moonlight.update(state.worldTime, "ground", camera);
+      avatar.setSpringRim(world.spring.restRim);
     }
-    game.classList.toggle("petal-dream-mode", entering);
   }
 
   function recoverDream(error) {
-    console.error("Petal dream transition", error);
+    console.error("Dream flight transition", error);
     try {
-      if (dreamBank && player.layer === PETAL_DREAM) switchDreamScene(false);
-      else if (dreamTransition) avatar.root.rotation.y = dreamTransition.destinationHeading ?? dreamTransition.heading;
+      showFlightLayer(undefined);
     } finally {
       dreamRide?.reset();
       dreamBank = undefined;
@@ -1319,40 +1301,29 @@ export async function start() {
       if (time > 15) recoverDream(new Error("Dream assets timed out"));
       return;
     }
-    const quick = transition.mode === "quick";
     const enter = transition.mode === "enter";
-    const cut = quick ? .4 : dreamBubbleTiming.cut;
-    if (!transition.swapped && time >= cut) {
-      switchDreamScene(enter);
+    if (!transition.swapped && time >= dreamBubbleTiming.cut) {
+      showFlightLayer(enter ? transition.destination : undefined);
       transition.swapped = true;
       transition.destinationHeading = avatar.root.rotation.y;
-      if (!quick) (enter ? dreamWorld.scene : scene).add(dreamRide.root);
     }
-    if (quick) {
-      setDreamVeil(time < cut ? dreamEase(time / cut) : 1 - dreamEase((time - cut) / .65));
-      if (time >= cut + .65) {
-        dreamBank = undefined;
-        unlockDream();
-      }
-      return;
-    }
-
     const travel = sampleDreamBubble(time);
     transition.travel = travel;
     if (travel.done) {
       dreamRide.reset();
-      if (!enter) dreamBank = undefined;
-      avatar.root.rotation.y = transition.destinationHeading;
-      rig.update(player, dt, true, world?.habitat.cloud, undefined, facilities,
-        springSeat.observing ? springSeat.facing : undefined);
+      if (!enter) {
+        avatar.root.rotation.y = dreamBank.heading;
+        dreamBank = undefined;
+      }
       unlockDream();
       return;
     }
+    if (flightLayer) return;
 
     const orbit = transition.orbit;
     const angle = Math.atan2(orbit.x, orbit.z);
     transition.offset.set(Math.cos(angle) * travel.drift, travel.lift, -Math.sin(angle) * travel.drift);
-    const sitting = enter ? 1 - travel.descent : travel.descent;
+    const sitting = enter ? 1 - travel.descent : 1;
     transition.sitting = sitting;
     const orbitBlend = dreamEase(time / 2.4);
     const settle = dreamEase((time - 8.75) / 2.05);
@@ -1377,43 +1348,52 @@ export async function start() {
     const orientation = transition.swapped ? camera.quaternion.clone() : transition.orientation;
     camera.lookAt(dreamFocus);
     camera.quaternion.slerp(orientation,transition.swapped ? settle : 1-orbitBlend);
-    dreamRide.update(time, travel, dreamFocus, transition.swapped ? undefined : transition.wakeCenter, enter);
+    dreamRide.update(time, travel, dreamFocus, undefined, enter);
   }
 
-  function tickPetalDream(dt, runningTime) {
-    advanceGatheringCycle(state.gathering, runningTime);
-    advanceCycle(state, runningTime, false);
-    updateAurora(state, runningTime);
-    let moving = false;
-    if (dreamTransition) {
-      try { animateDream(Math.min(.25, runningTime)); } catch (error) { recoverDream(error); }
-    } else if (!paused()) {
-      const [horizontal, vertical] = controls.movement();
-      moving = Math.hypot(horizontal, vertical) > .08;
-      const angle = rig.getMovementYaw();
-      const vx = moving ? (Math.cos(angle) * horizontal + Math.sin(angle) * vertical) * MOVE_SPEED : 0;
-      const vz = moving ? (-Math.sin(angle) * horizontal + Math.cos(angle) * vertical) * MOVE_SPEED : 0;
-      const steps = Math.max(1, Math.ceil(dt / .01));
-      for (let i = 0; i < steps; i++) movePlayer(player, vx * dt / steps, vz * dt / steps, dt / steps);
-      if (moving) {
-        const delta = Math.atan2(vx, vz) - avatar.root.rotation.y;
-        avatar.root.rotation.y += Math.atan2(Math.sin(delta), Math.cos(delta)) * Math.min(1, 12 * dt);
+  function tickDreamFlight(dt, runningTime) {
+    if (dreamTransition) animateDream(Math.min(.25, runningTime));
+    const transition = dreamTransition;
+    wakeButton.hidden = Boolean(transition) || !flightLayer;
+    if (flightLayer) {
+      flightClock += dt;
+      avatar.update(dt, false, true, 0, 1);
+      avatar.shadow.visible = false;
+      const waking = transition?.mode === "wake";
+      const travel = transition?.travel;
+      const speed = !transition ? 1 : waking ? 1 - travel.rise : travel.descent;
+      dreamFlight.update(dt, camera, avatar.root, speed);
+      if (travel) {
+        const lift = waking ? travel.lift : travel.lift * (1 - dreamEase((transition.time - 8.4) / 1.5));
+        avatar.root.position.y += lift;
+        camera.position.y += lift;
+        dreamFlight.fade(waking ? 1 - dreamEase((transition.time - .5) / 2.2) : dreamEase((transition.time - 8.9) / 1.4));
+        dreamFocus.copy(avatar.root.position).y += dreamBubbleTiming.height;
+        dreamRide.update(transition.time, travel, dreamFocus, undefined, true);
+      } else {
+        dreamFlight.fade(1);
       }
-      rig.update(player, dt);
+      const winter = flightLayer === WINTER;
+      const viewTime = winter ? DAY_LENGTH + 60 : DAY_LENGTH * .38;
+      moonlight.update(viewTime, flightLayer, camera, dt);
+      const flightPose = { x: avatar.root.position.x, y: avatar.root.position.y, z: avatar.root.position.z,
+        layer: flightLayer, grounded: false };
+      if (winter) {
+        world.winter.drawAurora(flightClock * .65 + 34, .84);
+        world.winter.update(flightPose, camera, dt, 1);
+        world.winter.takeWhaleCue();
+      } else {
+        world.updateSummer(performance.now() / 1000, 0, dt, undefined, {
+          player: flightPose, camera, facing: avatar.root.rotation.y, interactive: false, bubbleClock: dt,
+          look: moonlight.summerLook,
+        });
+      }
+    } else {
+      updateAvatar(false, dt, transition?.sitting);
+      if (transition?.travel) avatar.root.position.add(transition.offset);
     }
-    if (dreamBank && runningTime > 0) {
-      dirty = true;
-      if (performance.now() - lastSave > 2400) save();
-    }
-    const dreaming = player.layer === PETAL_DREAM;
-    wakeButton.hidden = Boolean(dreamTransition) || !nearWakeBubble();
-    quickWakeButton.hidden = Boolean(dreamTransition) || !dreaming;
-    updateAvatar(moving, dt, dreamTransition?.sitting);
-    if (dreamTransition?.travel) avatar.root.position.add(dreamTransition.offset);
-    if (dreaming) dreamWorld.update(dt, player, dreamTransition ? 0 : runningTime, camera, !dreamTransition);
-    const activeScene = dreaming ? dreamWorld.scene : scene;
-    if (dreamTransition?.travel) dreamRide.render(renderer, activeScene, camera, avatar.root, dreamTransition.travel.fog);
-    else renderer.render(activeScene, camera);
+    if (transition?.travel) dreamRide.render(renderer, scene, camera, avatar.root, transition.travel.fog);
+    else renderer.render(scene, camera);
   }
 
   function tick(time) {
@@ -1435,8 +1415,13 @@ export async function start() {
       frame=requestAnimationFrame(tick);
       return;
     }
-    if (dreamTransition || player.layer === PETAL_DREAM) {
-      tickPetalDream(elapsed, runningTime);
+    if (dreamTransition || flightLayer) {
+      try {
+        tickDreamFlight(elapsed, runningTime);
+      } catch (error) {
+        wakeButton.hidden = true;
+        recoverDream(error);
+      }
       frame = requestAnimationFrame(tick);
       return;
     }
@@ -2027,7 +2012,8 @@ export async function start() {
     save();
     failed = true;
     dreamRide?.reset();
-    dreamWorld?.stopEffects();
+    if (flightLayer) showFlightLayer(undefined);
+    dreamBank = undefined;
     if (dreamTransition) unlockDream();
     piano.close();
     if (settings.open) settings.close();

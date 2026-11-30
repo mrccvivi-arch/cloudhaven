@@ -1273,3 +1273,15 @@ button.altar-prompt.visible { pointer-events: auto; }
 }
 #game.petal-dream-mode > :is(.top-bar, .minimap, .region, .control-hint),
 #game.dream-in-motion > :is(.top-bar, .minimap, .region) { visibility: hidden; }
+
+#game.dream-flight-mode > :is(.top-bar, .minimap, .region, .control-hint, #joystick),
+#game.dream-in-motion > #joystick,
+#game:is(.dream-flight-mode, .dream-in-motion) #jump { visibility: hidden; }
+
+#game.dream-flight-mode #dream-wake {
+  top: max(14px, env(safe-area-inset-top));
+  right: max(14px, env(safe-area-inset-right));
+  bottom: auto;
+  left: auto;
+  transform: none;
+}
