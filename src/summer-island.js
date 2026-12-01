@@ -11,6 +11,8 @@ import { createGateTrigger } from "./sky-gate.js";
 import { beam, surface, trail } from "./summer-geometry.js";
 import { createLighthouse } from "./summer-lighthouse.js";
 import { createSummerEffects } from "./summer-effects.js";
+import { createSummerFireworkSign } from "./summer-firework-sign.js";
+import { createSummerNightWonders } from "./summer-night-wonders.js";
 import { createSummerSea } from "./summer-sea.js";
 import { createSummerClouds } from "./summer-clouds.js";
 import { createSummerBubbles } from "./summer-bubbles.js";
@@ -517,6 +519,8 @@ export function createSummerIsland(batch) {
   const bubbles = createSummerBubbles(playEffects);
   const butterflies = createSummerButterflies(playEffects, habitats);
   const updateSea = createSummerSea(root, random);
+  let nightWonders;
+  const fireworkSign = createSummerFireworkSign(root);
   const effects = createSummerEffects(root, beachRocks);
   const updateGrass = grass(root, random, wind);
   const updateClouds = createSummerClouds(root);
@@ -538,6 +542,8 @@ export function createSummerIsland(batch) {
       beacon.pause();
       fireflies.pause();
       weatherEffects.pause();
+      nightWonders?.clear();
+      fireworkSign.clear();
       ranInGlow = onLitPier = false;
     },
     update(time, night, dt = 0, step, play) {
@@ -576,6 +582,10 @@ export function createSummerIsland(batch) {
       }
       updatePond(night);
       updateSea(time, night, play?.look);
+      if (play?.fireworksTime !== undefined && play.fireworksNight) nightWonders ??= createSummerNightWonders(root);
+      nightWonders?.update(dt, play?.fireworksTime, play?.look?.moonDirection,
+        play?.fireworksPixels, time * 1000, play?.interactive ? play.emit : undefined);
+      fireworkSign.update(play?.fireworksTime !== undefined ? play.player : undefined, dt, night);
       effects.setWaterGlow(0x5beeff, darkness);
       effects.update(time, dt, night, step, play?.camera);
       updateGrass(time);

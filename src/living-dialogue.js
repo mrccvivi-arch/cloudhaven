@@ -293,13 +293,13 @@ export function createLivingDialogue({ storage, random = Math.random, wallTime =
           (lastInteractionAt && now - lastInteractionAt < 8500) ||
           (!explicit && now - (featureAt[feature] ?? -Infinity) < situation.cooldown) ||
           time - (recentSituation[feature] ?? -Infinity) < 8000) return;
-      if (explicit && !canSee()) return;
+      if ((explicit || situation.repeat) && !canSee()) return;
       recentSituation[feature] = time;
       if (!explicit && (random() >= situation.chance || !canSee())) return true;
       const last = lastSituationLine[feature] ??
         [...seen.keys()].reverse().find((line) => situation.lines.includes(line));
       const previous = lastLine();
-      const choices = situation.lines.filter((line) => line !== last && line !== previous && line !== avoid);
+      const choices = situation.lines.filter((line) => situation.repeat || (line !== last && line !== previous && line !== avoid));
       if (!choices.length) return true;
       const text = choices[Math.floor(random() * choices.length)];
       lastSituationLine[feature] = text;

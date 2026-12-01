@@ -122,6 +122,11 @@ export function createSummerDialogue(random = Math.random) {
 }
 
 export const SUMMER_NIGHT_DIALOGUE = {
+  "summer-firework-soon": { chance: 1, cooldown: 0, repeat: true, lines: ["一会儿记得抬头。"] },
+  "summer-firework-dusk": { chance: 1, cooldown: 0, repeat: true, lines: ["今晚的天空会很热闹。"] },
+  "summer-firework-burst": { chance: 1, cooldown: 0, repeat: true, lines: ["你看，天空开花了。"] },
+  "summer-firework-peak": { chance: 1, cooldown: 0, repeat: true, lines: ["这么大的天空，刚好够我们许愿。"] },
+  "summer-firework-end": { chance: 1, cooldown: 0, repeat: true, lines: ["以后想看烟花了，就来这里吧。"] },
   "summer-blue-tears": { chance: .82, cooldown: 90_000,
     lines: [SEA_STARS_LINE, "你看，海浪在发光！", "是不是星星掉进海里了？"] },
   "summer-running-glow": { chance: .40, cooldown: 110_000,

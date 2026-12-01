@@ -1588,6 +1588,7 @@ export async function start() {
         else if (Object.hasOwn(SUMMER_NIGHT_DIALOGUE, situation) || Object.hasOwn(SUMMER_WEATHER_DIALOGUE, situation)) {
           const limit = situation === "summer-meteor-sighted" ? 650 : 8500;
           if (!nightSpeech.has(situation)) nightSpeech.set(situation, time + limit);
+          return true;
         } else summerSituation ??= situation;
       };
       const onIsland = player.layer === SUMMER;
@@ -1600,7 +1601,9 @@ export async function start() {
       if (onIsland) {
         world.updateSummer(time / 1000, night, elapsed, summerStep, {
           player, camera, facing: avatar.root.rotation.y, interactive, bubbleClock: runningTime,
-          look: moonlight.summerLook, weather, emit: emitSummer,
+          look: moonlight.summerLook, weather, emit: emitSummer, fireworksNight: isNight(state.worldTime),
+          fireworksPixels: canvas.height,
+          fireworksTime: state.worldTime,
         });
       }
       else if (player.layer === WINTER) {
@@ -1760,7 +1763,7 @@ export async function start() {
         if (guideLine) companionBubble.show(guideLine, time, summerSpeechDuration(guideLine), "summer");
         if (nightSpeech.size) {
           for (const [kind, until] of nightSpeech) {
-            if (time > until) {
+            if (time > until || (!isNight(state.worldTime) && kind.startsWith("summer-firework-"))) {
               nightSpeech.delete(kind);
             } else if (!sceneInteraction && !lightingSpeech && !summerRunGuide.holdsSpeech &&
                 !pendingUpgradeDialogue && !companionBubble.isActive(time) && time >= summerDialogue.quietUntil &&
