@@ -584,8 +584,9 @@ export function createSummerIsland(batch) {
       updateSea(time, night, play?.look);
       if (play?.fireworksTime !== undefined && play.fireworksNight) nightWonders ??= createSummerNightWonders(root);
       nightWonders?.update(dt, play?.fireworksTime, play?.look?.moonDirection,
-        play?.fireworksPixels, time * 1000, play?.interactive ? play.emit : undefined);
-      fireworkSign.update(play?.fireworksTime !== undefined ? play.player : undefined, dt, night);
+        play?.fireworksPixels, time * 1000, play?.interactive ? play.emit : undefined, play?.summerDreamElapsed);
+      fireworkSign.update(play?.summerDreamElapsed === undefined && play?.fireworksTime !== undefined
+        ? play.player : undefined, dt, night);
       effects.setWaterGlow(0x5beeff, darkness);
       effects.update(time, dt, night, step, play?.camera);
       updateGrass(time);

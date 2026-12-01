@@ -47,7 +47,7 @@ import { GATHERING, MATERIALS, advanceGatheringCycle, collectMaterial, materialC
 import { nearbyConstruction, prepareConstruction, recipeStatus } from "./construction.js";
 import { facilityGeometry } from "./construction-sites.js";
 import { createAuroraSchedule } from "./winter-aurora.js";
-import { DAY_LENGTH, advanceCycle, isNight, nightBlend } from "./day-night.js";
+import { DAY_LENGTH, NIGHT_LENGTH, TRANSITION_SECONDS, advanceCycle, isNight, nightBlend, normalizeWorldTime } from "./day-night.js";
 import { createMoonlight } from "./moonlight.js";
 
 const canvas = document.querySelector("#view");
@@ -167,7 +167,7 @@ export async function start() {
   const dreamEye = new THREE.Vector3();
   const dreamFocus = new THREE.Vector3();
   let dreamTransition, dreamBank, dreamRide, dreamBubbleTiming, sampleDreamBubble, dreamFlight;
-  let flightLayer, flightClock;
+  let flightLayer, flightClock, summerDreamElapsed;
   const springHud = game.querySelectorAll(".top-bar, .minimap, .region");
   const speechElement = document.querySelector("#companion-bubble");
   const companionBubble = createCompanionBubble(speechElement);
@@ -1259,6 +1259,7 @@ export async function start() {
 
   function showFlightLayer(layer) {
     flightLayer = layer;
+    summerDreamElapsed = layer === SUMMER ? 0 : undefined;
     world.showLayer(layer ?? "ground");
     camera.far = layer === WINTER ? WINTER_VIEW_DISTANCE : layer === SUMMER ? SUMMER_VIEW_DISTANCE : 100;
     camera.updateProjectionMatrix();
@@ -1381,7 +1382,11 @@ export async function start() {
         dreamFlight.fade(1);
       }
       const winter = flightLayer === WINTER;
-      const viewTime = winter ? DAY_LENGTH + 60 : DAY_LENGTH * .38;
+      if (!winter && transition?.mode !== "enter") summerDreamElapsed += runningTime;
+      const summerTime = winter ? undefined : normalizeWorldTime(DAY_LENGTH + summerDreamElapsed);
+      // Start with the full night look while preserving the first night's full duration.
+      const viewTime = winter ? DAY_LENGTH + 60 : summerDreamElapsed < NIGHT_LENGTH
+        ? Math.max(summerTime, DAY_LENGTH + TRANSITION_SECONDS) : summerTime;
       moonlight.update(viewTime, flightLayer, camera, dt);
       const flightPose = { x: avatar.root.position.x, y: avatar.root.position.y, z: avatar.root.position.z,
         layer: flightLayer, grounded: false };
@@ -1390,9 +1395,11 @@ export async function start() {
         world.winter.update(flightPose, camera, dt, 1);
         world.winter.takeWhaleCue();
       } else {
-        world.updateSummer(performance.now() / 1000, 0, dt, undefined, {
+        world.updateSummer(performance.now() / 1000, nightBlend(viewTime), dt, undefined, {
           player: flightPose, camera, facing: avatar.root.rotation.y, interactive: false, bubbleClock: dt,
           look: moonlight.summerLook,
+          fireworksTime: summerTime, fireworksNight: isNight(summerTime), fireworksPixels: canvas.height,
+          summerDreamElapsed,
         });
       }
     } else {

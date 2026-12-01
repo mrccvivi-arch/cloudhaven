@@ -274,11 +274,11 @@ const fireworkCue = Object.fromEntries(["soon", "dusk", "burst", "peak", "end"].
 export function createSummerShowSchedule(random = Math.random) {
   let slots = [], seen = new Set(), lastPhase, attached = false, rotation = -1;
   let lastTime, prior;
-  function prepare(worldTime) {
-    const phase = worldTime - DAY_LENGTH;
+  function prepare(phase, openingNight) {
     if (prior === undefined) prior = chooseSummerShow(random);
     else prior = chooseSummerShow(random, prior);
-    slots = [{ mode: "miracle", start: 8, duration: 26 },
+    slots = openingNight ? [{ mode: "miracle", start: 1.5, duration: showLength.miracle }] :
+      [{ mode: "miracle", start: 8, duration: 26 },
       { mode: prior, start: 45, duration: Math.min(20, showLength[prior]) },
       { mode: "miracle", start: 80, duration: 26 }];
     seen = new Set();
@@ -286,7 +286,7 @@ export function createSummerShowSchedule(random = Math.random) {
     lastPhase = phase;
   }
   return {
-    sample(worldTime, now, emit) {
+    sample(worldTime, now, emit, openingNight = false) {
       if (!(worldTime >= DAY_LENGTH && worldTime < CYCLE_LENGTH)) {
         lastPhase = undefined;
         attached = false;
@@ -294,11 +294,11 @@ export function createSummerShowSchedule(random = Math.random) {
         return;
       }
       const phase = worldTime - DAY_LENGTH;
-      if (lastPhase === undefined || phase + .1 < lastPhase || now - lastTime >= CYCLE_LENGTH * 1000) prepare(worldTime);
+      if (lastPhase === undefined || phase + .1 < lastPhase || now - lastTime >= CYCLE_LENGTH * 1000) prepare(phase, openingNight);
       lastPhase = phase;
       lastTime = now;
       const inside = slot => phase >= slot.start && phase < slot.start + slot.duration;
-      if (!attached && phase >= 8 && !slots.some(inside)) {
+      if (!openingNight && !attached && phase >= 8 && !slots.some(inside)) {
         const delay = phase > NIGHT_LENGTH - 10 ? Math.min(1.15, (NIGHT_LENGTH - phase) * .16) : lerp(3, 5, random());
         const start = phase + delay;
         const end = slots.find(slot => slot.mode === "miracle" && slot.start >= phase)?.start ?? NIGHT_LENGTH;
@@ -401,7 +401,7 @@ export function createSummerNightWonders(parent, random = Math.random) {
     },
   }, true);
   const schedule = createSummerShowSchedule(random);
-  let age, active, current, moonSite, galaxySite;
+  let age, active, current, moonSite, galaxySite, dreamSchedule;
 
   function clearParticles() {
     particles.begin();
@@ -460,8 +460,11 @@ export function createSummerNightWonders(parent, random = Math.random) {
   }
 
   return {
-    update(dt, worldTime, moonDirection, screenPixels, now, emit) {
-      const slot = schedule.sample(worldTime, now, emit);
+    update(dt, worldTime, moonDirection, screenPixels, now, emit, dreamElapsed) {
+      const slot = dreamElapsed === undefined
+        ? schedule.sample(worldTime, now, emit)
+        : (dreamSchedule ??= createSummerShowSchedule(random)).sample(
+          worldTime, dreamElapsed * 1000, undefined, dreamElapsed < NIGHT_LENGTH);
       if (!slot || !moonDirection) {
         if (current) clearParticles();
         current = undefined;
@@ -492,6 +495,7 @@ export function createSummerNightWonders(parent, random = Math.random) {
     clear() {
       current = undefined;
       schedule.leave();
+      dreamSchedule = undefined;
       clearParticles();
     },
   };
