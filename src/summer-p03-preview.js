@@ -19,6 +19,8 @@ const cues = [
   [10.85, "petal", 6, 106, 68, -109, 16], [11.30, "sphere", 1, 43, 69, -110, 18],
 ];
 
+export const firstP03Burst = cues[0][0];
+
 export function createP03Track(batch, timeline = cues) {
   const tint = new THREE.Color();
   let seed = 217431;

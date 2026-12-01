@@ -303,7 +303,7 @@ export function createLivingDialogue({ storage, random = Math.random, wallTime =
       if (!choices.length) return true;
       const text = choices[Math.floor(random() * choices.length)];
       lastSituationLine[feature] = text;
-      show(text, time, "ambient");
+      show(text, time, situation.source ?? "ambient", situation.duration);
       recordAutomatic({ text, feature }, now, currentTime(now).date);
       return true;
     },

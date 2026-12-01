@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { createSummerWonderAtmosphere, summerFireworkPalette } from "./summer-wonder-atmosphere.js";
 import { DAY_LENGTH, NIGHT_LENGTH, CYCLE_LENGTH } from "./day-night.js";
-import { createP03Track } from "./summer-p03-preview.js";
+import { createP03Track, firstP03Burst } from "./summer-p03-preview.js";
 import { summerHaloMap } from "./summer-glow.js";
 import { chooseMoonFirework, summerFireworkPlacement, summerMiracleGalaxy } from "./summer-firework-view.js";
 
@@ -468,6 +468,13 @@ export function createSummerNightWonders(parent, random = Math.random) {
       fireworks.begin(Math.max(0, particleBudget - particles.count));
       tracks[active](age, active === "summer" ? (slow ? 165 : 245) : (slow ? 118 : 182), slow ? 6.6 : 8.1);
       fireworks.flush();
+      // The colored rockets have a lead-in; the moon and galaxy open with their first visible particles.
+      const bloomAge = active === "summer" ? firstP03Burst : 0;
+      const blooming = active === "summer" ? age >= bloomAge && fireworks.count > 0 : particles.count > 0;
+      if (dreamElapsed === undefined && slot.start === 0 && !slot.bloomAnnounced &&
+          age <= bloomAge + 1.1 && blooming) {
+        slot.bloomAnnounced = emit?.("summer-firework-first-bloom");
+      }
     },
     clear() {
       current = undefined;

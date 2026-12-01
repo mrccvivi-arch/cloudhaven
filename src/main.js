@@ -40,7 +40,7 @@ import { createSummerWeather } from "./summer-weather.js";
 import { atFireworkLookout, createFireworkView } from "./summer-firework-view.js";
 import { createSummerRun } from "./summer-run.js";
 import { FOREST_RETURN, SUMMER, SUMMER_ENTRY, SUMMER_NAME, SUMMER_VIEW_DISTANCE, TOWER_EXIT,
-  canReturnFromTower, coastDistance, onIslandRainbowDeck, summerSurface } from "./summer-layout.js";
+  canReturnFromTower, coastDistance, onIslandRainbowDeck, onPierDeck, summerSurface } from "./summer-layout.js";
 import { createMinimap } from "./minimap.js";
 import { MOVE_SPEED, floorAt, jump, movePlayer, spawnPlayer } from "./motion.js";
 import { loadGame, readSave, saveGame } from "./save.js";
@@ -259,7 +259,8 @@ export async function start() {
   const livingDialogue = createLivingDialogue({
     storage: () => localStorage,
     canSee: canSeeMoon,
-    show: (line, time, source) => companionBubble.show(line, time, Math.min(5000, 3800 + line.length * 48), source),
+    show: (line, time, source, duration = Math.min(5000, 3800 + line.length * 48)) =>
+      companionBubble.show(line, time, duration, source),
   });
   const rig = createCameraRig(camera, state.cameraYaw, state.cameraDistance);
   let cloudTime = 0;
@@ -270,6 +271,7 @@ export async function start() {
   const summerDialogue = createSummerDialogue();
   const towerReturn = createTowerReturn();
   const nightSpeech = new Map();
+  const firstBloomCue = "summer-firework-first-bloom";
   let lightingSpeech = false;
   const summerRunGuide = createSummerRunGuide();
   const summerSkyDialogue = createSummerSkyDialogue();
@@ -1074,6 +1076,7 @@ export async function start() {
       fireworkView.stop();
       summerRunGuide.leave();
       companionBubble.dismiss("summer");
+      companionBubble.dismiss(firstBloomCue);
     }
     hideIntroduction();
     companionBubble.dismiss("ambient");
@@ -1641,7 +1644,10 @@ export async function start() {
       updateCharge(charging, elapsed);
       const emitSummer = (situation) => {
         if (situation === "summer-bubble-meet") summerGreetingUntil = time + 4000;
-        else if (Object.hasOwn(SUMMER_NIGHT_DIALOGUE, situation) || Object.hasOwn(SUMMER_WEATHER_DIALOGUE, situation)) {
+        else if (situation === firstBloomCue) {
+          if (!onPierDeck(player)) nightSpeech.set(situation, Infinity);
+          return true;
+        } else if (Object.hasOwn(SUMMER_NIGHT_DIALOGUE, situation) || Object.hasOwn(SUMMER_WEATHER_DIALOGUE, situation)) {
           const limit = situation === "summer-meteor-sighted" ? 650 : 8500;
           if (!nightSpeech.has(situation)) nightSpeech.set(situation, time + limit);
           return true;
@@ -1653,6 +1659,7 @@ export async function start() {
         inviteSpoken = lookoutSpoken = false;
         inviteAt = isNight(state.worldTime) ? DAY_LENGTH + 3 + Math.random() * 10 : undefined;
         nightSpeech.delete("summer-firework-invite");
+        nightSpeech.delete(firstBloomCue);
         nightSpeech.delete("summer-firework-lookout");
       }
       previousFireworkTime = state.worldTime;
@@ -1839,17 +1846,19 @@ export async function start() {
         if (nightSpeech.size) {
           const lookout = "summer-firework-lookout";
           const cues = nightSpeech.has(lookout) && atFireworkLookout(player)
-            ? [[lookout, nightSpeech.get(lookout)], ...nightSpeech] : nightSpeech;
+            ? [[lookout, nightSpeech.get(lookout)], ...nightSpeech]
+            : nightSpeech.has(firstBloomCue) ? [[firstBloomCue, nightSpeech.get(firstBloomCue)], ...nightSpeech] : nightSpeech;
           for (const [kind, until] of cues) {
             const viewing = viewingCues.has(kind);
-            if (time > until || (viewing && !fireworkView.active) ||
+            const firstBloom = kind === firstBloomCue;
+            if (time > until || (firstBloom && onPierDeck(player)) || (viewing && !fireworkView.active) ||
                 (!isNight(state.worldTime) && kind.startsWith("summer-firework-"))) {
               nightSpeech.delete(kind);
             } else if ((kind !== "summer-firework-lookout" || atFireworkLookout(player)) &&
                 !sceneInteraction && !lightingSpeech && !summerRunGuide.holdsSpeech &&
                 !pendingUpgradeDialogue && !companionBubble.isActive(time) &&
-                (viewing || kind === lookout || time >= summerDialogue.quietUntil) &&
-                livingDialogue.summerSituation(kind, time, { explicit: viewing || kind === lookout, avoid: summerDialogue.lastLine })) {
+                (firstBloom || viewing || kind === lookout || time >= summerDialogue.quietUntil) &&
+                livingDialogue.summerSituation(kind, time, { explicit: firstBloom || viewing || kind === lookout, avoid: summerDialogue.lastLine })) {
               nightSpeech.delete(kind);
               if (kind === "summer-firework-invite") inviteSpoken = true;
               if (kind === "summer-firework-lookout") lookoutSpoken = true;

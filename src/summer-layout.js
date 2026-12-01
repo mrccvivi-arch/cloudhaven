@@ -245,6 +245,12 @@ function onPier(x, z, margin = 0) {
   return along >= Math.min(0, margin) && along <= PIER.length - margin && Math.abs(across) <= pierWidth(along) / 2 - margin;
 }
 
+export function onPierDeck(player) {
+  if (player.layer !== SUMMER || !onPier(player.x, player.z)) return false;
+  const { along } = pierLocal(player.x, player.z);
+  return player.y >= pierHeight(along) - .22;
+}
+
 export const PIER_SUPPORTS = Array.from({ length: 9 }, (_, i) => 3 + i * 2.9).flatMap((along) =>
   [-1, 1].map((side) => ({ ...pierPoint(side * (pierWidth(along) / 2 - .19), along), along })));
 
