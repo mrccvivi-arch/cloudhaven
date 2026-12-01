@@ -1,3 +1,4 @@
+import { createDreamFlightEvents } from "./dream-flight-events.js";
 import * as THREE from "three";
 import { BODY_RADIUS } from "./cotton-candy.js";
 import { islandHeight, PIER, pierHeight, pierLocal, pierWidth, SUMMER, SUMMER_WATER, TOWER, TOWER_LANDING } from "./summer-layout.js";
@@ -84,14 +85,22 @@ export function createDreamFlight() {
     vertexColors: true, side: THREE.DoubleSide, roughness: .94,
     emissive: 0xffe4f2, emissiveIntensity: .20,
   });
-  root.add(new THREE.Mesh(geometry, paper));
+  const paperMesh = new THREE.Mesh(geometry, paper);
+  root.add(paperMesh);
+  const events = createDreamFlightEvents(root, paperMesh);
 
   const target = new THREE.Vector3(), direction = new THREE.Vector3(), ahead = new THREE.Vector3();
   const seat = new THREE.Vector3(0, .205, .15);
   const viewRay = new THREE.Vector3();
   let route, layer, time, yaw, orbit, pitch, viewOrbit, viewPitch, distance, clearDistance;
+  function samplePath(seconds, position, tangent) {
+    const progress = ((time + seconds) / route.duration) % 1;
+    route.curve.getPointAt(progress, position);
+    route.curve.getTangentAt(progress, tangent);
+  }
+
   return {
-    root,
+    root, events,
     start(destination) {
       layer = destination;
       route = dreamFlightRoute(layer);
@@ -104,6 +113,7 @@ export function createDreamFlight() {
       paper.depthWrite = true;
     },
     stop() {
+      events.stop();
       root.removeFromParent();
       route = undefined;
     },
@@ -113,11 +123,12 @@ export function createDreamFlight() {
     },
     zoom(amount) { distance = THREE.MathUtils.clamp(distance * Math.exp(amount), 9, 17); },
     fade(opacity) {
+      opacity = events.present(opacity);
       paper.transparent = opacity < 1;
       paper.depthWrite = opacity >= 1;
       paper.opacity = opacity;
     },
-    update(dt, camera, avatar, speed = 1) {
+    update(dt, camera, avatar, speed = 1, active = false) {
       time += dt * speed;
       const u = (time / route.duration) % 1;
       route.curve.getPointAt(u, root.position);
@@ -128,6 +139,7 @@ export function createDreamFlight() {
       root.rotation.set(Math.asin(direction.y), heading, THREE.MathUtils.clamp(-turn * .52, -.23, .23), "YXZ");
       avatar.position.copy(seat).applyQuaternion(root.quaternion).add(root.position);
       avatar.quaternion.copy(root.quaternion);
+      const finished = active && events.update(dt, samplePath);
       const preferred = heading + .62;
       yaw ??= preferred;
       const delta = preferred - yaw;
@@ -143,6 +155,8 @@ export function createDreamFlight() {
       clearDistance = Math.min(limit, THREE.MathUtils.lerp(clearDistance, limit, 1 - Math.exp(-dt * 7)));
       camera.position.copy(target).addScaledVector(viewRay, clearDistance);
       camera.lookAt(target);
+      avatar.position.y += events.seatLift;
+      return finished;
     },
   };
 }

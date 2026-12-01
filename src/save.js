@@ -59,6 +59,7 @@ export function readSave(raw) {
     (typeof raw?.affection?.lastGinkgoDialogueId === "string" && /^ginkgo-\d+$/.test(raw.affection.lastGinkgoDialogueId)));
   return {
     version: 1, pose, checkpoint,
+    dreamButterflyCompletions: raw?.dreamButterflyCompletions === 2 ? 2 : raw?.dreamButterflyCompletions === 1 ? 1 : 0,
     lastFlightDream: [SUMMER, WINTER].includes(raw?.lastFlightDream) ? raw.lastFlightDream : undefined,
     winterAurora: readWinterAurora(raw?.winterAurora),
     winterDiscovery: readWinterDiscovery(raw?.winterDiscovery),

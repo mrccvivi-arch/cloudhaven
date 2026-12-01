@@ -1250,6 +1250,7 @@ export async function start() {
   function beginWake() {
     if (paused() || !flightLayer) return;
     lockDream("wake");
+    dreamFlight.events.suspend();
     scene.add(dreamRide.root);
   }
 
@@ -1313,6 +1314,7 @@ export async function start() {
     if (travel.done) {
       dreamRide.reset();
       if (enter) {
+        dreamFlight.events.start(scene, flightLayer, state.dreamButterflyCompletions);
         state.lastFlightDream = flightLayer;
         save();
       } else {
@@ -1359,6 +1361,7 @@ export async function start() {
     if (dreamTransition) animateDream(Math.min(.25, runningTime));
     const transition = dreamTransition;
     wakeButton.hidden = Boolean(transition) || !flightLayer;
+    let completedButterfly = false;
     if (flightLayer) {
       flightClock += dt;
       avatar.update(dt, false, true, 0, 1);
@@ -1366,7 +1369,7 @@ export async function start() {
       const waking = transition?.mode === "wake";
       const travel = transition?.travel;
       const speed = !transition ? 1 : waking ? 1 - travel.rise : travel.descent;
-      dreamFlight.update(dt, camera, avatar.root, speed);
+      completedButterfly = dreamFlight.update(dt, camera, avatar.root, speed, !transition);
       if (travel) {
         const lift = waking ? travel.lift : travel.lift * (1 - dreamEase((transition.time - 8.4) / 1.5));
         avatar.root.position.y += lift;
@@ -1398,6 +1401,10 @@ export async function start() {
     }
     if (transition?.travel) dreamRide.render(renderer, scene, camera, avatar.root, transition.travel.fog);
     else renderer.render(scene, camera);
+    if (completedButterfly && state.dreamButterflyCompletions < 2) {
+      state.dreamButterflyCompletions++;
+      save();
+    }
   }
 
   function tick(time) {

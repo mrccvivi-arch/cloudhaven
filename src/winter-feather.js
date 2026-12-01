@@ -74,9 +74,8 @@ function bladeGeometry(filaments) {
   return geometry;
 }
 
-function makeFeather() {
-  const root = new THREE.Group(), feather = new THREE.Group();
-  root.add(feather);
+export function createFeatherModel() {
+  const feather = new THREE.Group();
   const filament = new THREE.MeshStandardMaterial({
     vertexColors: true, side: THREE.DoubleSide, metalness: .10, roughness: .48,
     emissive: 0x9a6c33, emissiveIntensity: .32,
@@ -98,6 +97,12 @@ function makeFeather() {
   const shaft = new THREE.CatmullRomCurve3(Array.from({ length: 12 }, (_, i) => bladePoint(i / 11, 1, 0)));
   feather.add(new THREE.Mesh(new THREE.TubeGeometry(shaft, 18, .008, 5, false),
     new THREE.MeshStandardMaterial({ color: 0xffedc2, roughness: .48, metalness: .07, emissive: 0xae7336, emissiveIntensity: .62 })));
+  return feather;
+}
+
+function makeFeather() {
+  const root = new THREE.Group(), feather = createFeatherModel();
+  root.add(feather);
   const hit = new THREE.Mesh(new THREE.SphereGeometry(.48, 9, 6), new THREE.MeshBasicMaterial({ visible: false }));
   root.add(hit);
 
