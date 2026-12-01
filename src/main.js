@@ -1,3 +1,4 @@
+import { createDreamFlightDialogue } from "./dream-flight-dialogue.js";
 import { createWinterWhaleVoice } from "./winter-whale-voice.js";
 import { bindAltarInteraction, createAltarDialogue } from "./energy-altar.js";
 import { WINTER, WINTER_ENTRY, WINTER_NAME, WINTER_RETURN, WINTER_VIEW_DISTANCE, winterCanopy } from "./winter-layout.js";
@@ -172,6 +173,7 @@ export async function start() {
   const springHud = game.querySelectorAll(".top-bar, .minimap, .region");
   const speechElement = document.querySelector("#companion-bubble");
   const companionBubble = createCompanionBubble(speechElement);
+  const dreamDialogue = createDreamFlightDialogue(companionBubble);
   const materialPrompt = createMaterialPrompt(document.querySelector("#material-prompt"), speechElement, interactButton);
   const gatheringDialogue = createGatheringDialogue(state);
   const firstMeeting = createFirstMeeting(state);
@@ -1224,6 +1226,7 @@ export async function start() {
   const updateAurora = createAuroraSchedule();
 
   function lockDream(mode) {
+    dreamDialogue.clear();
     dreamTransition = { mode, time: 0, eye: camera.position.clone(), orientation: camera.quaternion.clone(),
       orbit: camera.position.clone().sub(avatar.root.position), heading: avatar.root.rotation.y,
       offset: new THREE.Vector3() };
@@ -1294,6 +1297,7 @@ export async function start() {
       avatar.setSpringRim(0);
     } else {
       dreamFlight?.stop();
+      dreamDialogue.clear();
       flightClock = undefined;
       avatar.root.rotation.set(0, dreamBank.heading, 0);
       updateAvatar(false, 0);
@@ -1336,6 +1340,7 @@ export async function start() {
       dreamRide.reset();
       if (enter) {
         dreamFlight.events.start(scene, flightLayer, state.dreamButterflyCompletions);
+        dreamDialogue.start();
         state.lastFlightDream = flightLayer;
         save();
       } else {
@@ -1426,6 +1431,7 @@ export async function start() {
       updateAvatar(false, dt, transition?.sitting);
       if (transition?.travel) avatar.root.position.add(transition.offset);
     }
+    if (flightLayer && !transition) dreamDialogue.update(runningTime, completedButterfly, avatar.root, camera);
     if (transition?.travel) dreamRide.render(renderer, scene, camera, avatar.root, transition.travel.fog);
     else renderer.render(scene, camera);
     if (completedButterfly && state.dreamButterflyCompletions < 2) {

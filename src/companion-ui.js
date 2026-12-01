@@ -6,7 +6,7 @@ import { affectionLevel, LEVELS } from "./affection.js";
 const scenePriority = {
   "human-interaction": 2,
   altar: 4, "altar-idle": 3.5,
-  winter: 2,
+  winter: 2, "flight-dream": 2,
   "spring-entry": 3, "ginkgo-entry": 3,
   "spring-environment": 2, "spring-settled": 2, "ginkgo-listen": 2,
   "spring-touch": 1, "ginkgo-touch": 1,
@@ -47,7 +47,11 @@ export function createCompanionBubble(element) {
       return true;
     },
     dismiss(source) {
-      if (kind !== source) return;
+      if (source !== undefined && kind !== source) return;
+      if (source === undefined) {
+        element.hidden = true;
+        element.style.opacity = "";
+      }
       expires = 0;
       kind = undefined;
       element.classList.remove("introducing");
@@ -57,6 +61,7 @@ export function createCompanionBubble(element) {
         element.hidden = true;
         return;
       }
+      if (kind === "flight-dream") element.style.opacity = Math.min(1, (expires - time) / 650).toFixed(3);
       const anchored = canSee(avatar, camera);
       element.hidden = !anchored && (!scenePriority[kind] || !avatar.visible);
       if (element.hidden) return;
