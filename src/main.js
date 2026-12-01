@@ -1237,7 +1237,7 @@ export async function start() {
       dreamRide ??= bubble.createDreamBubbleRide();
       sampleDreamBubble = bubble.sampleDreamBubble;
       dreamBubbleTiming = { ...bubble.DREAM_BUBBLE_TRAVEL, height: bubble.DREAM_BUBBLE_HEIGHT };
-      pending.destination = flight.chooseDreamFlight();
+      pending.destination = flight.chooseDreamFlight(state.lastFlightDream);
       scene.add(dreamRide.root);
       pending.time = 0;
       pending.mode = "enter";
@@ -1311,7 +1311,10 @@ export async function start() {
     transition.travel = travel;
     if (travel.done) {
       dreamRide.reset();
-      if (!enter) {
+      if (enter) {
+        state.lastFlightDream = flightLayer;
+        save();
+      } else {
         avatar.root.rotation.y = dreamBank.heading;
         dreamBank = undefined;
       }

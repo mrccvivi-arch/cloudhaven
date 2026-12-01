@@ -4,12 +4,12 @@ import { SUMMER } from "./summer-layout.js";
 import { WINTER } from "./winter-layout.js";
 
 const routes = {
-  [SUMMER]: { duration: 74, points: [
+  [SUMMER]: { duration: 20, points: [
     [5, 7, 44], [27, 9, 42], [44, 6, 26], [51, 5, 3],
     [45, 17, -20], [33, 30, -39], [14, 43, -43], [-8, 40, -33],
     [-29, 26, -20], [-42, 19, 4], [-34, 13, 29], [-15, 9, 43],
   ] },
-  [WINTER]: { duration: 86, points: [
+  [WINTER]: { duration: 20, points: [
     [5, 15, 34], [31, 23, 17], [37, 34, -25], [16, 44, -61],
     [-26, 48, -79], [-70, 41, -66], [-94, 29, -33], [-90, 18, 15],
     [-66, 14, 50], [-33, 15, 62], [-9, 16, 54],
@@ -19,11 +19,13 @@ const routes = {
 export function dreamFlightRoute(layer) {
   const { points, duration } = routes[layer];
   const curve = new THREE.CatmullRomCurve3(points.map(point => new THREE.Vector3(...point)), true);
-  curve.arcLengthDivisions = 640;
+  curve.arcLengthDivisions = 4096;
   return { curve, duration };
 }
 
-export function chooseDreamFlight(random = Math.random) {
+export function chooseDreamFlight(lastDream, random = Math.random) {
+  if (lastDream === SUMMER) return WINTER;
+  if (lastDream === WINTER) return SUMMER;
   return random() < .5 ? SUMMER : WINTER;
 }
 
@@ -101,7 +103,7 @@ export function createDreamFlight() {
       }
       const preferred = heading + .62;
       const delta = preferred - yaw;
-      yaw += Math.atan2(Math.sin(delta), Math.cos(delta)) * (dt ? 1 - Math.exp(-dt * 2.8) : 1);
+      yaw += Math.atan2(Math.sin(delta), Math.cos(delta)) * (dt ? 1 - Math.exp(-dt * 4.6) : 1);
       target.copy(avatar.position).y += .90;
       const angle = yaw + orbit;
       const range = distance * Math.cos(pitch);
