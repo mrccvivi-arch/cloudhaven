@@ -83,6 +83,7 @@ const regionShow = document.querySelector("#region-show");
 const regionName = document.querySelector("#region-name");
 const destination = document.querySelector("#destination");
 const worldTime = document.querySelector("#world-time");
+const fireworksHint = document.querySelector("#summer-fireworks-hint");
 const moonlightHud = document.querySelector("#moonlight-hud");
 const energyBar = document.querySelector("#moonlight-energy");
 const energyPercent = document.querySelector("#moonlight-percent");
@@ -1127,8 +1128,16 @@ export async function start() {
   }
 
   function refreshInterface() {
+    const showFireworksHint = !practice && !dreamTransition && !flightLayer && player.layer === SUMMER;
+    if (fireworksHint.hidden === showFireworksHint) fireworksHint.hidden = !showFireworksHint;
     if (practice) return;
     const night = isNight(state.worldTime);
+    if (showFireworksHint) {
+      const remaining = Math.ceil(DAY_LENGTH - state.worldTime);
+      const label = night ? "✧ 夏夜烟花 · 正在绽放" :
+        `✧ 距夏夜烟花 ${String(Math.floor(remaining / 60)).padStart(2, "0")}:${String(remaining % 60).padStart(2, "0")}`;
+      if (fireworksHint.textContent !== label) fireworksHint.textContent = label;
+    }
     const phase = night ? "night" : "day";
     const energy = Math.round(state.moonlightEnergy);
     if (worldTime.dataset.phase !== phase) {
@@ -1235,6 +1244,7 @@ export async function start() {
   const updateAurora = createAuroraSchedule();
 
   function lockDream(mode) {
+    fireworksHint.hidden = true;
     dreamDialogue.clear();
     dreamTransition = { mode, time: 0, eye: camera.position.clone(), orientation: camera.quaternion.clone(),
       orbit: camera.position.clone().sub(avatar.root.position), heading: avatar.root.rotation.y,

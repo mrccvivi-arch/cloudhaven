@@ -162,6 +162,23 @@ button:active { filter: brightness(.94); }
 .region[data-mode="compact"] :is(.moonlight-meter label, #moonlight-energy) { display: none; }
 .region[data-mode="compact"] #moonlight-percent { min-width: 4ch; font-size: .82rem; font-weight: 700; }
 .region p { margin: 0; }
+.region .summer-fireworks-hint {
+  width: max-content;
+  max-width: 100%;
+  box-sizing: border-box;
+  margin: .24rem 0 0;
+  padding: .24rem .48rem;
+  border: 1px solid #fffbe6b8;
+  border-radius: .55rem;
+  background: rgba(255, 249, 230, .82);
+  color: #35483a;
+  font-size: .73rem;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.region[data-mode="hidden"] .summer-fireworks-hint { display: none; }
+.region[data-mode="expanded"] .summer-fireworks-hint { margin: 0 0 .28rem; }
 #region-name { font-size: 1.05rem; font-weight: 750; }
 #destination { margin-top: .18rem; color: #455e49; font-size: .78rem; line-height: 1.45; }
 .joystick {
