@@ -374,6 +374,34 @@ const accents = {
   ],
 };
 
+export function createPierFireworkReservation() {
+  let previousTime, previousAt, used = false, show;
+
+  function sync(worldTime, now) {
+    if (!Number.isFinite(worldTime)) return;
+    if (worldTime < previousTime || now - previousAt >= CYCLE_LENGTH * 1000) used = false;
+    previousTime = worldTime;
+    previousAt = now;
+  }
+
+  return {
+    request(worldTime, now, current, trackAge) {
+      sync(worldTime, now);
+      if (worldTime < DAY_LENGTH || worldTime >= CYCLE_LENGTH || !Number.isFinite(worldTime) || used || show ||
+          (current?.mode === "miracle" && trackAge <= 8)) return false;
+      used = true;
+      show = { mode: "miracle", start: now, duration: 30 };
+      return true;
+    },
+    sample(worldTime, now) {
+      sync(worldTime, now);
+      if (show && now - show.start >= show.duration * 1000) show = undefined;
+      return show;
+    },
+    leave() { show = undefined; },
+  };
+}
+
 export function createSummerNightWonders(parent, random = Math.random) {
   const group = new THREE.Group();
   group.name = "Summer night wonders";
@@ -409,7 +437,8 @@ export function createSummerNightWonders(parent, random = Math.random) {
     },
   }, true);
   const schedule = createSummerShowSchedule(random);
-  let age, active, current, moonSite, galaxySite, dreamSchedule;
+  const reservation = createPierFireworkReservation();
+  let age, active, current, extraActive = false, moonSite, galaxySite, dreamSchedule;
 
   function clearParticles() {
     particles.begin();
@@ -469,11 +498,16 @@ export function createSummerNightWonders(parent, random = Math.random) {
 
   return {
     get active() { return Boolean(current); },
-    update(dt, worldTime, moonDirection, screenPixels, now, emit, dreamElapsed) {
-      const slot = dreamElapsed === undefined
-        ? schedule.sample(worldTime, now, emit)
+    get extraActive() { return extraActive; },
+    requestPierShow(worldTime, now) { return reservation.request(worldTime, now, current, age); },
+    update(dt, worldTime, moonDirection, screenPixels, now, emit, dreamElapsed, watching = false) {
+      const reserved = dreamElapsed === undefined ? reservation.sample(worldTime, now) : undefined;
+      const regular = dreamElapsed === undefined
+        ? schedule.sample(worldTime, now, reserved ? undefined : emit)
         : (dreamSchedule ??= createSummerShowSchedule(random)).sample(
           worldTime, dreamElapsed * 1000, undefined, dreamElapsed < NIGHT_LENGTH);
+      const slot = reserved ?? regular;
+      extraActive = Boolean(reserved);
       if (!slot || !moonDirection) {
         if (current) clearParticles();
         current = undefined;
@@ -486,7 +520,12 @@ export function createSummerNightWonders(parent, random = Math.random) {
         galaxySite = active === "miracle" ? summerMiracleGalaxy : [84, -39];
       }
       const trackStart = slot.tail ? 16 : 0;
-      age = lerp(trackStart, showLength[active], (worldTime - DAY_LENGTH - slot.start) / slot.duration);
+      const progress = (reserved ? (now - slot.start) / 1000 : worldTime - DAY_LENGTH - slot.start) / slot.duration;
+      age = lerp(trackStart, showLength[active], progress);
+      if (reserved && !reserved.announced) reserved.announced = emit?.("summer-firework-reserved");
+      if (watching && active === "miracle" && age >= 13 && age < 22 && !slot.watchPeak) {
+        slot.watchPeak = emit?.("summer-firework-watch-peak");
+      }
       if (screenPixels) {
         particles.resize(screenPixels);
         fireworks.resize(screenPixels);
@@ -505,6 +544,8 @@ export function createSummerNightWonders(parent, random = Math.random) {
     clear() {
       current = undefined;
       schedule.leave();
+      reservation.leave();
+      extraActive = false;
       dreamSchedule = undefined;
       clearParticles();
     },

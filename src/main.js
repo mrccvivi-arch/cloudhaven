@@ -275,6 +275,7 @@ export async function start() {
   const summerRun = createSummerRun();
   const fireworkView = createFireworkView();
   const fireworkSpot = { id: "watch-fireworks", label: "一起看烟花吧" };
+  const viewingCues = new Set(["summer-firework-ready", "summer-firework-reserved", "summer-firework-watch-peak"]);
   let inviteSpoken = false, lookoutSpoken = false, inviteAt, previousFireworkTime, previousFireworkFrame;
   const summerWeather = createSummerWeather();
   let buildSite;
@@ -624,8 +625,11 @@ export async function start() {
 
   const actions = {
     "watch-fireworks"() {
-      if (!atFireworkLookout(player) || !world.summerFireworksActive) return false;
+      if (!atFireworkLookout(player) || !isNight(state.worldTime)) return false;
+      const now = performance.now();
       fireworkView.start(player, camera, moonlight.summerLook.moonDirection);
+      world.requestSummerPierShow(state.worldTime, now);
+      nightSpeech.set("summer-firework-ready", now + 6500);
     },
     "daily-world"() {
       controls.clear();
@@ -742,7 +746,7 @@ export async function start() {
   }
 
   function interactionTarget() {
-    if (!fireworkView.active && atFireworkLookout(player) && world?.summerFireworksActive) return fireworkSpot;
+    if (!fireworkView.active && atFireworkLookout(player) && isNight(state.worldTime)) return fireworkSpot;
     return availableSpot(player) ?? nearbyConstruction(player, state);
   }
 
@@ -850,6 +854,12 @@ export async function start() {
     const rect = canvas.getBoundingClientRect();
     pointer.set(2 * (x - rect.left) / rect.width - 1, 1 - 2 * (y - rect.top) / rect.height);
     ray.setFromCamera(pointer, camera);
+    const fireworkMarker = world.summerFireworkMarker;
+    if (!fireworkView.active && isNight(state.worldTime) && atFireworkLookout(player) &&
+        fireworkMarker?.visible && ray.intersectObject(fireworkMarker).length) {
+      activate(fireworkSpot);
+      return;
+    }
     if (player.layer === "ground" && player.grounded) {
       const now = Date.now();
       const hit = world.materials.pick(ray, player, state, now);
@@ -1176,7 +1186,7 @@ export async function start() {
       }
     },
     onLook(dx, dy) {
-      fireworkView.stop();
+      if (fireworkView.active) { fireworkView.look(dx, dy); return; }
       if (flightLayer) { dreamFlight.look(dx, dy); return; }
       if (inForgotten) forgotten.look(dx,dy);
       else {rig.look(dx,dy);dirty=true;}
@@ -1490,7 +1500,7 @@ export async function start() {
     const moveInput = Math.hypot(horizontal, vertical);
     const wantsMovement = !movementPaused && moveInput > .08;
     if (fireworkView.active && (wantsMovement || movementPaused || !atFireworkLookout(player) ||
-        !isNight(state.worldTime))) fireworkView.stop();
+        (!isNight(state.worldTime) && !world.reservedSummerFireworks))) fireworkView.stop();
     const resting = springSeat.active;
     if (resting && wantsMovement) springSeat.stand();
     const moving = wantsMovement && !resting;
@@ -1651,6 +1661,7 @@ export async function start() {
           fireworksPixels: canvas.height,
           fireworksTime: state.worldTime,
           lookoutMarker: interactive && !fireworkView.active,
+          watchingFireworks: fireworkView.active,
         });
       }
       else if (player.layer === WINTER) {
@@ -1804,7 +1815,7 @@ export async function start() {
           if (!inviteSpoken && state.worldTime >= inviteAt && state.worldTime < CYCLE_LENGTH - 8) {
             if (!nightSpeech.has("summer-firework-invite")) nightSpeech.set("summer-firework-invite", Infinity);
           }
-          if (!lookoutSpoken && world.summerFireworksActive && atFireworkLookout(player)) {
+          if (!lookoutSpoken && isNight(state.worldTime) && atFireworkLookout(player)) {
             if (!nightSpeech.has("summer-firework-lookout")) nightSpeech.set("summer-firework-lookout", Infinity);
           }
         }
@@ -1821,12 +1832,16 @@ export async function start() {
           const cues = nightSpeech.has(lookout) && atFireworkLookout(player)
             ? [[lookout, nightSpeech.get(lookout)], ...nightSpeech] : nightSpeech;
           for (const [kind, until] of cues) {
-            if (time > until || (!isNight(state.worldTime) && kind.startsWith("summer-firework-"))) {
+            const viewing = viewingCues.has(kind);
+            const reservedViewing = viewing && fireworkView.active && world.reservedSummerFireworks;
+            if (time > until || (viewing && !fireworkView.active) ||
+                (!isNight(state.worldTime) && kind.startsWith("summer-firework-") && !reservedViewing)) {
               nightSpeech.delete(kind);
             } else if ((kind !== "summer-firework-lookout" || atFireworkLookout(player)) &&
                 !sceneInteraction && !lightingSpeech && !summerRunGuide.holdsSpeech &&
-                !pendingUpgradeDialogue && !companionBubble.isActive(time) && time >= summerDialogue.quietUntil &&
-                livingDialogue.summerSituation(kind, time, { avoid: summerDialogue.lastLine })) {
+                !pendingUpgradeDialogue && !companionBubble.isActive(time) &&
+                (viewing || kind === lookout || time >= summerDialogue.quietUntil) &&
+                livingDialogue.summerSituation(kind, time, { explicit: viewing || kind === lookout, avoid: summerDialogue.lastLine })) {
               nightSpeech.delete(kind);
               if (kind === "summer-firework-invite") inviteSpoken = true;
               if (kind === "summer-firework-lookout") lookoutSpoken = true;

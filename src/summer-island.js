@@ -543,6 +543,12 @@ export function createSummerIsland(batch) {
   });
   return {
     root, occluders, effects, beacon,
+    get fireworkMarker() { return pierGuide.marker; },
+    get reservedFireworksActive() { return nightWonders?.extraActive ?? false; },
+    requestPierShow(worldTime, now) {
+      nightWonders ??= createSummerNightWonders(root);
+      return nightWonders.requestPierShow(worldTime, now);
+    },
     get fireworksActive() { return nightWonders?.active ?? false; },
     pause() {
       bubbles.reset();
@@ -552,7 +558,7 @@ export function createSummerIsland(batch) {
       weatherEffects.pause();
       nightWonders?.clear();
       fireworkSign.clear();
-      pierGuide(0, 0, false);
+      pierGuide.update(0, 0, false);
       ranInGlow = onLitPier = false;
     },
     update(time, night, dt = 0, step, play) {
@@ -593,11 +599,11 @@ export function createSummerIsland(batch) {
       updateSea(time, night, play?.look);
       if (play?.fireworksTime !== undefined && play.fireworksNight) nightWonders ??= createSummerNightWonders(root);
       nightWonders?.update(dt, play?.fireworksTime, play?.look?.moonDirection,
-        play?.fireworksPixels, time * 1000, play?.interactive ? play.emit : undefined, play?.summerDreamElapsed);
+        play?.fireworksPixels, time * 1000, play?.interactive ? play.emit : undefined, play?.summerDreamElapsed, play?.watchingFireworks);
       const exploring = play?.summerDreamElapsed === undefined && play?.fireworksTime !== undefined;
       const showing = exploring && nightWonders?.active;
-      pierGuide(time, exploring && play.fireworksNight ? play.fireworksTime - DAY_LENGTH : 0,
-        showing && play.lookoutMarker, play?.camera);
+      pierGuide.update(time, exploring && play.fireworksNight ? play.fireworksTime - DAY_LENGTH : 0,
+        exploring && play.fireworksNight && play.lookoutMarker, play?.camera);
       fireworkSign.update(exploring ? play.player : undefined, dt, night, showing);
       effects.setWaterGlow(0x5beeff, darkness);
       effects.update(time, dt, night, step, play?.camera);

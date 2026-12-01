@@ -43,7 +43,7 @@ export function createSummerPierGuide(parent) {
   ring.visible = false;
   parent.add(ring);
 
-  return (time, phase, visible, camera) => {
+  const update = (time, phase, visible, camera) => {
     const advance = THREE.MathUtils.smoothstep(phase, 0, 8) * (PIER.length + 3);
     caps.count = 0;
     for (let i = 0; i < lamps.length; i++) {
@@ -73,4 +73,5 @@ export function createSummerPierGuide(parent) {
       ring.material.opacity = .23 + breath * .19;
     }
   };
+  return { marker, update };
 }

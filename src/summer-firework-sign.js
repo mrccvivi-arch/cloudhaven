@@ -87,7 +87,7 @@ export function createSummerFireworkSign(parent) {
     ctx.font = '36px "Noto Sans CJK SC", sans-serif';
     for (const [line, y] of showing
       ? [["烟花已经开始啦。", 150], ["沿着亮起的栈桥走，", 233], ["就能找到属于我们的观赏位置。", 284]]
-      : [["每当夜幕降临，", 150], ["这里的天空就会开满烟花。", 202], ["不妨留下来，看看夏天的夜晚。", 284]]) {
+      : [["每当夜幕降临，", 135], ["这里的天空就会开满烟花。", 180], ["不妨留下来，看看夏天的夜晚。", 245], ["沿着栈桥走到尽头，回头看看小岛吧。", 302]]) {
       ctx.fillText(line, 360, y);
     }
   });

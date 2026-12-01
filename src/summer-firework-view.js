@@ -22,12 +22,18 @@ export function atFireworkLookout(player) {
 export function createFireworkView() {
   const eye = new THREE.Vector3(), aim = new THREE.Vector3();
   const startingEye = new THREE.Vector3(), startingRotation = new THREE.Quaternion();
-  const facing = new THREE.Vector3(), targetCamera = new THREE.PerspectiveCamera();
+  const facing = new THREE.Vector3(), drag = new THREE.Euler(0, 0, 0, "YXZ");
+  const dragRotation = new THREE.Quaternion(), targetCamera = new THREE.PerspectiveCamera();
   let active = false, progress, startingFov, targetFov;
   return {
     get active() { return active; },
     stop() { active = false; },
+    look(dx, dy) {
+      drag.y -= dx * .006;
+      drag.x = THREE.MathUtils.clamp(drag.x - dy * .005, -.96, .64);
+    },
     start(player, camera, moonDirection) {
+      drag.set(0, 0, 0);
       const { scale, lift, depth } = summerFireworkPlacement;
       const [mx, mz] = chooseMoonFirework(moonDirection);
       const [gx, gz] = summerMiracleGalaxy;
@@ -47,11 +53,12 @@ export function createFireworkView() {
       active = true;
     },
     update(camera, avatar, dt) {
-      progress = Math.min(1, progress + dt / 1.2);
+      progress = Math.min(1, progress + dt / 1.75);
       const blend = THREE.MathUtils.smoothstep(progress, 0, 1);
       camera.position.lerpVectors(startingEye, eye, blend);
       camera.position.y = Math.max(PIER.y + .38, camera.position.y);
-      camera.quaternion.slerpQuaternions(startingRotation, targetCamera.quaternion, blend);
+      dragRotation.setFromEuler(drag).premultiply(targetCamera.quaternion);
+      camera.quaternion.slerpQuaternions(startingRotation, dragRotation, blend);
       camera.fov = THREE.MathUtils.lerp(startingFov, targetFov, blend);
       camera.updateProjectionMatrix();
       const turn = Math.atan2(-facing.x, -facing.z) - avatar.rotation.y;
