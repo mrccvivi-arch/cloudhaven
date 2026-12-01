@@ -34,7 +34,7 @@ const clouds = {
     [-8, -13, -4, 110, 79, 1], [19, -14, -6, 115, 77, 0], [23, 16, -6, 87, 58, 6]],
 };
 
-export function createSummerWonderAtmosphere(parent, add) {
+export function createSummerWonderAtmosphere(parent, add, placement) {
   let state = 1337204;
   const random = () => ((state = (Math.imul(state, 1664525) + 1013904223) >>> 0) / 4294967296);
   const span = (low, high) => lerp(low, high, random());
@@ -58,8 +58,9 @@ export function createSummerWonderAtmosphere(parent, add) {
 
   function mist(index, x, y, z, w, h, shade, opacity, rotation) {
     const sprite = sprites[index];
-    sprite.position.set(x, y, z);
-    sprite.scale.set(w, h, 1);
+    const scale = placement?.scale ?? 1;
+    sprite.position.set(x * scale, y * scale + (placement?.lift ?? 0), z * scale + (placement?.depth ?? 0));
+    sprite.scale.set(w * scale, h * scale, 1);
     sprite.material.color.copy(summerFireworkPalette[shade]);
     sprite.material.opacity = opacity;
     sprite.material.rotation = rotation;

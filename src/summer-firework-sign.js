@@ -67,7 +67,7 @@ export function createSummerFireworkSign(parent) {
     sign.add(ornament);
   }
 
-  const text = labelTexture(720, 348, ctx => {
+  const messageTexture = (showing) => labelTexture(720, 348, ctx => {
     ctx.fillStyle = "#fff3dcd9";
     ctx.beginPath();
     ctx.moveTo(44, 9);
@@ -85,10 +85,13 @@ export function createSummerFireworkSign(parent) {
     ctx.font = '700 49px "Noto Sans CJK SC", sans-serif';
     ctx.fillText("夏夜之约", 360, 78);
     ctx.font = '36px "Noto Sans CJK SC", sans-serif';
-    ctx.fillText("每当夜幕降临，", 360, 150);
-    ctx.fillText("这里的天空就会开满烟花。", 360, 202);
-    ctx.fillText("不妨留下来，看看夏天的夜晚。", 360, 284);
+    for (const [line, y] of showing
+      ? [["烟花已经开始啦。", 150], ["沿着亮起的栈桥走，", 233], ["就能找到属于我们的观赏位置。", 284]]
+      : [["每当夜幕降临，", 150], ["这里的天空就会开满烟花。", 202], ["不妨留下来，看看夏天的夜晚。", 284]]) {
+      ctx.fillText(line, 360, y);
+    }
   });
+  const text = messageTexture(false), liveText = messageTexture(true);
   const message = new THREE.Sprite(new THREE.SpriteMaterial({
     map: text, transparent: true, depthWrite: false, opacity: 0,
   }));
@@ -99,7 +102,8 @@ export function createSummerFireworkSign(parent) {
   message.visible = false;
   sign.add(message);
   return {
-    update(player, dt, night) {
+    update(player, dt, night, showing) {
+      message.material.map = showing ? liveText : text;
       const near = player && Math.hypot(player.x - sign.position.x, player.z - sign.position.z) < 6.4 && Math.abs(player.y - sign.position.y) < 2.6;
       message.material.opacity = THREE.MathUtils.damp(message.material.opacity, near ? 1 : 0, 6.5, dt);
       message.visible = message.material.opacity > .016;

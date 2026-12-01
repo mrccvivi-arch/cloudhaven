@@ -3,22 +3,14 @@ import { createSummerWonderAtmosphere, summerFireworkPalette } from "./summer-wo
 import { DAY_LENGTH, NIGHT_LENGTH, CYCLE_LENGTH } from "./day-night.js";
 import { createP03Track } from "./summer-p03-preview.js";
 import { summerHaloMap } from "./summer-glow.js";
+import { chooseMoonFirework, summerFireworkPlacement, summerMiracleGalaxy } from "./summer-firework-view.js";
 
 const { lerp, smoothstep: ease } = THREE.MathUtils;
 const tau = Math.PI * 2;
 export const nightWonderDuration = { moon: 10, galaxy: 12 };
+export { chooseMoonFirework };
 
-export function chooseMoonFirework(moonDirection) {
-  const coasts = [[-63, -74], [26, -91], [-92, 19], [83, -53]];
-  const viewpoints = [[0, 0], [16, -23], [-8, 43], [-39, 0], [37, 1], [0, -40]];
-  return coasts.reduce((best, point) => separation(point) < separation(best) ? point : best);
-  function separation([x, z]) {
-    return Math.max(...viewpoints.map(([px, pz]) =>
-      ((x - px) * moonDirection.x + (z - pz) * moonDirection.z) / Math.hypot(x - px, z - pz)));
-  }
-}
-
-export function createNightWonderParticles(parent, capacity = 5200, reflections = 1, painterly = false, pixel = false) {
+export function createNightWonderParticles(parent, capacity = 5200, reflections = 1, painterly = false, pixel = false, placement) {
 
   const geometry = new THREE.BufferGeometry();
   const position = new THREE.BufferAttribute(new Float32Array(capacity * 3), 3).setUsage(THREE.DynamicDrawUsage);
@@ -88,6 +80,13 @@ export function createNightWonderParticles(parent, capacity = 5200, reflections 
   let count = 0, limit = capacity;
   function add(x, y, z, color, opacity, size, phase = 0) {
     if (opacity <= .004 || count >= limit || y < .11) return;
+    if (placement) {
+      x *= placement.scale;
+      // Launch points still meet the sea, even though the bursts are higher.
+      y = y * placement.scale + placement.lift * ease(y, 0, 30);
+      z = z * placement.scale + placement.depth;
+      size *= placement.scale;
+    }
     position.setXYZ(count, x, y, z);
     const c = color.isColor ? color : colors[color];
     tint.setXYZW(count, c.r, c.g, c.b, opacity);
@@ -99,8 +98,9 @@ export function createNightWonderParticles(parent, capacity = 5200, reflections 
   }
   function reflection(index, x, z, color, alpha, width, depth) {
     const light = glows[index];
-    light.position.set(x, .09, z);
-    light.scale.set(width, 1, depth);
+    const scale = placement?.scale ?? 1;
+    light.position.set(x * scale, .09, z * scale + (placement?.depth ?? 0));
+    light.scale.set(width * scale, 1, depth * scale);
     light.material.color.copy(color.isColor ? color : colors[color]);
     light.material.opacity = alpha;
     light.visible = alpha > .002;
@@ -277,10 +277,18 @@ export function createSummerShowSchedule(random = Math.random) {
   function prepare(phase, openingNight) {
     if (prior === undefined) prior = chooseSummerShow(random);
     else prior = chooseSummerShow(random, prior);
-    slots = openingNight ? [{ mode: "miracle", start: 1.5, duration: showLength.miracle }] :
-      [{ mode: "miracle", start: 8, duration: 26 },
-      { mode: prior, start: 45, duration: Math.min(20, showLength[prior]) },
-      { mode: "miracle", start: 80, duration: 26 }];
+    const nightSlot = (mode, start, end, tail = false) =>
+      ({ mode, start: start * NIGHT_LENGTH, duration: (end - start) * NIGHT_LENGTH, tail });
+    slots = [
+      ...(openingNight
+        ? [{ mode: "miracle", start: 1.5, duration: showLength.miracle }]
+        : [nightSlot("summer", .015, .095), nightSlot(prior, .105, .28)]),
+      nightSlot("miracle", .30, .517),
+      nightSlot("miracle", .535, .752),
+      nightSlot("summer", .77, .895),
+      nightSlot("summer", .902, .988, true),
+    ];
+    if (openingNight) slots.splice(1, 0, nightSlot("summer", .25, .29, true));
     seen = new Set();
     rotation++;
     lastPhase = phase;
@@ -301,7 +309,7 @@ export function createSummerShowSchedule(random = Math.random) {
       if (!openingNight && !attached && phase >= 8 && !slots.some(inside)) {
         const delay = phase > NIGHT_LENGTH - 10 ? Math.min(1.15, (NIGHT_LENGTH - phase) * .16) : lerp(3, 5, random());
         const start = phase + delay;
-        const end = slots.find(slot => slot.mode === "miracle" && slot.start >= phase)?.start ?? NIGHT_LENGTH;
+        const end = slots.find(slot => slot.start >= phase)?.start ?? NIGHT_LENGTH;
         const free = end - start;
         if (free >= (end === NIGHT_LENGTH ? 2.5 : 6)) {
           const duration = Math.min(free, 26);
@@ -370,10 +378,10 @@ export function createSummerNightWonders(parent, random = Math.random) {
   const group = new THREE.Group();
   group.name = "Summer night wonders";
   parent.add(group);
-  const particles = createNightWonderParticles(group, particleBudget, 2, true);
-  const fireworks = createNightWonderParticles(group, 4400, 0, false, true);
+  const particles = createNightWonderParticles(group, particleBudget, 2, true, false, summerFireworkPlacement);
+  const fireworks = createNightWonderParticles(group, 4400, 0, false, true, summerFireworkPlacement);
   const tracks = Object.fromEntries(showModes.map(([name]) => [name, createP03Track(fireworks, accents[name])]));
-  const atmosphere = createSummerWonderAtmosphere(group, particles.add);
+  const atmosphere = createSummerWonderAtmosphere(group, particles.add, summerFireworkPlacement);
   const mixedTint = new THREE.Color();
   const moonLift = 35, galaxyLift = 27;
   const warm = [0, 1, 3, 1, 4, 5, 4, 7, 2];
@@ -460,6 +468,7 @@ export function createSummerNightWonders(parent, random = Math.random) {
   }
 
   return {
+    get active() { return Boolean(current); },
     update(dt, worldTime, moonDirection, screenPixels, now, emit, dreamElapsed) {
       const slot = dreamElapsed === undefined
         ? schedule.sample(worldTime, now, emit)
@@ -474,9 +483,10 @@ export function createSummerNightWonders(parent, random = Math.random) {
         current = slot;
         active = slot.mode;
         moonSite = chooseMoonFirework(moonDirection);
-        galaxySite = active === "miracle" ? [78, -96] : [84, -39];
+        galaxySite = active === "miracle" ? summerMiracleGalaxy : [84, -39];
       }
-      age = (worldTime - DAY_LENGTH - slot.start) * showLength[active] / slot.duration;
+      const trackStart = slot.tail ? 16 : 0;
+      age = lerp(trackStart, showLength[active], (worldTime - DAY_LENGTH - slot.start) / slot.duration);
       if (screenPixels) {
         particles.resize(screenPixels);
         fireworks.resize(screenPixels);

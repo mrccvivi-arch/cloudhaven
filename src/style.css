@@ -1285,3 +1285,13 @@ button.altar-prompt.visible { pointer-events: auto; }
   left: auto;
   transform: none;
 }
+
+.minimap .minimap-fireworks {
+  pointer-events: none;
+  color: #fff2a8;
+  text-shadow: 0 0 5px #cf762f, 0 0 9px #a75a2f;
+  animation: summer-firework-map 2.8s ease-in-out infinite alternate;
+}
+.minimap .minimap-fireworks[hidden] { display: none; }
+@keyframes summer-firework-map { from { opacity: .52; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .minimap-fireworks { animation: none; } }

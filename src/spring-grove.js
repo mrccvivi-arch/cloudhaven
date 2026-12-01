@@ -777,6 +777,15 @@ function restGroundGlow(root, strength) {
 
 function restStoneGlow(root, accents, reduced) {
   const surfaceLight = { value: 0 };
+  const edgeLight = { value: 0 };
+  const petals = new THREE.InstancedMesh(petalGeometry(2), new THREE.MeshBasicMaterial({
+    color: 0xffbdcf, side: THREE.DoubleSide, transparent: true, opacity: .78, depthWrite: false,
+  }), reduced ? 5 : 8);
+  petals.name = "Spring viewing stone petals";
+  petals.userData.ignoreTouchOcclusion = true;
+  petals.frustumCulled = false;
+  petals.visible = false;
+  root.add(petals);
   const groundLight = { value: 0 };
   const moteLight = { value: 0 };
   const patch = restGroundGlow(root, groundLight);
@@ -826,9 +835,24 @@ function restStoneGlow(root, accents, reduced) {
   let occupied = false, changedAt = 0, from = 0, light = 0, rim = 0;
 
   return {
-    surfaceLight,
+    surfaceLight, edgeLight,
     get rim() { return rim; },
-    update(seated, time, night) {
+    update(seated, time, night, visible) {
+      edgeLight.value = visible ? .21 * Math.max(0, Math.sin(time * .78)) ** 5 : 0;
+      petals.visible = visible;
+      if (visible) {
+        for (let i = 0; i < petals.count; i++) {
+          const angle = time * (.34 + .024 * (i % 3)) + i * Math.PI * 2 / petals.count;
+          const radius = 1.55 + .28 * (i % 3);
+          const px = x + Math.cos(angle) * radius, pz = z + Math.sin(angle) * radius * .82;
+          pose.position.set(px, terrainHeight(x, z) + .82 + .38 * Math.sin(time * .72 + i), pz);
+          pose.rotation.set(time * .72 + i, angle, time * .53 - i);
+          pose.scale.setScalar(.17 + (i % 3) * .024);
+          pose.updateMatrix();
+          petals.setMatrixAt(i, pose.matrix);
+        }
+        petals.instanceMatrix.needsUpdate = true;
+      }
       if (seated !== occupied) {
         changedAt = time;
         from = light;
@@ -973,13 +997,17 @@ export function createSpringGrove(parent, reduced, breezeRandom = Math.random) {
       material.onBeforeCompile = (shader) => {
         if (isStone) {
           shader.uniforms.restLight = restGlow.surfaceLight;
+          shader.uniforms.edgeLight = restGlow.edgeLight;
           shader.vertexShader = `varying vec3 stonePosition;\n${shader.vertexShader}`.replace(
             "#include <begin_vertex>", "#include <begin_vertex>\nstonePosition = position;");
-          shader.fragmentShader = `uniform float restLight;\nvarying vec3 stonePosition;\n${shader.fragmentShader}`.replace(
+          shader.fragmentShader = `uniform float restLight;\nuniform float edgeLight;\nvarying vec3 stonePosition;\n${shader.fragmentShader}`.replace(
             "#include <emissivemap_fragment>", `#include <emissivemap_fragment>
               vec2 offset = (stonePosition.xz - vec2(-.17, .10)) * vec2(1.55, 1.25);
               float haze = exp(-1.55 * dot(offset, offset)) * smoothstep(.22, .94, stonePosition.y);
-              totalEmissiveRadiance += vec3(1.0, .87, .73) * restLight * haze;`);
+              float edge = smoothstep(.52, .92, length(stonePosition.xz)) *
+                smoothstep(-.42, .18, stonePosition.y);
+              totalEmissiveRadiance += vec3(1.0, .87, .73) * restLight * haze
+                + vec3(1., .97, .92) * edgeLight * edge;`);
         }
         if (sways) {
           shader.uniforms.groveWind = canopyWind;
@@ -1029,7 +1057,8 @@ ${shader.vertexShader}`.replace("#include <project_vertex>", `
       lastBreezeTime = inside ? time : undefined;
       const wind = breeze(breezeStep, seated, inside);
       water(player, camera, elapsed, night, time, root.visible, wind.strength);
-      restGlow.update(seated && root.visible, time, night);
+      restGlow.update(seated && root.visible, time, night, root.visible &&
+        Math.hypot(camera.position.x - SPRING_REST_ROCK.x, camera.position.z - SPRING_REST_ROCK.z) < 48);
       if (!root.visible) return;
       canopyWind.value.set(wind.x, wind.z, time, wind.age);
       bark.color.setRGB(1 - night * .15, 1 - night * .12, 1 - night * .06);

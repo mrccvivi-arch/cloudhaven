@@ -1,3 +1,4 @@
+import { fireworkLookout } from "./summer-firework-view.js";
 import { WINTER, WINTER_BOUNDS, WINTER_LAKE_OUTLINE, WINTER_LOOP, WINTER_NAME, WINTER_PERIMETER } from "./winter-layout.js";
 import { FOREST_BRIDGE, ISLAND_BRIDGE, PIER, PIER_PATH, POND, SUMMER, SUMMER_BOUNDS, SUMMER_NAME, SUMMER_PATH,
   bridgeCenter, coastPoint, inlandCoastPoint, pierPoint, wadePoint } from "./summer-layout.js";
@@ -81,6 +82,16 @@ export function createMinimap(container, practiceHalfWidth, collapsed = false, o
     node.style.left = percent(projectX(x));
     node.style.top = percent(projectZ(z));
   }
+
+  const fireworksMarker = document.createElement("span");
+  fireworksMarker.className = "minimap-facility minimap-fireworks";
+  fireworksMarker.textContent = "✦";
+  fireworksMarker.title = "烟花观赏点";
+  fireworksMarker.setAttribute("role", "img");
+  fireworksMarker.setAttribute("aria-label", "烟花观赏点");
+  fireworksMarker.hidden = true;
+  marker.parentElement.append(fireworksMarker);
+  let fireworksActive = false;
 
   let selected;
   function select(entry) {
@@ -247,11 +258,15 @@ export function createMinimap(container, practiceHalfWidth, collapsed = false, o
       }
       if (selected?.fixed) facilityName.textContent = markerLabel(selected);
     }
-    if (layer === currentLayer && position.x === lastX && position.z === lastZ && yaw === lastYaw) return;
+    const sameLayer = layer === currentLayer;
+    const showFireworks = layer === SUMMER && fireworksActive;
+    if (fireworksMarker.hidden === showFireworks) fireworksMarker.hidden = !showFireworks;
+    if (sameLayer && position.x === lastX && position.z === lastZ && yaw === lastYaw) return;
     if (layer !== currentLayer) {
       paint(layer);
       currentLayer = layer;
     }
+    if (showFireworks) placeMarker(fireworksMarker, fireworkLookout.x, fireworkLookout.z);
     const title = layer === WINTER ? WINTER_NAME : layer === SUMMER ? SUMMER_NAME :
       layer === "sky" ? "天空群岛" : layer === "practice" ? "练习草地" :
         insideSpringClearing(position.x, position.z) ? "春日秘境" : "地面";
@@ -286,7 +301,9 @@ export function createMinimap(container, practiceHalfWidth, collapsed = false, o
   restore.addEventListener("click", () => setCollapsed(false));
   showState();
 
-  return function update(nextPosition, nextYaw, nextLayer, nextPlacements) {
+  return function update(nextPosition, nextYaw, nextLayer, nextPlacements, showFireworks = false) {
+    if (fireworksActive !== showFireworks) lastX = undefined;
+    fireworksActive = showFireworks;
     // Keep only the latest frame state while folded. The canvas and markers update on reopening.
     position = nextPosition;
     yaw = nextYaw;

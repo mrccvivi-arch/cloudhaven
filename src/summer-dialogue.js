@@ -122,6 +122,11 @@ export function createSummerDialogue(random = Math.random) {
 }
 
 export const SUMMER_NIGHT_DIALOGUE = {
+  "summer-firework-invite": { chance: 1, cooldown: 0, repeat: true, lines: [
+    "烟花快开始啦，要不要去栈桥？", "我知道一个看烟花的好地方。",
+    "我们去海边等烟花吧。", "听说栈桥的尽头，可以看到整个夏天。",
+  ] },
+  "summer-firework-lookout": { chance: 1, cooldown: 0, repeat: true, lines: ["回头看看。"] },
   "summer-firework-soon": { chance: 1, cooldown: 0, repeat: true, lines: ["一会儿记得抬头。"] },
   "summer-firework-dusk": { chance: 1, cooldown: 0, repeat: true, lines: ["今晚的天空会很热闹。"] },
   "summer-firework-burst": { chance: 1, cooldown: 0, repeat: true, lines: ["你看，天空开花了。"] },

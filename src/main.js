@@ -36,6 +36,7 @@ import { createTowerReturn } from "./summer-tower-return.js";
 import { nearSummerLantern } from "./summer-beacon.js";
 import { summerNightGlow } from "./summer-glow.js";
 import { createSummerWeather } from "./summer-weather.js";
+import { atFireworkLookout, createFireworkView } from "./summer-firework-view.js";
 import { createSummerRun } from "./summer-run.js";
 import { FOREST_RETURN, SUMMER, SUMMER_ENTRY, SUMMER_NAME, SUMMER_VIEW_DISTANCE, TOWER_EXIT,
   canReturnFromTower, coastDistance, onIslandRainbowDeck, summerSurface } from "./summer-layout.js";
@@ -47,7 +48,7 @@ import { GATHERING, MATERIALS, advanceGatheringCycle, collectMaterial, materialC
 import { nearbyConstruction, prepareConstruction, recipeStatus } from "./construction.js";
 import { facilityGeometry } from "./construction-sites.js";
 import { createAuroraSchedule } from "./winter-aurora.js";
-import { DAY_LENGTH, NIGHT_LENGTH, TRANSITION_SECONDS, advanceCycle, isNight, nightBlend, normalizeWorldTime } from "./day-night.js";
+import { CYCLE_LENGTH, DAY_LENGTH, NIGHT_LENGTH, TRANSITION_SECONDS, advanceCycle, isNight, nightBlend, normalizeWorldTime } from "./day-night.js";
 import { createMoonlight } from "./moonlight.js";
 
 const canvas = document.querySelector("#view");
@@ -213,6 +214,8 @@ export async function start() {
     featherPrompt.classList.toggle("visible",visible);
     featherText.disabled=!visible;
   }
+  const springStoneCaption = createObjectTutorial(document.querySelector("#spring-stone-caption"), camera, objectOccludes);
+  const springCaptionAnchor = new THREE.Vector3();
   const springTutorial = createObjectTutorial(document.querySelector("#spring-seat-prompt"), camera, objectOccludes);
   const lanternTutorial = createObjectTutorial(document.querySelector("#lantern-prompt"), camera, objectOccludes);
   const lookoutTutorial = createObjectTutorial(document.querySelector("#lookout-prompt"), camera, objectOccludes, .39);
@@ -268,6 +271,9 @@ export async function start() {
   const summerRunGuide = createSummerRunGuide();
   const summerSkyDialogue = createSummerSkyDialogue();
   const summerRun = createSummerRun();
+  const fireworkView = createFireworkView();
+  const fireworkSpot = { id: "watch-fireworks", label: "一起看烟花吧" };
+  let inviteSpoken = false, lookoutSpoken = false, inviteAt, previousFireworkTime, previousFireworkFrame;
   const summerWeather = createSummerWeather();
   let buildSite;
   let renderFacilityPreview;
@@ -615,6 +621,10 @@ export async function start() {
   });
 
   const actions = {
+    "watch-fireworks"() {
+      if (!atFireworkLookout(player) || !world.summerFireworksActive) return false;
+      fireworkView.start(player, camera, moonlight.summerLook.moonDirection);
+    },
     "daily-world"() {
       controls.clear();
       dailyWorld.open();
@@ -730,6 +740,7 @@ export async function start() {
   }
 
   function interactionTarget() {
+    if (!fireworkView.active && atFireworkLookout(player) && world?.summerFireworksActive) return fireworkSpot;
     return availableSpot(player) ?? nearbyConstruction(player, state);
   }
 
@@ -812,6 +823,11 @@ export async function start() {
     const eligible = !practice && !springSeat.active && !paused() && canReachSpringSeat(player);
     const show = springTutorial(eligible, spring?.perch, spring?.restRock, "ground", time);
     spring?.teach(show, elapsed, time / 1000);
+    const rock = spring?.restRock;
+    if (rock) springCaptionAnchor.copy(rock.position).y += rock.scale.y * .52;
+    springStoneCaption(Boolean(rock) && !practice && !paused() && !springSeat.active && player.layer === "ground" &&
+      Math.hypot(player.x - springCaptionAnchor.x, player.z - springCaptionAnchor.z) < 7.4,
+      springCaptionAnchor, rock, "ground", time);
   }
 
   function canUseLookoutSwitch() {
@@ -1043,6 +1059,7 @@ export async function start() {
       summerDialogue.leave();
       lightingSpeech = false;
       nightSpeech.clear();
+      fireworkView.stop();
       summerRunGuide.leave();
       companionBubble.dismiss("summer");
     }
@@ -1128,6 +1145,7 @@ export async function start() {
   }
 
   function jumpOrStand() {
+    fireworkView.stop();
     if (inForgotten) {forgotten.jump();return;}
     if (springSeat.active) {
       springSeat.stand(true);
@@ -1141,11 +1159,12 @@ export async function start() {
     joystick: document.querySelector("#joystick"),
     jumpButton: document.querySelector("#jump"),
     isPaused: paused,
-    lookAnywhere: () => Boolean(flightLayer),
+    lookAnywhere: () => Boolean(flightLayer) || fireworkView.active,
     onTap: (x, y) => { if (!flightLayer) tapScene(x, y); },
     onInteract: () => { if (!flightLayer) interact(); },
     onJump: () => { if (!flightLayer) jumpOrStand(); },
     onZoom(amount) {
+      fireworkView.stop();
       if (flightLayer) { dreamFlight.zoom(amount); return; }
       if (inForgotten) {forgotten.zoom(amount);return;}
       livingDialogue.resetIdle();
@@ -1155,6 +1174,7 @@ export async function start() {
       }
     },
     onLook(dx, dy) {
+      fireworkView.stop();
       if (flightLayer) { dreamFlight.look(dx, dy); return; }
       if (inForgotten) forgotten.look(dx,dy);
       else {rig.look(dx,dy);dirty=true;}
@@ -1463,6 +1483,8 @@ export async function start() {
     }
     const moveInput = Math.hypot(horizontal, vertical);
     const wantsMovement = !movementPaused && moveInput > .08;
+    if (fireworkView.active && (wantsMovement || movementPaused || !atFireworkLookout(player) ||
+        !isNight(state.worldTime))) fireworkView.stop();
     const resting = springSeat.active;
     if (resting && wantsMovement) springSeat.stand();
     const moving = wantsMovement && !resting;
@@ -1580,6 +1602,8 @@ export async function start() {
     if (pianoDialog.open) {
       avatar.shadow.visible = false;
       world.piano.frame(camera);
+    } else if (fireworkView.active) {
+      fireworkView.update(camera, avatar.root, elapsed);
     } else {
       rig.update(player, elapsed, winterRecovered, world?.habitat.cloud, closeUp, facilities,
         springSeat.observing ? springSeat.facing : undefined);
@@ -1599,6 +1623,15 @@ export async function start() {
         } else summerSituation ??= situation;
       };
       const onIsland = player.layer === SUMMER;
+      if (inviteAt === undefined || previousFireworkTime === undefined || state.worldTime < previousFireworkTime ||
+          time - previousFireworkFrame >= CYCLE_LENGTH * 1000 || !isNight(state.worldTime)) {
+        inviteSpoken = lookoutSpoken = false;
+        inviteAt = isNight(state.worldTime) ? DAY_LENGTH + 3 + Math.random() * 10 : undefined;
+        nightSpeech.delete("summer-firework-invite");
+        nightSpeech.delete("summer-firework-lookout");
+      }
+      previousFireworkTime = state.worldTime;
+      previousFireworkFrame = time;
       const interactive = !paused();
       const weather = summerWeather.update(time / 1000, state.worldTime, onIsland, summerStep?.running,
         interactive ? emitSummer : undefined);
@@ -1611,6 +1644,7 @@ export async function start() {
           look: moonlight.summerLook, weather, emit: emitSummer, fireworksNight: isNight(state.worldTime),
           fireworksPixels: canvas.height,
           fireworksTime: state.worldTime,
+          lookoutMarker: interactive && !fireworkView.active,
         });
       }
       else if (player.layer === WINTER) {
@@ -1760,6 +1794,14 @@ export async function start() {
         if (livingDialogue.summerSituation("summer-lantern-lit", time, { explicit: true })) lightingSpeech = false;
       }
       if (summer) {
+        if (night && !scenePaused) {
+          if (!inviteSpoken && state.worldTime >= inviteAt && state.worldTime < CYCLE_LENGTH - 8) {
+            if (!nightSpeech.has("summer-firework-invite")) nightSpeech.set("summer-firework-invite", Infinity);
+          }
+          if (!lookoutSpoken && world.summerFireworksActive && atFireworkLookout(player)) {
+            if (!nightSpeech.has("summer-firework-lookout")) nightSpeech.set("summer-firework-lookout", Infinity);
+          }
+        }
         const canSpeak = (scripted) => !sceneInteraction && player.grounded && !companionBubble.isActive(time) &&
           !pendingUpgradeDialogue && !livingDialogue.continuing &&
           (scripted || livingDialogue.automaticReady()) && canSeeMoon();
@@ -1769,13 +1811,19 @@ export async function start() {
         });
         if (guideLine) companionBubble.show(guideLine, time, summerSpeechDuration(guideLine), "summer");
         if (nightSpeech.size) {
-          for (const [kind, until] of nightSpeech) {
+          const lookout = "summer-firework-lookout";
+          const cues = nightSpeech.has(lookout) && atFireworkLookout(player)
+            ? [[lookout, nightSpeech.get(lookout)], ...nightSpeech] : nightSpeech;
+          for (const [kind, until] of cues) {
             if (time > until || (!isNight(state.worldTime) && kind.startsWith("summer-firework-"))) {
               nightSpeech.delete(kind);
-            } else if (!sceneInteraction && !lightingSpeech && !summerRunGuide.holdsSpeech &&
+            } else if ((kind !== "summer-firework-lookout" || atFireworkLookout(player)) &&
+                !sceneInteraction && !lightingSpeech && !summerRunGuide.holdsSpeech &&
                 !pendingUpgradeDialogue && !companionBubble.isActive(time) && time >= summerDialogue.quietUntil &&
                 livingDialogue.summerSituation(kind, time, { avoid: summerDialogue.lastLine })) {
               nightSpeech.delete(kind);
+              if (kind === "summer-firework-invite") inviteSpoken = true;
+              if (kind === "summer-firework-lookout") lookoutSpoken = true;
               break;
             }
           }
@@ -1830,7 +1878,7 @@ export async function start() {
     const beacon = world?.summerBeacon;
     lanternTutorial(!practice && !paused() && !!beacon && !beacon.lit && nearSummerLantern(player),
       beacon?.anchor, beacon?.target, SUMMER, time);
-    updateMinimap(avatar.root.position, avatar.root.rotation.y, practice ? "practice" : player.layer, state.placements);
+    updateMinimap(avatar.root.position, avatar.root.rotation.y, practice ? "practice" : player.layer, state.placements, summer && world.summerFireworksActive);
     renderer.render(scene, camera);
     frame = requestAnimationFrame(tick);
   }
