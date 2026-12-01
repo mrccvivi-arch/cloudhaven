@@ -11,7 +11,7 @@ export const SHORE_Z = 40;
 export const POND = { x: -23, z: 1, rx: 6.7, rz: 4.9, y: 1.65 };
 export const SWING = { x: 24, z: 8, yaw: -.43 };
 const PIER_YAW = .60;
-const PIER_SHIFT = 5;
+const PIER_SHIFT = 14;
 export const PIER = {
   x: 23 + Math.sin(PIER_YAW) * PIER_SHIFT, z: 24 + Math.cos(PIER_YAW) * PIER_SHIFT,
   yaw: PIER_YAW, length: 30, y: 1.56,
@@ -44,16 +44,16 @@ export const COAST_TREES = [
 ].map(([x, z, size]) => ({ x, z, size }));
 export const RAINBOW_WIDTH = 6.4;
 export const FOREST_BRIDGE = { layer: "ground", x: 48, start: -62, end: -76.9, gate: -75.5, direction: -1, rise: 3.6 };
-export const ISLAND_BRIDGE = { layer: SUMMER, x: -8, start: 36, end: 59.8, gate: 58.3, direction: 1, rise: 3.6 };
+export const ISLAND_BRIDGE = { layer: SUMMER, x: -8, start: 45.5, end: 59.8, gate: 58.3, direction: 1, rise: 3.6 };
 export const SUMMER_ENTRY = { layer: SUMMER, x: -8, z: 51.5 };
 export const FOREST_RETURN = { layer: "ground", x: 48, z: -69.5 };
 export const SUMMER_PATH = [
-  [-8, 36], [-7, 31], [-3, 25], [-4, 17], [-6, 9], [-3, 3], [4, -4], [5, -11],
+  [ISLAND_BRIDGE.x, ISLAND_BRIDGE.start], [-8, 36], [-7, 31], [-3, 25], [-4, 17], [-6, 9], [-3, 3], [4, -4], [5, -11],
   [8, -14], [12, -14.8], [16, -16.2], [16, -18],
 ];
-export const PIER_PATH = [[-4, 16], [3, 18], [11, 18], [18, 20], [23, 24], [PIER.x, PIER.z]];
+export const PIER_PATH = [[-4, 16], [3, 18], [11, 18], [18, 20], [23, 24], [27.5, 30.5], [PIER.x, PIER.z]];
 export const SUMMER_MARKERS = [
-  { id: "island-rainbow", name: "彩虹桥", icon: "🌈", position: { x: ISLAND_BRIDGE.x, z: 44 } },
+  { id: "island-rainbow", name: "彩虹桥", icon: "🌈", position: { x: ISLAND_BRIDGE.x, z: ISLAND_BRIDGE.start } },
   { id: "lighthouse", name: "月光灯塔", icon: "♜", position: TOWER },
   { id: "firefly-pond", name: "萤火池", icon: "◉", position: POND },
   { id: "seaside-swing", name: "海边秋千", icon: "♧", position: SWING },
@@ -159,11 +159,8 @@ export function islandNodeHeight(x, z) {
   y += cliff;
   if (x > 8 && z > 11) {
     const { across, along } = pierLocal(x, z);
-    // Feather the slope into the broad, dry approach around the landward end.
-    const approach = smooth((along + 10) / 6) * smooth(-along / 2) * smooth((14 - Math.abs(across)) / 6);
-    y += (.78 - y) * approach;
     // Preserve the planks and give Moon headroom to wade between the support rows.
-    const clearance = smooth((along - 10.9) / 1.5) * smooth((19.8 - along) / 2) *
+    const clearance = smooth((along - 4.7) / 1.5) * smooth((12 - along) / 2) *
       smooth((5.9 - Math.abs(across)) / 2.4);
     y += Math.min(0, -.51 - y) * clearance;
   }
@@ -219,8 +216,7 @@ export function bridgeCenter(bridge, z) {
 export function rainbowHeight(bridge, z, base) {
   const t = bridgeProgress(bridge, z);
   const rise = bridge.rise * Math.sin(t * Math.PI / 2) ** 1.65;
-  const beachLanding = bridge === ISLAND_BRIDGE ? .79 * smooth((z - 37) / 5.4) * smooth((49.5 - z) / 5) : 0;
-  return base + rise - beachLanding;
+  return base + rise;
 }
 
 export function onRainbow(bridge, x, z, width = RAINBOW_WIDTH) {

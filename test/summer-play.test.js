@@ -68,7 +68,7 @@ test("a running jump can turn and land, while the bridge, tower, pier and shore 
   const ramp = 7;
   const restricted = [
     [at(bridgeCenter(ISLAND_BRIDGE, 51.5), 51.5), [0, 1]],
-    [spawnPlayer(SUMMER_ENTRY), [0, -1]],
+    [spawnPlayer(SUMMER_ENTRY), [0, 1]],
     [spawnPlayer({ layer: SUMMER, ...pierPoint(0, 7) }), [0, 1]],
     [spawnPlayer({ layer: SUMMER, ...towerPoint(3.55, ramp), y: towerRise(ramp) }), [1, 0]],
     [spawnPlayer({ layer: SUMMER, ...towerPoint(5.5, 1.3), y: TOWER_LANDING }), [1, 0]],

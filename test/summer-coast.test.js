@@ -13,7 +13,7 @@ import { MOVE_SPEED, movePlayer, spawnPlayer } from "../src/motion.js";
 import { createSummerEffects } from "../src/summer-effects.js";
 import { createRainbowGateTrigger } from "../src/summer-island.js";
 import { COAST_HEADROOM, ISLAND_BRIDGE, PIER, PIER_SUPPORTS, SHORE_X, SHORE_Z, SUMMER, coastPoint, islandHeight,
-  onRainbow, pierLocal, pierPoint, summerDeckCeiling, summerSurface, summerWalkable, wadePoint } from "../src/summer-layout.js";
+  pierLocal, pierPoint, summerDeckCeiling, summerSurface, summerWalkable, wadePoint } from "../src/summer-layout.js";
 import { createSummerRun } from "../src/summer-run.js";
 
 const TAU = Math.PI * 2;
@@ -23,9 +23,9 @@ const dt = .01;
 function coastalPoint(angle) {
   const a = MathUtils.euclideanModulo(angle, TAU);
   const { smoothstep } = MathUtils;
-  const underBridge = smoothstep(a, 1.51, 1.63) * (1 - smoothstep(a, 1.86, 1.98));
-  const behindPier = smoothstep(a, .32, .70) * (1 - smoothstep(a, .99, 1.33));
-  return coastPoint(a, .995 + .059 * underBridge - .275 * behindPier);
+  const behindBridge = smoothstep(a, 1.40, 1.60) * (1 - smoothstep(a, 1.91, 2.11));
+  const behindPier = smoothstep(a, .43, .73) * (1 - smoothstep(a, .93, 1.22));
+  return coastPoint(a, .995 - .105 * behindBridge - .11 * behindPier);
 }
 
 function at(x, z) {
@@ -73,7 +73,7 @@ for (const [name, direction, nightRun, rainRun] of [
     weather?.update(15, 15, true, false);
     let wetTime = 0;
     let time = 0, distance = 0, covered = 0, gap = 0, lastCovered = 5;
-    let underRainbow = false, behindCliff = false, aroundPier = false;
+    let aroundRainbow = false, behindCliff = false, aroundPier = false;
     for (let i = 1; i <= 720; i++) {
       const angle = START + direction * i * TAU / 720;
       const [x, z] = coastalPoint(angle);
@@ -105,14 +105,15 @@ for (const [name, direction, nightRun, rainRun] of [
           { ...player, y: player.y + BODY_RADIUS }, time * 1000), false);
 
         const surface = summerSurface(player.x, player.z, 0, player.y);
-        underRainbow ||= onRainbow(ISLAND_BRIDGE, player.x, player.z) && surface === "water";
+        aroundRainbow ||= Math.abs(player.x - ISLAND_BRIDGE.x) < 1 &&
+          player.z < ISLAND_BRIDGE.start - 2 && surface === "sand";
         behindCliff ||= player.z < -38 && player.x > 12 && player.x < 28;
         const { along, across } = pierLocal(player.x, player.z);
-        aroundPier ||= along < -2 && along > -6 && Math.abs(across) < 1;
+        aroundPier ||= along < -2 && along > -8 && Math.abs(across) < 1;
       }
     }
     assert.ok(distance > 300 && Math.hypot(player.x - start[0], player.z - start[1]) < .18);
-    assert.ok(underRainbow && behindCliff && aroundPier);
+    assert.ok(aroundRainbow && behindCliff && aroundPier);
     if (rainRun) assert.ok(wetTime >= 20);
     if (!nightRun) assert.ok(covered / (time - 5) > .6 && gap < 2.5, `bubble coverage ${covered / (time - 5)}, gap ${gap}s`);
   });
@@ -144,13 +145,13 @@ test("the coastal route has at least four body diameters of usable width", () =>
 });
 
 test("the pier supports stop travel while the crossing between them remains open", () => {
-  const post = PIER_SUPPORTS.find(({ along }) => along > 11 && along < 12);
+  const post = PIER_SUPPORTS.find(({ along }) => along > 5 && along < 6);
   const start = pierPoint(-3.2, post.along);
   const player = at(start.x, start.z);
   for (let i = 0; i < 100; i++) movePlayer(player, Math.cos(PIER.yaw) * .055, -Math.sin(PIER.yaw) * .055, dt);
   assert.ok(pierLocal(player.x, player.z).across < -2.6 && player.grounded);
 
-  const crossing = pierPoint(-3.6, 13.2);
+  const crossing = pierPoint(-3.6, 7.35);
   const wader = at(crossing.x, crossing.z);
   for (let i = 0; i < 145; i++) movePlayer(wader, Math.cos(PIER.yaw) * .05, -Math.sin(PIER.yaw) * .05, dt);
   assert.ok(pierLocal(wader.x, wader.z).across > 3.5 && wader.grounded && wader.y < 0);

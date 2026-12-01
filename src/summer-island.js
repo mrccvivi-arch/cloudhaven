@@ -93,8 +93,12 @@ function addRainbowBridge(parent, bridge, height) {
   const white = new THREE.Color(0xf5ecff);
   const point = (t, u) => {
     const z = THREE.MathUtils.lerp(bridge.start, bridge.end, t);
-    return [bridgeCenter(bridge, z) + (u - .5) * RAINBOW_WIDTH,
-      rainbowHeight(bridge, z, base) + .045, z];
+    const x = bridgeCenter(bridge, z) + (u - .5) * RAINBOW_WIDTH;
+    const deck = rainbowHeight(bridge, z, base) + .045;
+    const y = bridge === ISLAND_BRIDGE && z < bridge.start + 1
+      ? THREE.MathUtils.lerp(height(x, z) + .012, deck, THREE.MathUtils.smoothstep(z, bridge.start, bridge.start + 1))
+      : deck;
+    return [x, y, z];
   };
   const finish = new THREE.MeshBasicMaterial({
     vertexColors: true, transparent: true, side: THREE.DoubleSide, depthWrite: false,

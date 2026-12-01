@@ -438,9 +438,9 @@ test("the new shore paths connect to both ends of the existing pier ramp and lea
 
   const boat = pierPoint(5.5, PIER.length - 5.5);
   assert.ok(islandHeight(boat.x, boat.z) < -.6);
-  const beneath = pierPoint(-3.6, 13.2);
+  const beneath = pierPoint(-3.6, 7.35);
   const wader = spawnPlayer({ layer: SUMMER, ...beneath, y: -.2 });
-  const farSide = pierPoint(3.6, 13.2);
+  const farSide = pierPoint(3.6, 7.35);
   walkTo(wader, farSide.x, farSide.z);
   assert.ok(wader.y < 0 && wader.grounded);
 });
