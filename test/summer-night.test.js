@@ -16,11 +16,11 @@ import { createSummerRunGuide, summerSpeechDuration } from "../src/summer-run-gu
 test("water lights rise at dusk, leave the daytime pool alone and expire without movement", () => {
   const light = createSummerLight();
   const glowAt = (time) => summerNightGlow(0, light.update(time));
-  assert.equal(glowAt(74), 0);
-  assert.equal(glowAt(155), 0);
-  assert.ok(glowAt(181) > 0 && glowAt(181) < 1);
-  assert.equal(glowAt(221), 1);
-  assert.equal(glowAt(4), 0);
+  assert.equal(glowAt(37), 0);
+  assert.equal(glowAt(77.5), 0);
+  assert.ok(glowAt(90.5) > 0 && glowAt(90.5) < 1);
+  assert.equal(glowAt(110.5), 1);
+  assert.equal(glowAt(2), 0);
   const root = new Group();
   const effects = createSummerEffects(root);
   const [x, z] = coastPoint(1.26, 1.058);

@@ -701,8 +701,6 @@ export function createWorld(scene, reducedEcology = false) {
     },
     get winter() { return winter; },
     get summerFireworkMarker() { return summer?.fireworkMarker; },
-    get reservedSummerFireworks() { return summer?.reservedFireworksActive ?? false; },
-    requestSummerPierShow(worldTime, now) { return summer?.requestPierShow(worldTime, now); },
     get summerFireworksActive() { return summer?.fireworksActive ?? false; },
     get summerBeacon() { return summer?.beacon; },
     updateSummer(time, night, dt = 0, step, play) {

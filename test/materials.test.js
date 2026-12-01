@@ -58,7 +58,7 @@ test("six stars refresh on the original twenty-minute play schedule across faste
   state = reload(state);
   const nextDayWallTime = now + 86_400_000;
   assert.equal(stars.some((slot) => materialAvailable(state, slot, nextDayWallTime)), false);
-  for (let i = 0; i < 3; i++) {
+  for (let i = 0; i < 20 * 60 / DAY_CYCLE_SECONDS - 1; i++) {
     play(DAY_CYCLE_SECONDS);
     assert.equal(state.worldTime, DAY_LENGTH);
     assert.equal(refreshGathering(state, nextDayWallTime), false);

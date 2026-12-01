@@ -61,9 +61,9 @@ export function readWinterAurora(raw) {
   };
   const night = raw?.night;
   if ([night?.start, night?.fadeIn, night?.hold, night?.fadeOut, night?.reflectAt].every(Number.isFinite)
-      && night.start >= DAY_LENGTH + 10 && night.start <= DAY_LENGTH + 20
-      && night.fadeIn >= 8 && night.fadeIn <= 12 && night.hold >= 60 && night.hold <= 80
-      && night.fadeOut >= 10 && night.fadeOut <= 15 && night.reflectAt >= 25 && night.reflectAt <= 35
+      && night.start >= DAY_LENGTH + 5 && night.start <= DAY_LENGTH + 8
+      && night.fadeIn >= 5 && night.fadeIn <= 7 && night.hold >= 27 && night.hold <= 31
+      && night.fadeOut >= 7 && night.fadeOut <= 10 && night.reflectAt >= 12 && night.reflectAt <= 17
       && night.start + night.fadeIn + night.hold + night.fadeOut < CYCLE_LENGTH) {
     aurora.night = {
       start: night.start, fadeIn: night.fadeIn, hold: night.hold, fadeOut: night.fadeOut,
@@ -122,12 +122,12 @@ export function createAuroraSchedule(random = Math.random) {
 
     winterAurora.dayGuide = null;
     if (!winterAurora.night) {
-      const start = DAY_LENGTH + between(10, 20);
-      const fadeIn = between(8, 12);
-      const fadeOut = between(10, 15);
-      // Keep the whole display within the shared night, even with the latest start.
-      const hold = between(60, Math.min(80, CYCLE_LENGTH - 1 - start - fadeIn - fadeOut));
-      winterAurora.night = { start, fadeIn, hold, fadeOut, reflectAt: between(25, 35) };
+      const start = DAY_LENGTH + between(5, 8);
+      const fadeIn = between(5, 7);
+      const fadeOut = between(7, 10);
+      // Even the longest display finishes before dawn.
+      const hold = between(27, 31);
+      winterAurora.night = { start, fadeIn, hold, fadeOut, reflectAt: between(12, 17) };
     }
     if (!draw) return;
     const { start, fadeIn, hold, fadeOut, reflectAt, openingShown, reflectionShown } = winterAurora.night;

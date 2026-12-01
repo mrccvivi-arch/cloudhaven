@@ -74,6 +74,7 @@ export function createNightWonderParticles(parent, capacity = 5200, reflections 
       map: summerHaloMap, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0,
     }));
     glow.renderOrder = 2;
+    glow.visible = false;
     parent.add(glow);
     return glow;
   });
@@ -262,7 +263,6 @@ export function createNightWonderEffects({ add, reflection }, enhanced = false) 
   return { moon: drawMoon, galaxy: drawGalaxy };
 }
 
-const showModes = [["summer", .30], ["moon", .25], ["galaxy", .25], ["miracle", .20]];
 const showLength = { summer: 19.4, moon: 19.4, galaxy: 19.4, miracle: 26 };
 const particleBudget = 15400;
 const dialoguePairs = [
@@ -272,23 +272,15 @@ const dialoguePairs = [
 const fireworkCue = Object.fromEntries(["soon", "dusk", "burst", "peak", "end"].map(kind => [kind, "summer-firework-" + kind]));
 
 export function createSummerShowSchedule(random = Math.random) {
-  let slots = [], seen = new Set(), lastPhase, attached = false, rotation = -1;
+  let slots = [], seen = new Set(), lastPhase, rotation = -1;
   let lastTime, prior;
   function prepare(phase, openingNight) {
-    if (prior === undefined) prior = chooseSummerShow(random);
-    else prior = chooseSummerShow(random, prior);
-    const nightSlot = (mode, start, end, tail = false) =>
-      ({ mode, start: start * NIGHT_LENGTH, duration: (end - start) * NIGHT_LENGTH, tail });
-    slots = [
-      ...(openingNight
-        ? [{ mode: "miracle", start: 1.5, duration: showLength.miracle }]
-        : [nightSlot("summer", .015, .095), nightSlot(prior, .105, .28)]),
-      nightSlot("miracle", .30, .517),
-      nightSlot("miracle", .535, .752),
-      nightSlot("summer", .77, .895),
-      nightSlot("summer", .902, .988, true),
-    ];
-    if (openingNight) slots.splice(1, 0, nightSlot("summer", .25, .29, true));
+    const openingActs = ["summer", "moon", "galaxy"].filter(mode => mode !== prior);
+    prior = openingActs[Math.floor(random() * openingActs.length)];
+    const finale = { mode: "summer", start: NIGHT_LENGTH - 13.5, duration: 12.7, trackStart: 6 };
+    slots = openingNight
+      ? [{ mode: "miracle", start: 1.5, duration: 26 }, { mode: prior, start: 27.5, duration: 19 }, finale]
+      : [{ mode: prior, start: 0, duration: 19.5 }, { mode: "miracle", start: 19.5, duration: 27 }, finale];
     seen = new Set();
     rotation++;
     lastPhase = phase;
@@ -297,7 +289,6 @@ export function createSummerShowSchedule(random = Math.random) {
     sample(worldTime, now, emit, openingNight = false) {
       if (!(worldTime >= DAY_LENGTH && worldTime < CYCLE_LENGTH)) {
         lastPhase = undefined;
-        attached = false;
         slots = [];
         return;
       }
@@ -306,20 +297,6 @@ export function createSummerShowSchedule(random = Math.random) {
       lastPhase = phase;
       lastTime = now;
       const inside = slot => phase >= slot.start && phase < slot.start + slot.duration;
-      if (!openingNight && !attached && phase >= 8 && !slots.some(inside)) {
-        const delay = phase > NIGHT_LENGTH - 10 ? Math.min(1.15, (NIGHT_LENGTH - phase) * .16) : lerp(3, 5, random());
-        const start = phase + delay;
-        const end = slots.find(slot => slot.start >= phase)?.start ?? NIGHT_LENGTH;
-        const free = end - start;
-        if (free >= (end === NIGHT_LENGTH ? 2.5 : 6)) {
-          const duration = Math.min(free, 26);
-          const mode = duration === 26 ? "miracle" : "summer";
-          slots = slots.filter(slot => slot.mode === "miracle" || slot.start + slot.duration <= start || slot.start >= start + duration);
-          slots.push({ mode, start, duration });
-          slots.sort((a, b) => a.start - b.start);
-        }
-      }
-      attached = true;
       const current = slots.find(inside);
       const recent = slots.find(slot => phase >= slot.start - 5 && phase < slot.start + slot.duration + 3.5);
       if (recent && emit && (recent.dialogueCount ?? 0) < 2) {
@@ -336,22 +313,9 @@ export function createSummerShowSchedule(random = Math.random) {
       }
       return current;
     },
-    leave() { attached = false; },
   };
 }
 
-
-export function chooseSummerShow(random, previous) {
-  // Reweight the available choices after removing the previous mode.
-  const total = showModes.find(([name]) => name === previous)?.[1] ?? 0;
-  let pick = random() * (1 - total);
-  for (const [name, weight] of showModes) {
-    if (name === previous) continue;
-    if (pick < weight) return name;
-    pick -= weight;
-  }
-  return showModes.find(([name]) => name !== previous)[0];
-}
 
 const accents = {
   moon: [
@@ -374,41 +338,13 @@ const accents = {
   ],
 };
 
-export function createPierFireworkReservation() {
-  let previousTime, previousAt, used = false, show;
-
-  function sync(worldTime, now) {
-    if (!Number.isFinite(worldTime)) return;
-    if (worldTime < previousTime || now - previousAt >= CYCLE_LENGTH * 1000) used = false;
-    previousTime = worldTime;
-    previousAt = now;
-  }
-
-  return {
-    request(worldTime, now, current, trackAge) {
-      sync(worldTime, now);
-      if (worldTime < DAY_LENGTH || worldTime >= CYCLE_LENGTH || !Number.isFinite(worldTime) || used || show ||
-          (current?.mode === "miracle" && trackAge <= 8)) return false;
-      used = true;
-      show = { mode: "miracle", start: now, duration: 30 };
-      return true;
-    },
-    sample(worldTime, now) {
-      sync(worldTime, now);
-      if (show && now - show.start >= show.duration * 1000) show = undefined;
-      return show;
-    },
-    leave() { show = undefined; },
-  };
-}
-
 export function createSummerNightWonders(parent, random = Math.random) {
   const group = new THREE.Group();
   group.name = "Summer night wonders";
   parent.add(group);
   const particles = createNightWonderParticles(group, particleBudget, 2, true, false, summerFireworkPlacement);
   const fireworks = createNightWonderParticles(group, 4400, 0, false, true, summerFireworkPlacement);
-  const tracks = Object.fromEntries(showModes.map(([name]) => [name, createP03Track(fireworks, accents[name])]));
+  const tracks = Object.fromEntries(Object.keys(showLength).map(name => [name, createP03Track(fireworks, accents[name])]));
   const atmosphere = createSummerWonderAtmosphere(group, particles.add, summerFireworkPlacement);
   const mixedTint = new THREE.Color();
   const moonLift = 35, galaxyLift = 27;
@@ -437,8 +373,7 @@ export function createSummerNightWonders(parent, random = Math.random) {
     },
   }, true);
   const schedule = createSummerShowSchedule(random);
-  const reservation = createPierFireworkReservation();
-  let age, active, current, extraActive = false, moonSite, galaxySite, dreamSchedule;
+  let age, active, current, moonSite, galaxySite, dreamSchedule;
 
   function clearParticles() {
     particles.begin();
@@ -498,16 +433,11 @@ export function createSummerNightWonders(parent, random = Math.random) {
 
   return {
     get active() { return Boolean(current); },
-    get extraActive() { return extraActive; },
-    requestPierShow(worldTime, now) { return reservation.request(worldTime, now, current, age); },
     update(dt, worldTime, moonDirection, screenPixels, now, emit, dreamElapsed, watching = false) {
-      const reserved = dreamElapsed === undefined ? reservation.sample(worldTime, now) : undefined;
-      const regular = dreamElapsed === undefined
-        ? schedule.sample(worldTime, now, reserved ? undefined : emit)
+      const slot = dreamElapsed === undefined
+        ? schedule.sample(worldTime, now, emit)
         : (dreamSchedule ??= createSummerShowSchedule(random)).sample(
           worldTime, dreamElapsed * 1000, undefined, dreamElapsed < NIGHT_LENGTH);
-      const slot = reserved ?? regular;
-      extraActive = Boolean(reserved);
       if (!slot || !moonDirection) {
         if (current) clearParticles();
         current = undefined;
@@ -519,10 +449,8 @@ export function createSummerNightWonders(parent, random = Math.random) {
         moonSite = chooseMoonFirework(moonDirection);
         galaxySite = active === "miracle" ? summerMiracleGalaxy : [84, -39];
       }
-      const trackStart = slot.tail ? 16 : 0;
-      const progress = (reserved ? (now - slot.start) / 1000 : worldTime - DAY_LENGTH - slot.start) / slot.duration;
-      age = lerp(trackStart, showLength[active], progress);
-      if (reserved && !reserved.announced) reserved.announced = emit?.("summer-firework-reserved");
+      const progress = (worldTime - DAY_LENGTH - slot.start) / slot.duration;
+      age = lerp(slot.trackStart ?? 0, showLength[active], progress);
       if (watching && active === "miracle" && age >= 13 && age < 22 && !slot.watchPeak) {
         slot.watchPeak = emit?.("summer-firework-watch-peak");
       }
@@ -543,9 +471,6 @@ export function createSummerNightWonders(parent, random = Math.random) {
     },
     clear() {
       current = undefined;
-      schedule.leave();
-      reservation.leave();
-      extraActive = false;
       dreamSchedule = undefined;
       clearParticles();
     },

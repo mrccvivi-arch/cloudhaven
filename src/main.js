@@ -275,7 +275,7 @@ export async function start() {
   const summerRun = createSummerRun();
   const fireworkView = createFireworkView();
   const fireworkSpot = { id: "watch-fireworks", label: "一起看烟花吧" };
-  const viewingCues = new Set(["summer-firework-ready", "summer-firework-reserved", "summer-firework-watch-peak"]);
+  const viewingCues = new Set(["summer-firework-ready", "summer-firework-joined", "summer-firework-watch-peak"]);
   let inviteSpoken = false, lookoutSpoken = false, inviteAt, previousFireworkTime, previousFireworkFrame;
   const summerWeather = createSummerWeather();
   let buildSite;
@@ -628,8 +628,7 @@ export async function start() {
       if (!atFireworkLookout(player) || !isNight(state.worldTime)) return false;
       const now = performance.now();
       fireworkView.start(player, camera, moonlight.summerLook.moonDirection);
-      world.requestSummerPierShow(state.worldTime, now);
-      nightSpeech.set("summer-firework-ready", now + 6500);
+      nightSpeech.set(world.summerFireworksActive ? "summer-firework-joined" : "summer-firework-ready", now + 6500);
     },
     "daily-world"() {
       controls.clear();
@@ -1420,7 +1419,7 @@ export async function start() {
       if (!winter && transition?.mode !== "enter") summerDreamElapsed += runningTime;
       const summerTime = winter ? undefined : normalizeWorldTime(DAY_LENGTH + summerDreamElapsed);
       // Start with the full night look while preserving the first night's full duration.
-      const viewTime = winter ? DAY_LENGTH + 60 : summerDreamElapsed < NIGHT_LENGTH
+      const viewTime = winter ? DAY_LENGTH + NIGHT_LENGTH / 2 : summerDreamElapsed < NIGHT_LENGTH
         ? Math.max(summerTime, DAY_LENGTH + TRANSITION_SECONDS) : summerTime;
       moonlight.update(viewTime, flightLayer, camera, dt);
       const flightPose = { x: avatar.root.position.x, y: avatar.root.position.y, z: avatar.root.position.z,
@@ -1500,7 +1499,7 @@ export async function start() {
     const moveInput = Math.hypot(horizontal, vertical);
     const wantsMovement = !movementPaused && moveInput > .08;
     if (fireworkView.active && (wantsMovement || movementPaused || !atFireworkLookout(player) ||
-        (!isNight(state.worldTime) && !world.reservedSummerFireworks))) fireworkView.stop();
+        !isNight(state.worldTime))) fireworkView.stop();
     const resting = springSeat.active;
     if (resting && wantsMovement) springSeat.stand();
     const moving = wantsMovement && !resting;
@@ -1833,9 +1832,8 @@ export async function start() {
             ? [[lookout, nightSpeech.get(lookout)], ...nightSpeech] : nightSpeech;
           for (const [kind, until] of cues) {
             const viewing = viewingCues.has(kind);
-            const reservedViewing = viewing && fireworkView.active && world.reservedSummerFireworks;
             if (time > until || (viewing && !fireworkView.active) ||
-                (!isNight(state.worldTime) && kind.startsWith("summer-firework-") && !reservedViewing)) {
+                (!isNight(state.worldTime) && kind.startsWith("summer-firework-"))) {
               nightSpeech.delete(kind);
             } else if ((kind !== "summer-firework-lookout" || atFireworkLookout(player)) &&
                 !sceneInteraction && !lightingSpeech && !summerRunGuide.holdsSpeech &&

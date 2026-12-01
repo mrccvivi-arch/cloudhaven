@@ -2,7 +2,7 @@ import { MathUtils } from "three";
 import { DAY_LENGTH } from "./day-night.js";
 
 const { lerp, smoothstep } = MathUtils;
-const LAST_RAIN = 135;
+const LAST_RAIN = DAY_LENGTH - 21;
 
 export function createSummerWeather(random = Math.random) {
   const weather = { time: 0, wind: 0, x: 0, z: 0, driftX: 0, driftZ: 0, overcast: 0, rain: 0, wet: 0, rainbow: 0, meteors: 0 };
@@ -18,7 +18,7 @@ export function createSummerWeather(random = Math.random) {
     weather.overcast = weather.rain = weather.wet = weather.rainbow = 0;
     const count = 1 + Math.floor(random() * 3);
     meteorTimes = Array.from({ length: count }, (_, i) =>
-      between(197 + i * 76 / count, 197 + (i + 1) * 76 / count));
+      between(DAY_LENGTH + 9 + i * 38 / count, DAY_LENGTH + 9 + (i + 1) * 38 / count));
   }
 
   return {
@@ -73,7 +73,7 @@ export function createSummerWeather(random = Math.random) {
         weather.rain = smoothstep(since, 3, 5.5) * (1 - smoothstep(recovery, -3, 0));
         weather.wet = smoothstep(since, 5, 15) * (1 - smoothstep(recovery, 0, 28));
         weather.rainbow = smoothstep(recovery, 1, 5) * (1 - smoothstep(recovery, 31, 37)) *
-          (1 - smoothstep(worldTime, 162, DAY_LENGTH));
+          (1 - smoothstep(worldTime, DAY_LENGTH - 9, DAY_LENGTH));
       }
       const showerBreeze = weather.overcast * .31;
       const gustWeight = Math.min(breeze, 1 - showerBreeze);

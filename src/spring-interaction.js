@@ -1,3 +1,4 @@
+import { NIGHT_LENGTH } from "./day-night.js";
 import { terrainHeight } from "./map.js";
 import { SPRING_FALLS, SPRING_POOL, SPRING_REST_ROCK, insideSpringClearing } from "./spring-layout.js";
 
@@ -115,7 +116,7 @@ export function createSpringDialogue(save, random = Math.random) {
           events.push(windLine);
           sitLineAt = undefined;
         }
-        if (nightChanged && (night || time - sittingSince >= 60_000)) {
+        if (nightChanged && (night || time - sittingSince >= NIGHT_LENGTH * 500)) {
           const phase = night ? "dusk" : "dawn";
           if (time - lastPhaseLineAt[phase] >= PHASE_DIALOGUE_INTERVAL) {
             events.push(SPRING_ENVIRONMENT_LINES[phase]);

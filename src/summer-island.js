@@ -544,11 +544,6 @@ export function createSummerIsland(batch) {
   return {
     root, occluders, effects, beacon,
     get fireworkMarker() { return pierGuide.marker; },
-    get reservedFireworksActive() { return nightWonders?.extraActive ?? false; },
-    requestPierShow(worldTime, now) {
-      nightWonders ??= createSummerNightWonders(root);
-      return nightWonders.requestPierShow(worldTime, now);
-    },
     get fireworksActive() { return nightWonders?.active ?? false; },
     pause() {
       bubbles.reset();

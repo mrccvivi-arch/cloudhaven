@@ -10,7 +10,7 @@ import { SUMMER_WEATHER_DIALOGUE } from "../src/summer-dialogue.js";
 test("a daytime shower has one ramp, one running event and a fading rainbow", () => {
   const weather = createSummerWeather(() => 0);
   const events = [], rain = [], rainbows = [], gusts = [];
-  for (let time = 0; time < 180; time += .2) {
+  for (let time = 0; time < 90; time += .2) {
     const state = weather.update(time, time, true, time > 35, (kind) => events.push(kind));
     if (state.rain > .1) rain.push(time);
     if (state.rainbow > .1) rainbows.push(time);
@@ -18,7 +18,7 @@ test("a daytime shower has one ramp, one running event and a fading rainbow", ()
   }
   assert.ok(gusts[0] >= 15 && gusts.at(-1) - gusts[0] > 3.5);
   assert.ok(rain[0] > 30 && rain.at(-1) - rain[0] >= 18 && rain.at(-1) - rain[0] <= 35);
-  assert.ok(rainbows[0] > rain.at(-1) && rainbows.at(-1) - rainbows[0] > 25);
+  assert.ok(rainbows[0] > rain.at(-1) && rainbows.at(-1) - rainbows[0] > 25 && rainbows.at(-1) < 90);
   assert.deepEqual(events.filter((kind) => kind !== "summer-sea-breeze"),
     ["summer-shower-start", "summer-shower-running", "summer-shower-end", "summer-weather-rainbow"]);
   assert.ok(events.every((kind) => SUMMER_WEATHER_DIALOGUE[kind]));
@@ -26,7 +26,7 @@ test("a daytime shower has one ramp, one running event and a fading rainbow", ()
 
 test("late entry skips rain, deserting a shower clears it and never starts a second one that cycle", () => {
   const late = createSummerWeather(() => 0);
-  for (let worldTime = 105; worldTime < 180; worldTime++) {
+  for (let worldTime = 62; worldTime < 90; worldTime++) {
     assert.equal(late.update(worldTime, worldTime, true, true).rain, 0);
   }
   const weather = createSummerWeather(() => 0);
@@ -34,7 +34,7 @@ test("late entry skips rain, deserting a shower clears it and never starts a sec
   assert.equal(weather.update(39, 39, true, false).rain, 1);
   const clear = weather.update(39, 39, false, false);
   assert.equal(clear.rain + clear.rainbow + clear.wind + clear.wet + clear.overcast, 0);
-  for (let time = 40; time < 180; time++) {
+  for (let time = 40; time < 90; time++) {
     assert.equal(weather.update(time, time, true, false).rain, 0);
   }
 });
@@ -42,12 +42,12 @@ test("late entry skips rain, deserting a shower clears it and never starts a sec
 test("the night has a bounded number of meteor opportunities and returns to the usual map lighting", () => {
   const weather = createSummerWeather(() => .82);
   const flashes = [];
-  for (let time = 0; time < 300; time += .5) {
+  for (let time = 0; time < 150; time += .5) {
     const value = weather.update(time, time, true, false);
     if (value.meteors) flashes.push([time, value.meteors]);
   }
   assert.equal(flashes.length, 3);
-  assert.ok(flashes.every(([time, count]) => time > 180 && time < 280 && count <= 2));
+  assert.ok(flashes.every(([time, count]) => time > 90 && time < 140 && count <= 2));
   const scene = new Scene(), camera = new PerspectiveCamera();
   scene.background = new Color();
   scene.fog = new Fog();

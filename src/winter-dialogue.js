@@ -165,11 +165,13 @@ export function createWinterDialogue(discovery, { random = Math.random, onDiscov
     return {text:lines[id]};
   }
 
-  function auroraEntry(cue, aurora) {
+  const lastAuroraLine = new Map();
+  function auroraEntry(cue, aurora, now) {
     const night = aurora.night;
     const id = cue === "opening" ? (aurora.lastOpening === "P02" ? "P03" : "P02")
       : cue === "reflection" ? auroraReflections[Math.floor(random() * auroraReflections.length)] : "P11";
     return {text: auroraLines[id], commit() {
+      lastAuroraLine.set(cue, now);
       if (cue === "opening") {
         night.openingShown = true;
         aurora.lastOpening = id;
@@ -248,6 +250,7 @@ export function createWinterDialogue(discovery, { random = Math.random, onDiscov
       if(Math.hypot(player.x-WINTER_TREE.x,player.z-WINTER_TREE.z)<9)discover("tree");
       if(!available||now<visit.nextLine)return;
 
+      const auroraDue = auroraCue && now - (lastAuroraLine.get(auroraCue) ?? -Infinity) >= 240_000;
       let entry;
       if(visit.welcome){
         visit.welcome=false;
@@ -255,8 +258,8 @@ export function createWinterDialogue(discovery, { random = Math.random, onDiscov
       }else if(playing&&visit.musicLeft<=0){
         entry=draw("music");
         visit.musicLeft=interval(timing.musicNext);
-      }else if(auroraCue==="opening"&&(!playing||visit.musicLeft>8000)){
-        entry=auroraEntry(auroraCue,aurora);
+      }else if(auroraDue&&auroraCue==="opening"&&(!playing||visit.musicLeft>8000)){
+        entry=auroraEntry(auroraCue,aurora,now);
       }else if(!visit.shown.has("approach")&&guide("approach",now,context)&&(!playing||visit.musicLeft>8000)){
         entry=entrance(now,patrol);
       }else{
@@ -264,11 +267,11 @@ export function createWinterDialogue(discovery, { random = Math.random, onDiscov
           const id=firstGuides.find(id=>!visit.previous[experience[id]]&&!visit.shown.has(id)&&guide(id,now,context));
           if(id)entry=showGuide(id,now);
         }
-        if(!entry&&auroraCue==="reflection"&&(!playing||visit.musicLeft>8000))
-          entry=auroraEntry(auroraCue,aurora);
+        if(!entry&&auroraDue&&auroraCue==="reflection"&&(!playing||visit.musicLeft>8000))
+          entry=auroraEntry(auroraCue,aurora,now);
         if(!entry&&playing)return;
-        if(!entry&&auroraCue==="day"&&now-visit.entered>=12000)
-          entry=auroraEntry(auroraCue,aurora);
+        if(!entry&&auroraDue&&auroraCue==="day"&&now-visit.entered>=12000)
+          entry=auroraEntry(auroraCue,aurora,now);
         if(!entry&&now>=visit.nextRegular){
           const choice=random();
           const known=id=>visit.previous[experience[id]]&&visit.reminders<2&&guide(id,now,context);

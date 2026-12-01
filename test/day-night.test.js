@@ -10,24 +10,24 @@ import { HOME, SKY, TREES, hasMoonlight } from "../src/map.js";
 import { jump, movePlayer, spawnPlayer } from "../src/motion.js";
 import { readSave } from "../src/save.js";
 
-test("300 seconds cover a full day with a synchronized clock and smooth twilight", () => {
-  assert.equal(DAY_CYCLE_SECONDS, 300);
+test("150 seconds cover a full day with a synchronized clock and smooth twilight", () => {
+  assert.equal(DAY_CYCLE_SECONDS, 150);
   assert.equal(CYCLE_LENGTH, DAY_CYCLE_SECONDS);
-  assert.equal(DAY_DURATION_SECONDS, 180);
-  assert.equal(NIGHT_DURATION_SECONDS, 120);
-  assert.equal(TRANSITION_SECONDS, 15);
+  assert.equal(DAY_DURATION_SECONDS, 90);
+  assert.equal(NIGHT_DURATION_SECONDS, 60);
+  assert.equal(TRANSITION_SECONDS, 8);
   assert.equal(DAY_LENGTH, DAY_DURATION_SECONDS);
   assert.equal(NIGHT_LENGTH, NIGHT_DURATION_SECONDS);
   assert.equal(clockText(0), "06:00");
-  assert.equal(clockText(179.99), "17:59");
-  assert.equal(clockText(180), "18:00");
-  assert.equal(clockText(185), "18:30");
-  assert.equal(clockText(240), "00:00");
-  assert.equal(clockText(299.99), "05:59");
-  assert.equal(isNight(179.99), false);
-  assert.equal(isNight(180), true);
+  assert.equal(clockText(89.99), "17:59");
+  assert.equal(clockText(90), "18:00");
+  assert.equal(clockText(92.5), "18:30");
+  assert.equal(clockText(120), "00:00");
+  assert.equal(clockText(149.99), "05:59");
+  assert.equal(isNight(89.99), false);
+  assert.equal(isNight(90), true);
   assert.equal(nightBlend(45), 0);
-  assert.equal(nightBlend(240), 1);
+  assert.equal(nightBlend(120), 1);
   const halfTransition = TRANSITION_SECONDS / 2;
   assert.equal(nightBlend(DAY_LENGTH - halfTransition), 0);
   assert.equal(nightBlend(DAY_LENGTH), .5);
@@ -35,8 +35,8 @@ test("300 seconds cover a full day with a synchronized clock and smooth twilight
   assert.equal(nightBlend(DAY_CYCLE_SECONDS - halfTransition), 1);
   assert.equal(nightBlend(0), .5);
   assert.equal(nightBlend(halfTransition), 0);
-  assert.ok(Math.abs(nightBlend(179.999) - nightBlend(180.001)) < .001);
-  assert.ok(Math.abs(nightBlend(299.999) - nightBlend(.001)) < .001);
+  assert.ok(Math.abs(nightBlend(89.999) - nightBlend(90.001)) < .001);
+  assert.ok(Math.abs(nightBlend(149.999) - nightBlend(.001)) < .001);
 
   const state = { worldTime: 0, moonlightEnergy: 80 };
   advanceCycle(state, DAY_CYCLE_SECONDS, false);
@@ -60,7 +60,7 @@ test("energy drains gradually throughout the day and an exposed night restores t
   advanceCycle(state, NIGHT_LENGTH / 2, true);
   assert.equal(state.moonlightEnergy, 68.75);
   advanceCycle(state, NIGHT_LENGTH / 2 - 1, true);
-  assert.ok(state.moonlightEnergy > 99 && state.moonlightEnergy < 100);
+  assert.ok(state.moonlightEnergy > 98 && state.moonlightEnergy < 100);
   advanceCycle(state, 1, true);
   assert.equal(state.worldTime, 0);
   assert.equal(state.moonlightEnergy, 100);
@@ -103,7 +103,7 @@ test("old saves default to 09:00 and full energy, and malformed values are norma
   assert.equal(old.moonlightEnergy, 100);
   assert.ok(!("bathed" in old));
   const bad = readSave({ worldTime: -1, moonlightEnergy: -10 });
-  assert.equal(bad.worldTime, DAY_CYCLE_SECONDS - .25);
+  assert.equal(bad.worldTime, DAY_CYCLE_SECONDS - .125);
   assert.equal(bad.moonlightEnergy, 0);
   assert.equal(readSave({ worldCycleSeconds: DAY_CYCLE_SECONDS, worldTime: DAY_CYCLE_SECONDS + 30 }).worldTime, 30);
   assert.equal(readSave({ moonlightEnergy: 101 }).moonlightEnergy, 100);

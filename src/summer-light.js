@@ -3,6 +3,8 @@ import { CYCLE_LENGTH } from "./day-night.js";
 
 const { lerp, smoothstep } = MathUtils;
 const SUN_X = .73, SUN_Z = .68345;
+const LIGHTING_REFERENCE_CYCLE = 300;
+const cueScale = CYCLE_LENGTH / LIGHTING_REFERENCE_CYCLE;
 const MOON_X = .47, MOON_Z = .88267;
 const colorKeys = ["top", "middle", "horizon", "haze", "ambient", "bounce", "key", "sea", "cloudShade", "cloudLight", "sunTint"];
 const valueKeys = ["skyMix", "sunHeight", "sunGlow", "moon", "star", "fill", "direct", "cloudMix", "waterMix"];
@@ -39,10 +41,11 @@ const cues = [
   cue(289,
     [0x17274f, 0x4f638e, 0x918eb8, 0xd6a7b8, 0xc2d5f5, 0x96aac5, 0xd5dfff, 0x618caf, 0x586893, 0xa39ebf, 0xffd4bf],
     [1, -.15, 0, .76, .59, 1.25, .98, .77, .7]),
-  { ...morning, at: CYCLE_LENGTH },
+  { ...morning, at: LIGHTING_REFERENCE_CYCLE },
 ];
 
 export function summerSkySituation(time) {
+  time /= cueScale;
   if (time >= 281 || time < 9) return "summer-dawn";
   if (time >= 135 && time < 159) return "summer-golden-hour";
   if (time >= 159 && time < 171) return "summer-sunset";
@@ -57,15 +60,15 @@ export function createSummerLight() {
   return {
     look,
     update(time) {
-      time = MathUtils.euclideanModulo(time, CYCLE_LENGTH);
+      time = MathUtils.euclideanModulo(time, CYCLE_LENGTH) / cueScale;
       const next = cues.findIndex(({ at }) => at > time);
       const a = cues[Math.max(0, next - 1)], b = cues[next];
       const t = smoothstep(time, a.at, b.at);
       colorKeys.forEach((key, i) => look[key].copy(a.colors[i]).lerp(b.colors[i], t));
       valueKeys.forEach((key, i) => { look[key] = lerp(a.values[i], b.values[i], t); });
-      look.beacon = smoothstep(time, 146, 194) * (1 - smoothstep(time, 277, CYCLE_LENGTH));
+      look.beacon = smoothstep(time, 146, 194) * (1 - smoothstep(time, 277, LIGHTING_REFERENCE_CYCLE));
       look.sunDirection.set(SUN_X, look.sunHeight, SUN_Z).normalize();
-      look.moonDirection.set(MOON_X, .13 + .07 * smoothstep(time, 170, 240) * (1 - smoothstep(time, 278, CYCLE_LENGTH)), MOON_Z).normalize();
+      look.moonDirection.set(MOON_X, .13 + .07 * smoothstep(time, 170, 240) * (1 - smoothstep(time, 278, LIGHTING_REFERENCE_CYCLE)), MOON_Z).normalize();
       return look;
     },
   };

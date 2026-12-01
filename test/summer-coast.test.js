@@ -84,7 +84,7 @@ for (const [name, direction, nightRun, rainRun] of [
         const previous = { ...player };
         assert.equal(run.move(player, vx * speed, vz * speed, dt).fell, false);
         time += dt;
-        const worldTime = (nightRun ? 224 : rainRun ? 45 : 75) + time;
+        const worldTime = nightRun ? 103 + time : (rainRun ? 31 : 37.5) + time;
         if (light) assert.equal(light.update(worldTime).moon, 1);
         const conditions = weather?.update(worldTime, worldTime, true, run.running);
         if (conditions?.rain > .4) wetTime += dt;

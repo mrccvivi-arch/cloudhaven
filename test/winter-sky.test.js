@@ -34,7 +34,7 @@ test("winter hides sky objects while keeping stars, light, and the avatar charge
   const avatar = new Group();
   const charge = sky.attachCharge(avatar);
   const { camera } = entry(1.33);
-  for (const time of [60, 218]) {
+  for (const time of [30, 109]) {
     sky.update(time, WINTER, camera);
     assert(sprites.every(child => !child.visible));
     assert(key.intensity > 0);
@@ -42,7 +42,7 @@ test("winter hides sky objects while keeping stars, light, and the avatar charge
   assert(stars.visible && stars.geometry.drawRange.count > 0);
   charge(true, .5);
   assert(avatar.children.some(child => child.visible && child.children.some(icon => icon.isSprite && icon.visible)));
-  sky.update(218, "ground", camera);
+  sky.update(109, "ground", camera);
   assert(sprites.some(child => child.visible));
 });
 

@@ -122,12 +122,13 @@ export function createSummerDialogue(random = Math.random) {
 }
 
 export const SUMMER_NIGHT_DIALOGUE = {
-  "summer-firework-invite": { chance: 1, cooldown: 0, repeat: true, lines: [
+  "summer-firework-invite": { chance: 1, cooldown: 240_000, repeat: true, lines: ["要不要去栈桥看看烟花？"] },
+  "summer-firework-invite-previous": { chance: 1, cooldown: 0, lines: [
     "烟花快开始啦，要不要去栈桥？", "我知道一个看烟花的好地方。",
     "我们去海边等烟花吧。", "听说栈桥的尽头，可以看到整个夏天。",
   ] },
   "summer-firework-ready": { chance: 1, cooldown: 0, repeat: true, lines: ["准备好了吗？"] },
-  "summer-firework-reserved": { chance: 1, cooldown: 0, repeat: true, lines: ["还好，我们没有错过。"] },
+  "summer-firework-joined": { chance: 1, cooldown: 0, repeat: true, lines: ["还好，我们没有错过。"] },
   "summer-firework-watch-peak": { chance: 1, cooldown: 0, repeat: true, lines: ["真想把这一刻留得久一点。"] },
   "summer-firework-lookout": { chance: 1, cooldown: 0, repeat: true, lines: ["回头看看。"] },
   "summer-firework-soon": { chance: 1, cooldown: 0, repeat: true, lines: ["一会儿记得抬头。"] },
@@ -218,7 +219,7 @@ export function createSummerSkyDialogue() {
   let previous = -Infinity;
   return (worldTime, onIsland, atSea, speak) => {
     // Keep the two halves of dawn in the same dialogue cycle.
-    const cycleTime = (worldTime + CYCLE_LENGTH - 9) % CYCLE_LENGTH;
+    const cycleTime = (worldTime + CYCLE_LENGTH - 4.5) % CYCLE_LENGTH;
     if (cycleTime < previous) attempted.clear();
     previous = cycleTime;
     if (!onIsland) return;
