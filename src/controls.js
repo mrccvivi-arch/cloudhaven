@@ -3,7 +3,7 @@ const keysByDirection = {
   KeyA: [-1, 0], ArrowLeft: [-1, 0], KeyD: [1, 0], ArrowRight: [1, 0],
 };
 
-export function createControls({ canvas, joystick, jumpButton, onJump, onInteract, onTap, onLook, onZoom, onSettle, isPaused }) {
+export function createControls({ canvas, joystick, jumpButton, onJump, onInteract, onTap, onLook, onZoom, onSettle, isPaused, lookAnywhere = () => false }) {
   const stick = joystick.querySelector("span");
   const keys = new Set();
   const freshMovementKeys = new Set();
@@ -60,7 +60,7 @@ export function createControls({ canvas, joystick, jumpButton, onJump, onInterac
     }
     if (!tap) tap = { id: event.pointerId, x: event.clientX, y: event.clientY };
     if (lookPointer !== undefined ||
-        (event.pointerType === "touch" && event.clientX < canvas.clientWidth / 2)) return;
+        (event.pointerType === "touch" && !lookAnywhere() && event.clientX < canvas.clientWidth / 2)) return;
     lookPointer = event.pointerId;
     lastX = event.clientX;
     lastY = event.clientY;

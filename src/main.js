@@ -1141,6 +1141,7 @@ export async function start() {
     joystick: document.querySelector("#joystick"),
     jumpButton: document.querySelector("#jump"),
     isPaused: paused,
+    lookAnywhere: () => Boolean(flightLayer),
     onTap: (x, y) => { if (!flightLayer) tapScene(x, y); },
     onInteract: () => { if (!flightLayer) interact(); },
     onJump: () => { if (!flightLayer) jumpOrStand(); },

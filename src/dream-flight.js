@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { BODY_RADIUS } from "./cotton-candy.js";
-import { SUMMER } from "./summer-layout.js";
-import { WINTER } from "./winter-layout.js";
+import { islandHeight, PIER, pierHeight, pierLocal, pierWidth, SUMMER, SUMMER_WATER, TOWER, TOWER_LANDING } from "./summer-layout.js";
+import { WINTER, WINTER_TREE, winterHeight } from "./winter-layout.js";
 
 const routes = {
   [SUMMER]: { duration: 20, points: [
@@ -27,6 +27,36 @@ export function chooseDreamFlight(lastDream, random = Math.random) {
   if (lastDream === SUMMER) return WINTER;
   if (lastDream === WINTER) return SUMMER;
   return random() < .5 ? SUMMER : WINTER;
+}
+
+const orbitPitchLimit = THREE.MathUtils.degToRad(80);
+const winterTreeBase = winterHeight(WINTER_TREE.x, WINTER_TREE.z);
+
+function flightCameraBlocked(layer, x, y, z) {
+  if (layer === WINTER) {
+    if (y < winterHeight(x, z) + .65) return true;
+    const canopyRadius = Math.hypot(x - WINTER_TREE.x, z - WINTER_TREE.z);
+    return canopyRadius < 22 && (canopyRadius / 22) ** 2 + ((y - winterTreeBase - 16) / 12) ** 2 < 1;
+  }
+  if (y < Math.max(SUMMER_WATER, islandHeight(x, z)) + .65) return true;
+  const towerRadius = y < TOWER_LANDING + 1 ? TOWER.gallery + .55 : 3.7;
+  if (y >= TOWER.y - .65 && y <= TOWER_LANDING + 8 &&
+      Math.hypot(x - TOWER.x, z - TOWER.z) < towerRadius) return true;
+  if (y > PIER.y + 2.3) return false;
+  const { across, along } = pierLocal(x, z);
+  return along >= -.5 && along <= PIER.length + .5 &&
+    Math.abs(across) < pierWidth(along) / 2 + .65 && y < pierHeight(along) + 1.4;
+}
+
+function flightCameraClearance(layer, target, ray, distance) {
+  const steps = Math.ceil(distance / .45);
+  for (let step = 1; step <= steps; step++) {
+    const length = distance * step / steps;
+    if (flightCameraBlocked(layer, target.x + ray.x * length, target.y + ray.y * length, target.z + ray.z * length)) {
+      return Math.max(.6, length - .65);
+    }
+  }
+  return distance;
 }
 
 export function createDreamFlight() {
@@ -58,14 +88,17 @@ export function createDreamFlight() {
 
   const target = new THREE.Vector3(), direction = new THREE.Vector3(), ahead = new THREE.Vector3();
   const seat = new THREE.Vector3(0, .205, .15);
-  let route, time, yaw, orbit, pitch, distance, idle;
+  const viewRay = new THREE.Vector3();
+  let route, layer, time, yaw, orbit, pitch, viewOrbit, viewPitch, distance, clearDistance;
   return {
     root,
-    start(layer) {
+    start(destination) {
+      layer = destination;
       route = dreamFlightRoute(layer);
-      time = yaw = orbit = idle = 0;
-      pitch = .39;
-      distance = 13.5;
+      time = orbit = viewOrbit = 0;
+      yaw = undefined;
+      pitch = viewPitch = .39;
+      distance = clearDistance = 13.5;
       paper.opacity = 1;
       paper.transparent = false;
       paper.depthWrite = true;
@@ -76,8 +109,7 @@ export function createDreamFlight() {
     },
     look(dx, dy) {
       orbit -= dx * .007;
-      pitch = THREE.MathUtils.clamp(pitch + dy * .005, .10, 1.03);
-      idle = 0;
+      pitch = THREE.MathUtils.clamp(pitch + dy * .005, -orbitPitchLimit, orbitPitchLimit);
     },
     zoom(amount) { distance = THREE.MathUtils.clamp(distance * Math.exp(amount), 9, 17); },
     fade(opacity) {
@@ -96,19 +128,20 @@ export function createDreamFlight() {
       root.rotation.set(Math.asin(direction.y), heading, THREE.MathUtils.clamp(-turn * .52, -.23, .23), "YXZ");
       avatar.position.copy(seat).applyQuaternion(root.quaternion).add(root.position);
       avatar.quaternion.copy(root.quaternion);
-      idle += dt;
-      if (idle > 3) {
-        orbit = Math.atan2(Math.sin(orbit), Math.cos(orbit)) * Math.exp(-dt * .38);
-        pitch = THREE.MathUtils.lerp(pitch, .39, 1 - Math.exp(-dt * .38));
-      }
       const preferred = heading + .62;
+      yaw ??= preferred;
       const delta = preferred - yaw;
-      yaw += Math.atan2(Math.sin(delta), Math.cos(delta)) * (dt ? 1 - Math.exp(-dt * 4.6) : 1);
+      yaw += Math.atan2(Math.sin(delta), Math.cos(delta)) * (1 - Math.exp(-dt * 4.6));
+      const inputBlend = 1 - Math.exp(-dt * 22);
+      viewOrbit = THREE.MathUtils.lerp(viewOrbit, orbit, inputBlend);
+      viewPitch = THREE.MathUtils.lerp(viewPitch, pitch, inputBlend);
       target.copy(avatar.position).y += .90;
-      const angle = yaw + orbit;
-      const range = distance * Math.cos(pitch);
-      camera.position.set(target.x + Math.sin(angle) * range, target.y + distance * Math.sin(pitch),
-        target.z + Math.cos(angle) * range);
+      const angle = yaw + viewOrbit;
+      const horizontal = Math.cos(viewPitch);
+      viewRay.set(Math.sin(angle) * horizontal, Math.sin(viewPitch), Math.cos(angle) * horizontal);
+      const limit = flightCameraClearance(layer, target, viewRay, distance);
+      clearDistance = Math.min(limit, THREE.MathUtils.lerp(clearDistance, limit, 1 - Math.exp(-dt * 7)));
+      camera.position.copy(target).addScaledVector(viewRay, clearDistance);
       camera.lookAt(target);
     },
   };
