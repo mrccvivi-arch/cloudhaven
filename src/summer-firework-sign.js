@@ -3,6 +3,7 @@ import { part } from "./models.js";
 import { islandHeight } from "./summer-layout.js";
 
 function labelTexture(width, height, draw) {
+  if (typeof document === "undefined") return new THREE.DataTexture(new Uint8Array(4), 1, 1);
   const canvas = document.createElement("canvas");
   canvas.width = width;
   canvas.height = height;
