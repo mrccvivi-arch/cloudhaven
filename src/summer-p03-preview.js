@@ -21,7 +21,7 @@ export const p03Cues = [
 
 export const firstP03Burst = p03Cues[0][0];
 
-export function createP03Track(batch, timeline = p03Cues) {
+export function createP03Track(batch, timeline = p03Cues, tailSamples = 5) {
   const tint = new THREE.Color();
   let seed = 217431;
   const random = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
@@ -76,14 +76,14 @@ export function createP03Track(batch, timeline = p03Cues) {
       batch.add(x, y, z, tint, fade, particle.size * (1 - ease(t, 4.3, 8) * .36), particle.profile);
       if (particle.comet && t < 3.5) {
         const tail = Math.min(t, .35 + .08 * particle.fall);
-        for (let j = 1; j <= 5; j++) {
-          const a = t - tail * j / 5;
+        for (let j = 1; j <= tailSamples; j++) {
+          const a = t - tail * j / tailSamples;
           const radial = 1 - Math.exp(-a * 1.82);
           const drop = Math.max(0, a - 1.28);
           batch.add(shot.x + particle.dx * radial + Math.sin(a * .65 + particle.phase) * drop * .58,
             shot.y + particle.dy * radial - a * .81 - drop * drop * particle.fall * .51,
             shot.z + particle.dz * radial + drop * .59, tint,
-            fade * (1 - j / 6) * .68, particle.size * (1 - j * .12), particle.profile * .71);
+            fade * (1 - j / (tailSamples + 1)) * .68, particle.size * (1 - j / tailSamples * .60), particle.profile * .71);
         }
       }
       if (shot.type !== "split" || i % 10 || t < 1.15 || t > 4.2) continue;

@@ -95,7 +95,8 @@ export function createSummerWonderAtmosphere(parent, add, placement) {
       const drift = release * (1.2 + star.speed * .93) + release ** 2 * .38;
       add(x + horizontal + release * star.direction * 2.5, y + vertical * .72 - drift,
         z + star.z * 20 + vertical * .23, summerFireworkPalette[(moon ? warm : mixed)[star.color]],
-        fade * twinkle * (.47 + star.size * .44), star.size, star.phase);
+        fade * twinkle * (.47 + star.size * .44) * (moon ? 1 : .84 + .29 * twinkle),
+        star.size * (moon ? 1 : 1.36), star.phase);
     }
   }
 

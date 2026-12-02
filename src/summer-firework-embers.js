@@ -257,7 +257,7 @@ export function createSummerFireworkEmbers(batch, parent) {
       const dawn = 1 - smoothstep(phase, NIGHT_LENGTH - 8, NIGHT_LENGTH);
       trails.begin();
       willow.begin(pixels);
-      let shortTails = 0, longTails = 0;
+      let shortTails = 0, longTails = 0, trailingSparks = 0;
       for (const wave of waves) {
         const elapsed = phase - wave.time;
         if (elapsed <= 0 || elapsed >= 26) continue;
@@ -285,7 +285,7 @@ export function createSummerFireworkEmbers(batch, parent) {
           tint.copy(p.tint).lerp(willowColors[Math.floor(p.phase * 5) % willowColors.length], long ? .66 : .35);
           from.copy(head);
           let startAlpha = long ? Math.min(.94, headOpacity * 1.76) : headOpacity * .56;
-          const width = 1.55 + p.phase * .065;
+          const width = (1.55 + p.phase * .065) * (long ? 1.36 : 1);
           let startWidth = width;
           for (let j = 1; j <= segments; j++) {
             const fraction = j / segments;
@@ -298,6 +298,11 @@ export function createSummerFireworkEmbers(batch, parent) {
               const endWidth = width * lerp(.26, 1, (1 - fraction) ** .85);
               willow.add(from, to, tint, startAlpha, endAlpha, startWidth, endWidth);
               startWidth = endWidth;
+              if (j % 3 === 1 && trailingSparks < 72 && endAlpha > .065) {
+                trailingSparks++;
+                batch.add(to.x, to.y, to.z, tint, endAlpha * (.51 + sparkle * .33),
+                  size * lerp(.32, .64, sparkle) * taper ** .28, p.phase + j);
+              }
             } else {
               trails.add(from, to, tint, startAlpha, endAlpha);
             }

@@ -12,7 +12,7 @@ const tau = Math.PI * 2;
 export const nightWonderDuration = { moon: 10, galaxy: 12 };
 export { chooseMoonFirework };
 
-export function createNightWonderParticles(parent, capacity = 5200, reflections = 1, painterly = false, pixel = false, placement, name) {
+export function createNightWonderParticles(parent, capacity = 5200, reflections = 1, painterly = false, pixel = false, placement, name, layeredGrain = false) {
 
   const geometry = new THREE.BufferGeometry();
   const position = new THREE.BufferAttribute(new Float32Array(capacity * 3), 3).setUsage(THREE.DynamicDrawUsage);
@@ -40,7 +40,16 @@ export function createNightWonderParticles(parent, capacity = 5200, reflections 
         float r=length(uv);
         float center=1.-smoothstep(.015,.20,r);
         float halo=exp(-19.*r*r)*(1.-smoothstep(.32,.50,r));
-        ${pixel ? `
+        ${layeredGrain ? `
+          float hot=1.-smoothstep(.032,.183,r);
+          float soft=(1.-smoothstep(.20,.48,r))*exp(-9.2*r*r);
+          vec2 fleck=vec2(sin(stroke*23.),cos(stroke*31.))*.275;
+          float glint=exp(-dot(uv-fleck,uv-fleck)*190.);
+          float fine=exp(-dot(uv+fleck*.83,uv+fleck*.83)*235.);
+          float opacity=hot*.91+soft*.46+(glint*.32+fine*.20)*smoothstep(.32,.82,stroke);
+          vec3 tint=mix(shade.rgb, mix(shade.rgb,vec3(1.,.89,.80),.19),hot);
+          gl_FragColor=vec4(tint,min(.97,shade.a*1.16)*min(1.,opacity));
+        ` : pixel ? `
           float glow = exp(-15.*r*r)*(1.-smoothstep(.34,.50,r));
           float hot = 1.-smoothstep(.028,.18,r);
           float star = min(max(abs(uv.x)*3.4,abs(uv.y)),max(abs(uv.y)*3.4,abs(uv.x)));
@@ -101,7 +110,7 @@ export function createNightWonderParticles(parent, capacity = 5200, reflections 
     const scale = pixel || profile < .5 ? 1 : profile < .85 ?
       lerp(1.5, 2, (profile - .5) / .35) : lerp(2.5, 4, (profile - .85) / .15);
     profiles.setX(count, profile);
-    sizes.setX(count++, size * scale);
+    sizes.setX(count++, size * scale * (layeredGrain ? 1.34 + .13 * profile : 1));
   }
   function reflection(index, x, z, color, alpha, width, depth) {
     const light = glows[index];
@@ -362,10 +371,10 @@ export function createSummerNightWonders(parent, random = Math.random) {
   group.name = "Summer night wonders";
   parent.add(group);
   const particles = createNightWonderParticles(group, particleBudget, 2, true, false, summerFireworkPlacement);
-  const fireworks = createNightWonderParticles(group, 4400, 0, false, true, summerFireworkPlacement);
-  const emberBatch = createNightWonderParticles(group, 750, 0, false, true, undefined, "Summer firework embers");
+  const fireworks = createNightWonderParticles(group, 4400, 0, false, true, summerFireworkPlacement, undefined, true);
+  const emberBatch = createNightWonderParticles(group, 750, 0, false, true, undefined, "Summer firework embers", true);
   const embers = createSummerFireworkEmbers(emberBatch, group);
-  const tracks = Object.fromEntries(Object.keys(showLength).map(name => [name, createP03Track(fireworks, accents[name])]));
+  const tracks = Object.fromEntries(Object.keys(showLength).map(name => [name, createP03Track(fireworks, accents[name], 7)]));
   const atmosphere = createSummerWonderAtmosphere(group, particles.add, summerFireworkPlacement);
   const mixedTint = new THREE.Color();
   const moonLift = 35, galaxyLift = 27;
@@ -385,8 +394,11 @@ export function createSummerNightWonders(parent, random = Math.random) {
       } else if (color !== 2) {
         mixedTint.lerp(summerFireworkPalette[glow === 0 ? 1 : 0], (1 - ease(patch, -.83, .00)) * .66);
       }
+      const galaxy = glow === 1;
+      const density = galaxy ? .87 + .27 * ease(patch, -.75, .8) : 1;
+      if (galaxy && color !== 2) mixedTint.multiplyScalar(1.07 + .13 * ease(patch, -.5, .9));
       particles.add(x + px * c + pz * s, py + height, z - px * s + pz * c,
-        mixedTint, opacity * 1.22, size * 1.12, phase);
+        mixedTint, opacity * 1.22 * density, size * 1.12 * (galaxy && size < 2.6 ? 1.40 : 1), phase);
     },
     reflection(index, px, pz, color, opacity, width, depth) {
       particles.reflection(glow + index, x + px * c + pz * s, z - px * s + pz * c,
