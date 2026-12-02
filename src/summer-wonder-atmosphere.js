@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { clipFireworkHaze } from "./summer-firework-region.js";
 
 const { smoothstep: ease, lerp } = THREE.MathUtils;
 const tau = Math.PI * 2;
@@ -41,6 +42,7 @@ export function createSummerWonderAtmosphere(parent, add, placement) {
   const image = mistTexture();
   const sprites = Array.from({ length: 12 }, () => {
     const material = new THREE.SpriteMaterial({ map: image, transparent: true, depthWrite: false, toneMapped: false });
+    if (placement) clipFireworkHaze(material, true);
     const sprite = new THREE.Sprite(material);
     sprite.visible = false;
     sprite.renderOrder = 1;

@@ -1,6 +1,8 @@
 import * as THREE from "three";
 import { seeded } from "./map.js";
-import { islandHeight, pierPoint } from "./summer-layout.js";
+import { islandHeight } from "./summer-layout.js";
+import { SUMMER_MOON_X, SUMMER_MOON_Z } from "./summer-light.js";
+import { fireworkRegionFade, moonlightDistance } from "./summer-firework-region.js";
 import { NIGHT_LENGTH } from "./day-night.js";
 import { summerFireworkPalette as palette } from "./summer-wonder-atmosphere.js";
 
@@ -9,7 +11,7 @@ const TAU = 2 * Math.PI;
 const trailSegments = 560;
 const willowColors = [0xfff4e3, 0xa9dcff, 0xffb9d8, 0xd5b5ff, 0xff997f, 0xf5cd95]
   .map(color => new THREE.Color(color));
-const harbor = pierPoint(0, 21);
+
 // Coral, peach, lake blue, mint, lavender and a little champagne.
 const colors = [1, 0, 1, 3, 4, 5, 6];
 const accents = [1, 0, 5, 6, 4, 1, 5, 0, 4, 6, 3];
@@ -149,11 +151,12 @@ function sampleEmber(p, t, target) {
 }
 
 function visibility(point, moon, eye) {
-  if (!eye) return 1;
+  const region = fireworkRegionFade(point.x, point.z);
+  if (!eye || !region) return region;
   const dx = point.x - eye.x, dy = point.y - eye.y, dz = point.z - eye.z;
   const distance = Math.hypot(dx, dy, dz);
   const alignment = distance > 0 ? (dx * moon.x + dy * moon.y + dz * moon.z) / distance : 0;
-  return (1 - smoothstep(distance, 117, 185)) * (1 - .78 * smoothstep(alignment, .975, .9996));
+  return region * (1 - smoothstep(distance, 117, 185)) * (1 - .78 * smoothstep(alignment, .975, .9996));
 }
 
 export function createSummerFireworkEmbers(batch, parent) {
@@ -180,10 +183,9 @@ export function createSummerFireworkEmbers(batch, parent) {
         time,
         particles: Array.from({ length: count }, (_, i) => {
           const angle = TAU * ((i * .61803398875 + time * .071) % 1) + span(-.15, .15);
-          const overHarbor = i % 7 === 0;
-          const radius = Math.sqrt(random()) * (overHarbor ? 22 : i % 5 < 3 ? 55 : 90);
-          const x = (overHarbor ? harbor.x : 0) + Math.cos(angle) * radius;
-          const z = (overHarbor ? harbor.z : 2) + Math.sin(angle) * radius * .93;
+          const radius = Math.sqrt(random()) * (i % 5 < 3 ? 55 : 90);
+          const x = Math.cos(angle) * radius;
+          const z = 2 + Math.sin(angle) * radius * .93;
           const dx = span(-1.65, 1.65);
           const dz = span(-1.4, 1.75);
           const size = span(.20, .79);
@@ -222,7 +224,10 @@ export function createSummerFireworkEmbers(batch, parent) {
             p.dx *= .38;
             p.dz *= .38;
           }
-          if (p.willow) {
+          const shift = 2 * Math.max(0, moonlightDistance(p.x, p.z) + 8);
+          p.x -= shift * SUMMER_MOON_X;
+          p.z -= shift * SUMMER_MOON_Z;
+          if (p.willow || shift) {
             p.floor = Math.max(0, islandHeight(p.x + p.arcX + p.dx * life, p.z + p.arcZ + p.dz * life));
           }
           return p;
@@ -287,6 +292,7 @@ export function createSummerFireworkEmbers(batch, parent) {
             sampleEmber(p, t - history * fraction, to);
             const taper = long ? (1 - fraction) ** 1.24 : .15;
             const sparkle = .62 + .38 * Math.sin(p.phase * 3 + t * p.twinkle - j * 1.9) ** 2;
+            if (moonlightDistance(to.x, to.z) >= 0) break;
             const endAlpha = Math.min(.94, opacity * visibility(to, moon, eye) * taper * sparkle * (long ? 1.68 : .69));
             if (long) {
               const endWidth = width * lerp(.26, 1, (1 - fraction) ** .85);

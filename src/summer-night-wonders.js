@@ -4,6 +4,7 @@ import { DAY_LENGTH, NIGHT_LENGTH, CYCLE_LENGTH } from "./day-night.js";
 import { createP03Track, firstP03Burst, p03Cues } from "./summer-p03-preview.js";
 import { createSummerSeaFans } from "./summer-sea-fans.js";
 import { createFireworkRibbonBatch, createSummerFireworkEmbers } from "./summer-firework-embers.js";
+import { clipFireworkHaze, fireworkRegionFade } from "./summer-firework-region.js";
 import { summerHaloMap } from "./summer-glow.js";
 import { chooseMoonFirework, summerFireworkPlacement, summerMiracleGalaxy } from "./summer-firework-view.js";
 
@@ -76,6 +77,7 @@ export function createNightWonderParticles(parent, capacity = 5200, reflections 
     const glow = new THREE.Mesh(glowGeometry, new THREE.MeshBasicMaterial({
       map: summerHaloMap, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0,
     }));
+    if (placement) clipFireworkHaze(glow.material);
     glow.renderOrder = 2;
     glow.visible = false;
     parent.add(glow);
@@ -90,6 +92,8 @@ export function createNightWonderParticles(parent, capacity = 5200, reflections 
       y = y * placement.scale + placement.lift * ease(y, 0, 30);
       z = z * placement.scale + placement.depth;
       size *= placement.scale;
+      opacity *= fireworkRegionFade(x, z);
+      if (opacity <= .004) return;
     }
     position.setXYZ(count, x, y, z);
     const c = color.isColor ? color : colors[color];
@@ -360,11 +364,11 @@ export function createSummerNightWonders(parent, random = Math.random) {
   parent.add(group);
   const particles = createNightWonderParticles(group, particleBudget, 2, true, false, summerFireworkPlacement);
   const fireworks = createNightWonderParticles(group, 4400, 0, false, true, summerFireworkPlacement);
-  const emberBatch = createNightWonderParticles(group, 960, 0, false, true, undefined, "Summer firework embers");
+  const emberBatch = createNightWonderParticles(group, 750, 0, false, true, undefined, "Summer firework embers");
   const embers = createSummerFireworkEmbers(emberBatch, group);
   const seaFans = createSummerSeaFans(
-    createNightWonderParticles(group, 136, 0, false, true, undefined, "Summer sea fan sparks"),
-    createFireworkRibbonBatch(group, 288, "Summer sea fan trails"),
+    createNightWonderParticles(group, 300, 0, false, true, undefined, "Summer sea fan sparks"),
+    createFireworkRibbonBatch(group, 600, "Summer sea fan trails"),
   );
   const tracks = Object.fromEntries(Object.keys(showLength).map(name => [name, createP03Track(fireworks, accents[name])]));
   const atmosphere = createSummerWonderAtmosphere(group, particles.add, summerFireworkPlacement);
@@ -476,7 +480,7 @@ export function createSummerNightWonders(parent, random = Math.random) {
         current = slot;
         active = slot.mode;
         moonSite = chooseMoonFirework(moonDirection);
-        galaxySite = active === "miracle" ? summerMiracleGalaxy : [84, -39];
+        galaxySite = active === "miracle" ? summerMiracleGalaxy : [79, -85];
       }
       const progress = (worldTime - DAY_LENGTH - slot.start) / slot.duration;
       age = lerp(slot.trackStart ?? 0, showLength[active], progress);

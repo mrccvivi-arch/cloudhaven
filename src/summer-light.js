@@ -5,7 +5,7 @@ const { lerp, smoothstep } = MathUtils;
 const SUN_X = .73, SUN_Z = .68345;
 const LIGHTING_REFERENCE_CYCLE = 300;
 const cueScale = CYCLE_LENGTH / LIGHTING_REFERENCE_CYCLE;
-const MOON_X = .47, MOON_Z = .88267;
+export const SUMMER_MOON_X = .47, SUMMER_MOON_Z = .88267;
 const colorKeys = ["top", "middle", "horizon", "haze", "ambient", "bounce", "key", "sea", "cloudShade", "cloudLight", "sunTint"];
 const valueKeys = ["skyMix", "sunHeight", "sunGlow", "moon", "star", "fill", "direct", "cloudMix", "waterMix"];
 
@@ -68,7 +68,7 @@ export function createSummerLight() {
       valueKeys.forEach((key, i) => { look[key] = lerp(a.values[i], b.values[i], t); });
       look.beacon = smoothstep(time, 146, 194) * (1 - smoothstep(time, 277, LIGHTING_REFERENCE_CYCLE));
       look.sunDirection.set(SUN_X, look.sunHeight, SUN_Z).normalize();
-      look.moonDirection.set(MOON_X, .13 + .07 * smoothstep(time, 170, 240) * (1 - smoothstep(time, 278, LIGHTING_REFERENCE_CYCLE)), MOON_Z).normalize();
+      look.moonDirection.set(SUMMER_MOON_X, .13 + .07 * smoothstep(time, 170, 240) * (1 - smoothstep(time, 278, LIGHTING_REFERENCE_CYCLE)), SUMMER_MOON_Z).normalize();
       return look;
     },
   };
