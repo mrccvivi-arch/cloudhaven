@@ -15,6 +15,7 @@ import { DAY_LENGTH } from "./day-night.js";
 import { createSummerPierGuide } from "./summer-pier-guide.js";
 import { createSummerNightWonders } from "./summer-night-wonders.js";
 import { createSummerSea } from "./summer-sea.js";
+import { createMooredSummerBoat } from "./summer-boat.js";
 import { createSummerClouds } from "./summer-clouds.js";
 import { createSummerBubbles } from "./summer-bubbles.js";
 import { createSummerButterflies } from "./summer-butterflies.js";
@@ -269,42 +270,6 @@ function pier(parent) {
   } };
 }
 
-function boat(parent) {
-  const group = new THREE.Group();
-  const material = new THREE.MeshLambertMaterial({ color: 0xa4724e, side: THREE.DoubleSide });
-  const inside = new THREE.MeshLambertMaterial({ color: 0xe0b284, side: THREE.DoubleSide });
-  const outline = (t) => {
-    const a = t * TAU;
-    const bow = Math.abs(Math.cos(a));
-    return [Math.sin(a) * (1 - .44 * bow ** 1.6) * 1.72, .66 + .43 * bow ** 4, Math.cos(a) * 3.23];
-  };
-  const hull = (t, u, interior) => {
-    const [x, lip, z] = outline(t);
-    const width = interior ? THREE.MathUtils.lerp(.936, .40, u) : 1 - u * .86;
-    const length = interior ? THREE.MathUtils.lerp(.97, .65, u) : 1 - u * .48;
-    const y = interior ? THREE.MathUtils.lerp(lip + .045, .075, u) : THREE.MathUtils.lerp(lip, -.23, u);
-    return [x * width, y, z * length];
-  };
-  surface(group, 36, 7, (t, u) => hull(t, u, false), material);
-  surface(group, 36, 6, (t, u) => hull(t, u, true), inside);
-  surface(group, 36, 1, (t, u) => {
-    const [x, , z] = hull(t, 1, true);
-    return [x * u, .075, z * u];
-  }, material);
-  surface(group, 36, 1, (t, u) => {
-    const [x, y, z] = outline(t);
-    return [x * (1 - u * .064), y + .045 * u, z * (1 - u * .03)];
-  }, inside);
-  for (const [z, width] of [[-1.10, 1.94], [.48, 2.27], [1.62, 1.55]]) {
-    part(group, "box", 0xc9986a, 0, .47, z, width, .14, .43);
-  }
-  // Position the boat before batching so its fittings keep their world transforms.
-  const boatPosition = pierPoint(5.5, PIER.length - 5.5);
-  group.position.set(boatPosition.x, -.035, boatPosition.z);
-  group.rotation.y = PIER.yaw + .13;
-  parent.add(group);
-}
-
 function coastTree(parent, { x, z, size: s }, i, leaves) {
   const y = islandHeight(x, z);
   const random = seeded(1731 + i * 97);
@@ -513,10 +478,10 @@ export function createSummerIsland(batch) {
   const updatePond = pond(solids, random);
   swing(solids);
   const { lamp, wetDeck } = pier(solids);
-  boat(solids);
   createLighthouse(solids);
   const beachRocks = details(solids, random, leaves);
   batch(solids);
+  const updateBoat = createMooredSummerBoat(root);
   const habitats = addMeadowFlowers(solids, TRAILS, wind);
   const playEffects = new THREE.Group();
   playEffects.name = "summer-play";
@@ -571,6 +536,7 @@ export function createSummerIsland(batch) {
       fireflies.update(time, darkness, player, emit, weather);
       if (weather) weatherEffects.update(weather, player, play?.camera, emit);
       updatePierLight(pierGlow);
+      updateBoat(time, darkness);
       if (player && emit) {
         const glowing = darkness > .48;
         const shore = (step?.surface === "sand" || step?.surface === "water") && coastDistance(player.x, player.z) > .95;
