@@ -1,4 +1,5 @@
 import { createDreamFlightDialogue } from "./dream-flight-dialogue.js";
+import { createWinterWhaleDiagnostics } from "./winter-whale-diagnostics.js";
 import { createWinterWhaleVoice } from "./winter-whale-voice.js";
 import { bindAltarInteraction, createAltarDialogue } from "./energy-altar.js";
 import { WINTER, WINTER_ENTRY, WINTER_NAME, WINTER_RETURN, WINTER_VIEW_DISTANCE, winterCanopy } from "./winter-layout.js";
@@ -107,7 +108,14 @@ export async function start() {
 
   const audio = createAudio(state.audio);
   const winterDialogue = createWinterDialogue(state.winterDiscovery, { onDiscover: () => { dirty = true; } });
-  const whaleVoice = createWinterWhaleVoice(audio, state.audio, undefined, () => winterDialogue.hearWhale());
+  const whaleDiagnostics = createWinterWhaleDiagnostics(game, () => ({
+    active: !practice && !inForgotten && !flightLayer && player.layer === WINTER,
+    sceneAttached: Boolean(world?.winter?.root.parent),
+    layer: player.layer, paused: paused(), failed, dream: Boolean(flightLayer),
+    transitioning: Boolean(gateTransition || dreamTransition),
+  }));
+  const whaleVoice = createWinterWhaleVoice(audio, state.audio, undefined,
+    () => winterDialogue.hearWhale(), whaleDiagnostics.whale);
   const winterFeather = createWinterFeather(winterDialogue.featherCue);
   const featherPrompt = document.querySelector("#feather-prompt");
   const featherControl = document.querySelector("#feather-music-control");
@@ -1506,7 +1514,12 @@ export async function start() {
   }
 
   function tick(time) {
-    if (document.hidden || failed) return;
+    const startedInWinter = !practice && !inForgotten && !flightLayer && !dreamTransition && player.layer === WINTER;
+    if (startedInWinter) whaleDiagnostics.begin();
+    if (document.hidden || failed) {
+      if (startedInWinter) whaleDiagnostics.mark("frame-skipped");
+      return;
+    }
     const runningTime = Math.max(0, (time - (previousTime ?? time)) / 1000);
     const elapsed = Math.min(.08, runningTime);
     previousTime = time;
@@ -1534,6 +1547,8 @@ export async function start() {
       frame = requestAnimationFrame(tick);
       return;
     }
+    const trackWinterFrame = !practice && player.layer === WINTER;
+    if (trackWinterFrame && !startedInWinter) whaleDiagnostics.begin();
     showSpringDream(springSeat.settled && !paused());
     if (!practice && player.layer === "ground") {
       const prior = cloudOffset;
@@ -1747,8 +1762,10 @@ export async function start() {
             companionBubble.show("这里怎么会有一朵花呢？",time,4900,"forgotten-discovery");
           } else if (!near) companionBubble.dismiss("forgotten-discovery");
         }
+        whaleDiagnostics.mark("winter-update-start");
         const motion = world.winter.update(player, camera, Math.min(.25, runningTime), night,
           interactive ? winterStep : undefined);
+        whaleDiagnostics.mark("winter-update-returned");
         winterDialogue.motion(motion);
         let cue;
         while ((cue = world.winter.takeWhaleCue())) winterDialogue.whaleCue(cue,time);
@@ -1867,6 +1884,7 @@ export async function start() {
         }
       }
       if (winter) {
+        whaleDiagnostics.mark("winter-dialogue");
         const whale=world.winter.whaleDialogueView(camera);
         const line = winterDialogue.line(player, time, {
           available: avatar.root.visible&&!paused()&&!sceneInteraction&&!pendingUpgradeDialogue&&!companionBubble.isActive(time),
@@ -1971,8 +1989,11 @@ export async function start() {
     lanternTutorial(!practice && !paused() && !!beacon && !beacon.lit && nearSummerLantern(player),
       beacon?.anchor, beacon?.target, SUMMER, time);
     updateMinimap(avatar.root.position, avatar.root.rotation.y, practice ? "practice" : player.layer, state.placements, summer && world.summerFireworksActive);
+    if (trackWinterFrame) whaleDiagnostics.mark("render-start");
     renderer.render(scene, camera);
+    if (trackWinterFrame) whaleDiagnostics.complete();
     frame = requestAnimationFrame(tick);
+    if (trackWinterFrame) whaleDiagnostics.scheduled();
   }
 
   resize();
@@ -2169,6 +2190,7 @@ export async function start() {
       resumeFrames();
     }
   });
+  whaleDiagnostics.start(canvas);
   canvas.addEventListener("webglcontextlost", (event) => {
     event.preventDefault();
     if(inForgotten)forgotten.stop();
