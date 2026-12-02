@@ -2,8 +2,7 @@ import * as THREE from "three";
 import { createSummerWonderAtmosphere, summerFireworkPalette } from "./summer-wonder-atmosphere.js";
 import { DAY_LENGTH, NIGHT_LENGTH, CYCLE_LENGTH } from "./day-night.js";
 import { createP03Track, firstP03Burst, p03Cues } from "./summer-p03-preview.js";
-import { createSummerSeaFans } from "./summer-sea-fans.js";
-import { createFireworkRibbonBatch, createSummerFireworkEmbers } from "./summer-firework-embers.js";
+import { createSummerFireworkEmbers } from "./summer-firework-embers.js";
 import { clipFireworkHaze, fireworkRegionFade } from "./summer-firework-region.js";
 import { summerHaloMap } from "./summer-glow.js";
 import { chooseMoonFirework, summerFireworkPlacement, summerMiracleGalaxy } from "./summer-firework-view.js";
@@ -366,10 +365,6 @@ export function createSummerNightWonders(parent, random = Math.random) {
   const fireworks = createNightWonderParticles(group, 4400, 0, false, true, summerFireworkPlacement);
   const emberBatch = createNightWonderParticles(group, 750, 0, false, true, undefined, "Summer firework embers");
   const embers = createSummerFireworkEmbers(emberBatch, group);
-  const seaFans = createSummerSeaFans(
-    createNightWonderParticles(group, 300, 0, false, true, undefined, "Summer sea fan sparks"),
-    createFireworkRibbonBatch(group, 600, "Summer sea fan trails"),
-  );
   const tracks = Object.fromEntries(Object.keys(showLength).map(name => [name, createP03Track(fireworks, accents[name])]));
   const atmosphere = createSummerWonderAtmosphere(group, particles.add, summerFireworkPlacement);
   const mixedTint = new THREE.Color();
@@ -466,10 +461,8 @@ export function createSummerNightWonders(parent, random = Math.random) {
       if (timeline.emberCues.length && moonDirection) {
         const phase = worldTime - DAY_LENGTH;
         embers.update(phase, timeline.emberCues, quality, screenPixels, moonDirection, eye);
-        seaFans.update(phase, quality, screenPixels, moonDirection, eye);
       } else {
         embers.clear();
-        seaFans.clear();
       }
       if (!slot || !moonDirection) {
         if (current) clearParticles();
@@ -513,7 +506,6 @@ export function createSummerNightWonders(parent, random = Math.random) {
       current = undefined;
       dreamSchedule = undefined;
       embers.clear();
-      seaFans.clear();
       clearParticles();
     },
   };
