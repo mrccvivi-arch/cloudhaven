@@ -160,7 +160,7 @@ export function createPondKoi(parent, lilySites, random = Math.random) {
     }
   }
 
-  return (dt, night, player, distance, trail, ripple, splash, traceTail) => {
+  return (dt, night, player, distance, trail, ripple, splash) => {
     clock += dt;
     const approach = player?.grounded && player.y < POND.y + 2.4
       ? 1 - smoothstep(distance, 6, 13) : 0;
@@ -255,8 +255,7 @@ export function createPondKoi(parent, lilySites, random = Math.random) {
           action.splash = 2;
         }
       }
-      if (night > .045 && distance < 24 && seen && !airborne) traceTail?.(koi.tailTip, index, night);
-      const trailStep = Math.floor((clock + index * .287) / (airborne ? .095 : 1.21));
+      const trailStep = Math.floor((clock + index * .037) / (airborne ? .095 : .17));
       if (night > .21 && distance < 24 && seen && trailStep !== koi.trailStep) trail(koi.tailTip, index, night, airborne);
       koi.trailStep = trailStep;
       const rippleStep = Math.floor((clock + index * 1.54) / 6.1);

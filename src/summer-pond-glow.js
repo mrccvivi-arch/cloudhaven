@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { createFireworkRibbonBatch } from "./summer-firework-embers.js";
+import { makePoints, snowTexture } from "../previews/snow-whale/snow.js";
 
 const { smoothstep } = THREE.MathUtils;
 
@@ -25,54 +25,57 @@ export function setPondEdgeMask(geometry, rows, columns, profile) {
 
 const colors = [0xecddff, 0xffafba, 0xffdb9b, 0xaedfff, 0xffbbc7, 0xe9e1ff]
   .map(color => new THREE.Color(color));
-const capacity = 48;
-const fishCount = colors.length;
+const capacity = 60;
 
-export function createPondTailTrails(parent) {
-  const batch = createFireworkRibbonBatch(parent, capacity * fishCount, "Pond koi tail ribbons", 1);
-  const paths = colors.map(() => ({
-    head: 0, count: 0, tip: new THREE.Vector3(), strength: 0,
-    samples: Array.from({ length: capacity }, () => new THREE.Vector3()),
-    born: new Float64Array(capacity),
+export function createPondTailDust(parent, random) {
+  const batch = makePoints(parent, snowTexture("star"), capacity, .098, 1);
+  parent.children.at(-1).name = "Pond koi tail stardust";
+  const slots = Array.from({ length: capacity }, () => ({
+    life: 0, age: 0, position: new THREE.Vector3(),
   }));
-  let clock = 0;
+  let cursor = 0;
+
+  function clear() {
+    for (const mote of slots) mote.life = 0;
+    cursor = 0;
+    batch.material.visible = false;
+    batch.geometry.setDrawRange(0, 0);
+  }
+  clear();
   return {
-    advance(dt) { clock += dt; },
-    record(point, index, strength) {
-      const path = paths[index];
-      path.tip.copy(point);
-      path.strength = strength;
-      const latest = (path.head + capacity - 1) % capacity;
-      if (path.count && clock - path.born[latest] < .061) return;
-      path.samples[path.head].copy(point);
-      path.born[path.head] = clock;
-      path.head = (path.head + 1) % capacity;
-      path.count = Math.min(path.count + 1, capacity);
+    clear,
+    emit(point, index, night, airborne) {
+      const mote = slots[cursor];
+      cursor = (cursor + 1) % capacity;
+      mote.age = 0;
+      mote.life = .65 + random() * .58;
+      mote.position.copy(point);
+      mote.vx = (random() - .5) * .34;
+      mote.vz = (random() - .5) * .34;
+      mote.vy = airborne ? -.18 : .008 + random() * .04;
+      mote.size = .62 + random() * .58;
+      mote.alpha = (.64 + random() * .30) * night;
+      mote.color = colors[index];
     },
-    draw(strength, pixels) {
-      batch.begin(pixels);
-      for (const [i, path] of paths.entries()) {
-        if (strength <= 0) path.count = 0;
-        if (!path.count) continue;
-        const life = 1.75 + i * .088;
-        const fade = age => 1 - smoothstep(age, .04, life);
-        let point = path.tip, alpha = path.strength * strength, width = 3.2;
-        for (let j = 1; j <= path.count; j++) {
-          const slot = (path.head + capacity - j) % capacity;
-          const age = clock - path.born[slot];
-          if (age > life) {
-            path.count = j - 1;
-            break;
-          }
-          const next = path.samples[slot], level = fade(age);
-          const nextAlpha = level * path.strength * strength, nextWidth = 1.1 + 2.1 * level;
-          if (point.distanceToSquared(next) > 1e-6) batch.add(next, point, colors[i], nextAlpha, alpha, nextWidth, width);
-          point = next;
-          alpha = nextAlpha;
-          width = nextWidth;
-        }
+    update(dt, strength) {
+      if (strength <= 0) { clear(); return; }
+      let count = 0;
+      for (const mote of slots) {
+        if (mote.age >= mote.life) continue;
+        mote.age += dt;
+        if (mote.age >= mote.life) continue;
+        const t = mote.age / mote.life;
+        const fade = 1 - smoothstep(t, .08, 1);
+        const drift = mote.age * (1 + .45 * t);
+        const { x, y, z } = mote.position;
+        const color = mote.color;
+        batch.positions.setXYZ(count, x + mote.vx * drift, y + mote.vy * drift, z + mote.vz * drift);
+        batch.colors.setXYZW(count, color.r, color.g, color.b, fade * mote.alpha * strength);
+        batch.scales.setX(count++, mote.size * (.34 + .66 * fade));
       }
-      batch.flush();
+      batch.material.visible = count > 0;
+      batch.geometry.setDrawRange(0, count);
+      if (count) batch.positions.needsUpdate = batch.colors.needsUpdate = batch.scales.needsUpdate = true;
     },
   };
 }

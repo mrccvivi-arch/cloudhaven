@@ -54,9 +54,9 @@ export function createLocalGlow(parent, { waterY, waterMap = summerHaloMap } = {
         if (reflection) reflection.material.color.setHex(preset.waterColor ?? preset.color);
         dust.setColor(center.material.color);
         dust.clear();
-        nextDust = time;
+        nextDust = time + (preset.dustDelay ?? 0);
       }
-      const breath = Math.sin(time * Math.PI * 2 * preset.breathHz);
+      const breath = Math.sin(time * Math.PI * 2 * preset.breathHz + (preset.breathPhase ?? 0));
       const pulse = 1 + (preset.breathAmount ?? .075) * breath;
       const intensity = envelope * preset.intensity * pulse;
       ambient.position.copy(anchor);
