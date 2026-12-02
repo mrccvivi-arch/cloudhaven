@@ -1994,7 +1994,9 @@ export async function start() {
     updateCollisionDebug?.(player, practice);
     moonlight.update(state.worldTime, player.layer, camera);
     const night = nightBlend(state.worldTime);
-    if (player.layer === SUMMER) world.updateSummer(performance.now() / 1000, night, 0, undefined, { look: moonlight.summerLook });
+    if (player.layer === SUMMER) world.updateSummer(performance.now() / 1000, night, 0, undefined, {
+      look: moonlight.summerLook, fireworksTime: state.worldTime, player,
+    });
     else if (player.layer === WINTER) world.winter.update(player, camera, 0, night);
     else {
       world.updateForestPalette(night);

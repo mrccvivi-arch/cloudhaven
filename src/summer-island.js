@@ -3,6 +3,7 @@ import { createSummerSwing } from "./summer-swing.js";
 import { createSummerWeatherEffects } from "./summer-weather-effects.js";
 import { bendSummerPlants } from "./summer-vegetation.js";
 import { createPierLight, createSummerBeacon } from "./summer-beacon.js";
+import { createSummerPond } from "./summer-pond.js";
 import { createPondFireflies } from "./summer-fireflies.js";
 import { summerNightGlow } from "./summer-glow.js";
 import { cloudTexture } from "./atmosphere.js";
@@ -21,7 +22,7 @@ import { createSummerClouds } from "./summer-clouds.js";
 import { createSummerBubbles } from "./summer-bubbles.js";
 import { createSummerButterflies } from "./summer-butterflies.js";
 import { addMeadowFlowers } from "./summer-flowers.js";
-import { CAPE_ROCKS, COAST_TREES, FOREST_BRIDGE, ISLAND_BRIDGE, PIER, PIER_PATH, PIER_SUPPORTS, PIER_THICKNESS, POND, RAINBOW_WIDTH, SUMMER, SUMMER_PATH,
+import { CAPE_ROCKS, COAST_TREES, FOREST_BRIDGE, ISLAND_BRIDGE, PIER, PIER_PATH, PIER_SUPPORTS, PIER_THICKNESS, RAINBOW_WIDTH, SUMMER, SUMMER_PATH,
   TOWER, bridgeCenter, capeWeight, coastDistance, coastPoint, inlandCoastDistance, inlandCoastPoint, islandHeight, islandNodeHeight,
   pierHeight, pierLocal, pierPoint, pierWidth, pondDistance, rainbowHeight } from "./summer-layout.js";
 
@@ -201,24 +202,6 @@ function ground(parent, wetness) {
       "#include <color_fragment>\n diffuseColor.rgb *= mix(vec3(1.), vec3(.83, .87, .91), wetSand * showerWetness);");
   };
   parent.add(new THREE.Mesh(geometry, material));
-}
-
-function pond(parent, random) {
-  const pondMaterial = new THREE.MeshBasicMaterial({ color: 0x76bdb9, side: THREE.DoubleSide });
-  surface(parent, 68, 2, (t, u) => {
-    const angle = t * TAU;
-    const r = u * (1 + .13 * Math.sin(angle * 3 + .6));
-    return [POND.x + Math.cos(angle) * POND.rx * r, POND.y, POND.z + Math.sin(angle) * POND.rz * r];
-  }, pondMaterial);
-  for (let i = 0; i < 14; i++) {
-    const angle = random() * TAU;
-    const x = POND.x + Math.cos(angle) * POND.rx * .72;
-    const z = POND.z + Math.sin(angle) * POND.rz * .72;
-    part(parent, "ball", i % 4 ? 0x7aa372 : 0xb3b98b, x, POND.y + .025, z, .31, .044, .24);
-    if (i % 4 === 0) part(parent, "rock", 0xf4e2df, x, POND.y + .16, z, .12, .15, .13);
-  }
-  const light = new THREE.Color(0x76bdb9), dark = new THREE.Color(0x476c87);
-  return (night) => pondMaterial.color.copy(light).lerp(dark, night);
 }
 
 function pier(parent) {
@@ -457,7 +440,7 @@ export function createSummerIsland(batch) {
   ground(solids, wetness);
   treeShade(solids);
   for (const { path, width } of TRAILS) trail(solids, path, width, islandHeight, TRAIL, .075);
-  const updatePond = pond(solids, random);
+  const pond = createSummerPond(root, random);
   const { lamp, wetDeck } = pier(solids);
   createLighthouse(solids);
   const beachRocks = details(solids, random, leaves);
@@ -496,6 +479,7 @@ export function createSummerIsland(batch) {
       butterflies.reset();
       beacon.pause();
       fireflies.pause();
+      pond.pause();
       weatherEffects.pause();
       nightWonders?.clear();
       pierGuide.update(0, 0, false);
@@ -539,7 +523,7 @@ export function createSummerIsland(batch) {
         if (atPier && !onLitPier) emit("summer-lit-pier");
         onLitPier = atPier;
       }
-      updatePond(night);
+      pond.update(time, play?.fireworksTime, night, dt, player);
       updateSea(time, night, play?.look);
       if (play?.fireworksTime !== undefined && play.fireworksNight) nightWonders ??= createSummerNightWonders(root);
       nightWonders?.update(dt, play?.fireworksTime, play?.look?.moonDirection,

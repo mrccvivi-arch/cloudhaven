@@ -21,7 +21,7 @@ function softMask(profile) {
   return texture;
 }
 
-function createPool(parent, capacity, geometry, options, renderOrder) {
+export function createPool(parent, capacity, geometry, options, renderOrder) {
   const opacity = new THREE.InstancedBufferAttribute(new Float32Array(capacity), 1).setUsage(THREE.DynamicDrawUsage);
   geometry.setAttribute("effectOpacity", opacity);
   const material = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, toneMapped: false, ...options });
