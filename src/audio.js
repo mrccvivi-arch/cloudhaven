@@ -11,7 +11,7 @@ const effects = {
 const runePitches = [440, 523.25, 587.33, 659.25, 783.99, 880];
 
 export function createAudio(settings) {
-  let context;
+  let context, resuming;
   let master;
   let noise;
   const voices = new Set();
@@ -56,7 +56,19 @@ export function createAudio(settings) {
         master.connect(context.destination);
         update();
       }
-      if (context.state !== "running") await context.resume();
+      if (context.state !== "running") {
+        // A touch can reach the game's capture listener and a sound handler together.
+        if (!resuming) {
+          const resume = context.resume();
+          let timeout;
+          const deadline = new Promise(resolve => { timeout = setTimeout(resolve, 5000); });
+          resuming = Promise.race([resume, deadline]).finally(() => {
+            clearTimeout(timeout);
+            resuming = undefined;
+          });
+        }
+        await resuming;
+      }
       return ready();
     } catch {
       return false;
