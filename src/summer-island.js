@@ -591,7 +591,7 @@ export function createSummerIsland(batch) {
       updateSea(time, night, play?.look);
       if (play?.fireworksTime !== undefined && play.fireworksNight) nightWonders ??= createSummerNightWonders(root);
       nightWonders?.update(dt, play?.fireworksTime, play?.look?.moonDirection,
-        play?.fireworksPixels, time * 1000, play?.interactive ? play.emit : undefined, play?.summerDreamElapsed, play?.watchingFireworks);
+        play?.fireworksPixels, time * 1000, play?.interactive ? play.emit : undefined, play?.summerDreamElapsed, play?.watchingFireworks, play?.camera?.position);
       const exploring = play?.summerDreamElapsed === undefined && play?.fireworksTime !== undefined;
       pierGuide.update(time, exploring && play.fireworksNight ? play.fireworksTime - DAY_LENGTH : 0,
         exploring && play.fireworksNight && play.lookoutMarker, play?.camera);

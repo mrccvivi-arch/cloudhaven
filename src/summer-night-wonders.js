@@ -1,7 +1,8 @@
 import * as THREE from "three";
 import { createSummerWonderAtmosphere, summerFireworkPalette } from "./summer-wonder-atmosphere.js";
 import { DAY_LENGTH, NIGHT_LENGTH, CYCLE_LENGTH } from "./day-night.js";
-import { createP03Track, firstP03Burst } from "./summer-p03-preview.js";
+import { createP03Track, firstP03Burst, p03Cues } from "./summer-p03-preview.js";
+import { createSummerFireworkEmbers } from "./summer-firework-embers.js";
 import { summerHaloMap } from "./summer-glow.js";
 import { chooseMoonFirework, summerFireworkPlacement, summerMiracleGalaxy } from "./summer-firework-view.js";
 
@@ -10,7 +11,7 @@ const tau = Math.PI * 2;
 export const nightWonderDuration = { moon: 10, galaxy: 12 };
 export { chooseMoonFirework };
 
-export function createNightWonderParticles(parent, capacity = 5200, reflections = 1, painterly = false, pixel = false, placement) {
+export function createNightWonderParticles(parent, capacity = 5200, reflections = 1, painterly = false, pixel = false, placement, name) {
 
   const geometry = new THREE.BufferGeometry();
   const position = new THREE.BufferAttribute(new Float32Array(capacity * 3), 3).setUsage(THREE.DynamicDrawUsage);
@@ -61,6 +62,7 @@ export function createNightWonderParticles(parent, capacity = 5200, reflections 
         #include <colorspace_fragment>
       }`,
   }));
+  if (name) sparks.name = name;
   sparks.frustumCulled = false;
   sparks.visible = false;
   sparks.renderOrder = 4;
@@ -129,7 +131,7 @@ export function createNightWonderParticles(parent, capacity = 5200, reflections 
   };
 }
 
-export function createNightWonderEffects({ add, reflection }, enhanced = false) {
+export function createNightWonderEffects({ add, reflection }, enhanced = false, localRain = true) {
   // Starting states of the two approved prototype particle distributions.
   let seed = 697108067;
   function random() {
@@ -189,7 +191,7 @@ export function createNightWonderEffects({ add, reflection }, enhanced = false) 
         enhanced && color === 2 && phase > 1.4 ? 1 : color, ease(time, delay - .90, delay - .26) * (1 - ease(time, dissolve + .38, 10)) *
           (.54 + .44 * Math.sin(time * 3.7 + phase) ** 4), size * (1 - fall * .18), phase);
     }
-    for (const drop of rain) {
+    for (const drop of localRain ? rain : []) {
       const t = time - drop.start;
       if (t < 0 || t > drop.life) continue;
       for (let j = 0; j < 9; j++) {
@@ -272,7 +274,7 @@ const dialoguePairs = [
 const fireworkCue = Object.fromEntries(["soon", "dusk", "burst", "peak", "end"].map(kind => [kind, "summer-firework-" + kind]));
 
 export function createSummerShowSchedule(random = Math.random) {
-  let slots = [], seen = new Set(), lastPhase, rotation = -1;
+  let slots = [], emberCues = [], seen = new Set(), lastPhase, rotation = -1;
   let lastTime, prior;
   function prepare(phase, openingNight) {
     const openingActs = ["summer", "moon", "galaxy"].filter(mode => mode !== prior);
@@ -281,15 +283,18 @@ export function createSummerShowSchedule(random = Math.random) {
     slots = openingNight
       ? [{ mode: "miracle", start: 1.5, duration: 26 }, { mode: prior, start: 27.5, duration: 19 }, finale]
       : [{ mode: prior, start: 0, duration: 19.5 }, { mode: "miracle", start: 19.5, duration: 27 }, finale];
+    emberCues = slots.flatMap(emberCuesForSlot);
     seen = new Set();
     rotation++;
     lastPhase = phase;
   }
   return {
+    get emberCues() { return emberCues; },
     sample(worldTime, now, emit, openingNight = false) {
       if (!(worldTime >= DAY_LENGTH && worldTime < CYCLE_LENGTH)) {
         lastPhase = undefined;
         slots = [];
+        if (emberCues.length) emberCues = [];
         return;
       }
       const phase = worldTime - DAY_LENGTH;
@@ -338,12 +343,24 @@ const accents = {
   ],
 };
 
+function emberCuesForSlot({ mode, start, duration, trackStart = 0 }) {
+  const at = (age) => start + (age - trackStart) * duration / (showLength[mode] - trackStart);
+  const ordinary = (accents[mode] ?? p03Cues)
+    .filter(([age], i) => age >= trackStart && i % 2 === 0)
+    .map(([age, , color]) => ({ time: at(age), color, large: false }));
+  if (mode === "moon" || mode === "miracle") ordinary.push({ time: at(mode === "miracle" ? 7 : 3), color: 0, large: true });
+  if (mode === "galaxy" || mode === "miracle") ordinary.push({ time: at(mode === "miracle" ? 12 : 4), color: 4, large: true });
+  return ordinary;
+}
+
 export function createSummerNightWonders(parent, random = Math.random) {
   const group = new THREE.Group();
   group.name = "Summer night wonders";
   parent.add(group);
   const particles = createNightWonderParticles(group, particleBudget, 2, true, false, summerFireworkPlacement);
   const fireworks = createNightWonderParticles(group, 4400, 0, false, true, summerFireworkPlacement);
+  const emberBatch = createNightWonderParticles(group, 960, 0, false, true, undefined, "Summer firework embers");
+  const embers = createSummerFireworkEmbers(emberBatch);
   const tracks = Object.fromEntries(Object.keys(showLength).map(name => [name, createP03Track(fireworks, accents[name])]));
   const atmosphere = createSummerWonderAtmosphere(group, particles.add, summerFireworkPlacement);
   const mixedTint = new THREE.Color();
@@ -371,7 +388,7 @@ export function createSummerNightWonders(parent, random = Math.random) {
       particles.reflection(glow + index, x + px * c + pz * s, z - px * s + pz * c,
         summerFireworkPalette[glow === 0 ? 0 : 4], opacity * 1.18, width, depth);
     },
-  }, true);
+  }, true, false);
   const schedule = createSummerShowSchedule(random);
   let age, active, current, moonSite, galaxySite, dreamSchedule;
 
@@ -433,11 +450,15 @@ export function createSummerNightWonders(parent, random = Math.random) {
 
   return {
     get active() { return Boolean(current); },
-    update(dt, worldTime, moonDirection, screenPixels, now, emit, dreamElapsed, watching = false) {
-      const slot = dreamElapsed === undefined
-        ? schedule.sample(worldTime, now, emit)
-        : (dreamSchedule ??= createSummerShowSchedule(random)).sample(
-          worldTime, dreamElapsed * 1000, undefined, dreamElapsed < NIGHT_LENGTH);
+    update(dt, worldTime, moonDirection, screenPixels, now, emit, dreamElapsed, watching = false, eye) {
+      const timeline = dreamElapsed === undefined ? schedule : (dreamSchedule ??= createSummerShowSchedule(random));
+      const slot = timeline.sample(worldTime, dreamElapsed === undefined ? now : dreamElapsed * 1000,
+        dreamElapsed === undefined ? emit : undefined, dreamElapsed !== undefined && dreamElapsed < NIGHT_LENGTH);
+      if (timeline.emberCues.length && moonDirection) {
+        embers.update(worldTime - DAY_LENGTH, timeline.emberCues, quality, screenPixels, moonDirection, eye);
+      } else {
+        embers.clear();
+      }
       if (!slot || !moonDirection) {
         if (current) clearParticles();
         current = undefined;
@@ -479,6 +500,7 @@ export function createSummerNightWonders(parent, random = Math.random) {
     clear() {
       current = undefined;
       dreamSchedule = undefined;
+      embers.clear();
       clearParticles();
     },
   };

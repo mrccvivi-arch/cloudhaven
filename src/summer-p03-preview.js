@@ -10,7 +10,7 @@ const colors = [
 ].map(pair => pair.map(hex => new THREE.Color(hex)));
 
 // Times refer to bursts; each launcher can be seen briefly before its cue.
-const cues = [
+export const p03Cues = [
   [1.6, "sphere", 0, -69, 77, -105, 22], [3.45, "petal", 5, 54, 67, -104, 17],
   [4.75, "split", 2, -19, 90, -139, 16], [5.60, "sphere", 6, 93, 63, -122, 18],
   [6.45, "petal", 1, -98, 57, -128, 18], [7.55, "sphere", 4, 34, 96, -166, 24],
@@ -19,9 +19,9 @@ const cues = [
   [10.85, "petal", 6, 106, 68, -109, 16], [11.30, "sphere", 1, 43, 69, -110, 18],
 ];
 
-export const firstP03Burst = cues[0][0];
+export const firstP03Burst = p03Cues[0][0];
 
-export function createP03Track(batch, timeline = cues) {
+export function createP03Track(batch, timeline = p03Cues) {
   const tint = new THREE.Color();
   let seed = 217431;
   const random = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
