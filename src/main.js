@@ -61,6 +61,7 @@ const failure = document.querySelector("#failure");
 const chest = document.querySelector("#chest");
 const pianoDialog = document.querySelector("#piano");
 const settings = document.querySelector("#settings");
+const lilyGlowSelect = document.querySelector("#lily-glow-preset");
 const newsDialog = document.querySelector("#daily-world");
 const game = document.querySelector("#game");
 const bag = document.querySelector("#bag");
@@ -1742,6 +1743,7 @@ export async function start() {
         world.updateSummer(time / 1000, night, elapsed, summerStep, {
           player, camera, facing: avatar.root.rotation.y, interactive, bubbleClock: runningTime,
           swingPrompt: interactive && !swingRide.active && canReachSummerSwing(player),
+          lilyGlowPreset: lilyGlowSelect.value,
           look: moonlight.summerLook, weather, emit: emitSummer, fireworksNight: isNight(state.worldTime),
           fireworksPixels: canvas.height,
           fireworksTime: state.worldTime,
@@ -2082,6 +2084,7 @@ export async function start() {
     showRelationship(false);
     if (paused()) return;
     controls.clear();
+    lilyGlowSelect.parentElement.hidden = practice || inForgotten || Boolean(flightLayer) || player.layer !== SUMMER;
     settings.showModal();
   });
   document.querySelector("#settings-close").addEventListener("click", () => settings.close());

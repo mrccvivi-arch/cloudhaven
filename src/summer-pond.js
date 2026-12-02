@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { CYCLE_LENGTH, DAY_LENGTH, normalizeWorldTime } from "./day-night.js";
 import { seeded } from "./map.js";
 import { part } from "./models.js";
+import { createLocalGlow } from "./local-glow.js";
 import { createPool } from "./summer-effects.js";
 import { surface } from "./summer-geometry.js";
 import { islandHeight, POND, POND_SHORE, pondPoint } from "./summer-layout.js";
@@ -16,7 +17,17 @@ const sites = [
 ];
 const petalPalette = [0xffb3d0, 0xffeddd, 0xdddfff, 0xffccdd, 0xffe3ee, 0xc9dbff];
 
-function createLilies(parent) {
+const lilyGlowPresets = {
+  A: { color: 0xffd9e5, coreColor: 0xffeed9, size: 1.24, coreSize: .44, intensity: .84, opacity: .53,
+    coreOpacity: .48, waterSize: 1.40, waterOpacity: .45, breathHz: .16, dustEvery: 3.8, petal: 1.12, core: 1.70 },
+  B: { color: 0xff8dc8, coreColor: 0xfff0df, size: 2.25, coreSize: .63, intensity: 1, opacity: .79,
+    coreOpacity: .68, waterSize: 2.65, waterOpacity: .72, breathHz: .20, dustEvery: 2.4, dustPerBurst: 2, petal: 1.55, core: 2.3 },
+  C: { color: 0xb79bff, coreColor: 0xe6edff, waterColor: 0xa997ff, size: 3.45, coreSize: .94, intensity: 1.28, opacity: .77,
+    coreOpacity: .76, waterSize: 3.80, waterOpacity: .77, breathHz: .23, breathAmount: .12, dustEvery: 1.7, dustPerBurst: 3, petal: 2.02, core: 3.1 },
+};
+const experimentLily = 1; // The path-side lily on the east bank.
+
+function createLilies(parent, localGlow) {
   const holder = new THREE.Group();
   const point = new THREE.Object3D();
   const layer = new THREE.Group();
@@ -93,7 +104,7 @@ function createLilies(parent) {
     let lastOpen = -1, lastDust = -1;
     const seed = new THREE.Vector3();
 
-    return (time, worldTime, night, dust) => {
+    return (time, worldTime, night, dust, elapsed, presetKey) => {
       const wrapped = worldTime === undefined ? undefined : normalizeWorldTime(worldTime);
       const dawn = wrapped === undefined ? 0 : normalizeWorldTime(wrapped + CYCLE_LENGTH / 2) - CYCLE_LENGTH / 2;
       const afterDusk = wrapped === undefined ? night : smoothstep(
@@ -105,13 +116,18 @@ function createLilies(parent) {
       group.position.y = POND.y + .037 + .012 * Math.sin(time * 1.31 + i);
       group.rotation.x = .022 * Math.sin(time * 1.12 + i * 2);
       group.rotation.z = .018 * Math.cos(time * 1.04 + i);
-      material.emissiveIntensity = .86 * shine;
-      coreMaterial.emissiveIntensity = 1.22 * shine;
+      const preset = i === experimentLily && Object.hasOwn(lilyGlowPresets, presetKey) ? lilyGlowPresets[presetKey] : undefined;
+      if (i === experimentLily) {
+        seed.copy(group.position).y += .16;
+        localGlow.update(time, elapsed, seed, shine, preset);
+      }
+      material.emissiveIntensity = (preset?.petal ?? .86) * shine;
+      coreMaterial.emissiveIntensity = (preset?.core ?? 1.22) * shine;
       core.visible = open > .37;
-      glow.visible = shine > .01;
+      glow.visible = !preset && shine > .01;
       glow.material.opacity = .37 * shine;
       const dustStep = Math.floor((time + i * 1.51) / (7.3 + i * .41));
-      if (shine > .67 && dustStep !== lastDust && dust) {
+      if (!preset && shine > .67 && dustStep !== lastDust && dust) {
         lastDust = dustStep;
         dust(seed.copy(group.position).setY(group.position.y + .22), i, shine, true, .17);
       }
@@ -187,7 +203,8 @@ export function createSummerPond(parent, shoreRandom, waterLight) {
       tuft.rotation.z = (blade - 1) * .36;
     }
   }
-  const lilies = createLilies(group);
+  const localGlow = createLocalGlow(group, { waterY: POND.y, waterMap: lilyWaterGlow });
+  const lilies = createLilies(group, localGlow);
   const updateKoi = createPondKoi(group, sites);
   const tails = createPondTailTrails(group);
   const dustPool = createPool(group, 48, new THREE.OctahedronGeometry(1), { color: 0xc7eaff }, 1);
@@ -225,9 +242,10 @@ export function createSummerPond(parent, shoreRandom, waterLight) {
       ripplePool.clear();
       droplets?.clear();
       tails.draw(0);
+      localGlow.clear();
       airDust.clear();
     },
-    update(time, worldTime, night, dt, player, pixels) {
+    update(time, worldTime, night, dt, player, pixels, lilyGlowPreset) {
       accumulated += dt;
       const distance = player ? Math.hypot(POND.x - player.x, POND.z - player.z, player.y - POND.y) : 0;
       const interval = distance > 34 ? .16 : distance > 20 ? .064 : 0;
@@ -238,7 +256,7 @@ export function createSummerPond(parent, shoreRandom, waterLight) {
       water.color.copy(day).lerp(dark, night);
       water.opacity = lerp(.27, .34, night);
       waterLight.value.set(time, night);
-      for (const lily of lilies) lily(time, worldTime, night, distance < 24 ? trail : undefined);
+      for (const lily of lilies) lily(time, worldTime, night, distance < 24 ? trail : undefined, elapsed, distance < 35 ? lilyGlowPreset : undefined);
       tails.advance(elapsed);
       updateKoi(elapsed, night, player, distance, trail, ripple, splash, tails.record);
       tails.draw(distance < 24 ? smoothstep(night, .025, .74) : 0, pixels);

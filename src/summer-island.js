@@ -539,7 +539,7 @@ export function createSummerIsland(batch) {
         if (atPier && !onLitPier) emit("summer-lit-pier");
         onLitPier = atPier;
       }
-      pond.update(time, play?.fireworksTime, night, dt, player, play?.fireworksPixels);
+      pond.update(time, play?.fireworksTime, night, dt, player, play?.fireworksPixels, play?.lilyGlowPreset);
       updateSea(time, night, play?.look);
       if (play?.fireworksTime !== undefined && play.fireworksNight) nightWonders ??= createSummerNightWonders(root);
       nightWonders?.update(dt, play?.fireworksTime, play?.look?.moonDirection,
