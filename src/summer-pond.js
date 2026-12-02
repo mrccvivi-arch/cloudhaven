@@ -4,9 +4,9 @@ import { seeded } from "./map.js";
 import { part } from "./models.js";
 import { createPool } from "./summer-effects.js";
 import { surface } from "./summer-geometry.js";
-import { summerHaloMap } from "./summer-glow.js";
 import { islandHeight, POND, POND_SHORE, pondPoint } from "./summer-layout.js";
-import { createPondKoi } from "./summer-pond-koi.js";
+import { createPondTailTrails, lilyWaterGlow, setPondEdgeMask, shadePondEdges } from "./summer-pond-glow.js";
+import { createPondKoi, pondKoiLeapsEnabled } from "./summer-pond-koi.js";
 
 const { lerp, smoothstep } = THREE.MathUtils;
 const tau = Math.PI * 2;
@@ -29,6 +29,10 @@ function createLilies(parent) {
     const edge = Math.abs(v * 2 - 1);
     return new THREE.Color().setScalar(lerp(.69, 1, smoothstep(u + edge * .24, .05, .94)));
   }).geometry;
+  setPondEdgeMask(petal, 9, 6, (u, v) => Math.max(
+    smoothstep(Math.abs(v * 2 - 1), .68, 1) * smoothstep(u, .04, .49),
+    smoothstep(u, .81, 1),
+  ));
   const leaf = new THREE.Shape();
   leaf.moveTo(0, 0);
   for (let i = 0; i <= 32; i++) {
@@ -61,6 +65,7 @@ function createLilies(parent) {
     const bloom = new THREE.Color(color);
     const material = new THREE.MeshStandardMaterial({ color, vertexColors: true, side: THREE.DoubleSide,
       roughness: .66, emissive: color });
+    shadePondEdges(material);
     const petals = new THREE.InstancedMesh(petal, material, 19);
     petals.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     petals.frustumCulled = false;
@@ -79,9 +84,10 @@ function createLilies(parent) {
     }
     core.instanceMatrix.needsUpdate = true;
     const glow = new THREE.Mesh(haloGeometry, new THREE.MeshBasicMaterial({
-      color, map: summerHaloMap, transparent: true, depthWrite: false, toneMapped: false,
+      color, map: lilyWaterGlow, transparent: true, depthWrite: false, toneMapped: false,
     }));
-    glow.position.y = -.010;
+    glow.position.set(.06, .009, -.05);
+    glow.scale.set(1.18, 1, .88);
     glow.renderOrder = 4;
     group.add(glow);
     let lastOpen = -1, lastDust = -1;
@@ -99,11 +105,11 @@ function createLilies(parent) {
       group.position.y = POND.y + .037 + .012 * Math.sin(time * 1.31 + i);
       group.rotation.x = .022 * Math.sin(time * 1.12 + i * 2);
       group.rotation.z = .018 * Math.cos(time * 1.04 + i);
-      material.emissiveIntensity = .42 * shine;
-      coreMaterial.emissiveIntensity = 1.04 * shine;
+      material.emissiveIntensity = .86 * shine;
+      coreMaterial.emissiveIntensity = 1.22 * shine;
       core.visible = open > .37;
       glow.visible = shine > .01;
-      glow.material.opacity = .39 * shine;
+      glow.material.opacity = .37 * shine;
       const dustStep = Math.floor((time + i * 1.51) / (7.3 + i * .41));
       if (shine > .67 && dustStep !== lastDust && dust) {
         lastDust = dustStep;
@@ -150,8 +156,8 @@ export function createSummerPond(parent, shoreRandom, waterLight) {
         float wave = sin(p.x * 3.2 + sin(p.y * 2.2 + pondLight.x * .57) - pondLight.x)
           + sin(p.y * 2.8 - p.x * 1.48 + pondLight.x * .73);
         float shimmer = smoothstep(1.45, 1.96, wave);
-        diffuseColor.rgb += vec3(.10,.20,.23) * shimmer * (1. - pondLight.y * .44);
-        diffuseColor.a += shimmer * .055;`);
+        diffuseColor.rgb += vec3(.10,.20,.23) * shimmer * mix(1., .08, pondLight.y);
+        diffuseColor.a += shimmer * mix(.055, .004, pondLight.y);`);
   };
   const waterMesh = surface(group, 68, 2, (t, u) => {
     const [x, z] = pondPoint(t * tau, u * (POND_SHORE + .13));
@@ -183,9 +189,10 @@ export function createSummerPond(parent, shoreRandom, waterLight) {
   }
   const lilies = createLilies(group);
   const updateKoi = createPondKoi(group, sites);
+  const tails = createPondTailTrails(group);
   const dustPool = createPool(group, 48, new THREE.OctahedronGeometry(1), { color: 0xc7eaff }, 1);
   const airDust = createPool(group, 36, new THREE.OctahedronGeometry(1), { color: 0xe0dcff }, 4);
-  const droplets = createPool(group, 36, new THREE.IcosahedronGeometry(1, 0), { color: 0xc2faff }, 4);
+  const droplets = pondKoiLeapsEnabled ? createPool(group, 36, new THREE.IcosahedronGeometry(1, 0), { color: 0xc2faff }, 4) : undefined;
   const ripplePool = createPool(group, 6, new THREE.RingGeometry(.86, 1, 30).rotateX(-Math.PI / 2),
     { color: 0xd9fff4, side: THREE.DoubleSide, forceSinglePass: true }, 3);
   const day = new THREE.Color(0x53c7be), dark = new THREE.Color(0x082f64);
@@ -216,10 +223,11 @@ export function createSummerPond(parent, shoreRandom, waterLight) {
       accumulated = 0;
       dustPool.clear();
       ripplePool.clear();
-      droplets.clear();
+      droplets?.clear();
+      tails.draw(0);
       airDust.clear();
     },
-    update(time, worldTime, night, dt, player) {
+    update(time, worldTime, night, dt, player, pixels) {
       accumulated += dt;
       const distance = player ? Math.hypot(POND.x - player.x, POND.z - player.z, player.y - POND.y) : 0;
       const interval = distance > 34 ? .16 : distance > 20 ? .064 : 0;
@@ -231,9 +239,11 @@ export function createSummerPond(parent, shoreRandom, waterLight) {
       water.opacity = lerp(.27, .34, night);
       waterLight.value.set(time, night);
       for (const lily of lilies) lily(time, worldTime, night, distance < 24 ? trail : undefined);
-      updateKoi(elapsed, night, player, distance, trail, ripple, splash);
-      droplets.setColor(pearl.copy(sun).lerp(moon, night));
-      droplets.update(elapsed, (entry, pose) => {
+      tails.advance(elapsed);
+      updateKoi(elapsed, night, player, distance, trail, ripple, splash, tails.record);
+      tails.draw(distance < 24 ? smoothstep(night, .025, .74) : 0, pixels);
+      droplets?.setColor(pearl.copy(sun).lerp(moon, night));
+      droplets?.update(elapsed, (entry, pose) => {
         const t = entry.age / entry.life;
         pose.position.set(entry.x + entry.dx * t, POND.y + .018 + entry.height * 4 * t * (1 - t), entry.z + entry.dz * t);
         pose.scale.setScalar(entry.size * (1 - t * .65));
@@ -244,7 +254,7 @@ export function createSummerPond(parent, shoreRandom, waterLight) {
         pose.position.set(entry.x + entry.dx * entry.age, entry.airborne ? entry.y + entry.age * entry.driftY : Math.min(POND.y - .01, entry.y + entry.age * entry.driftY), entry.z);
         pose.rotation.set(0, entry.spin + entry.age, .6);
         pose.scale.setScalar(entry.size * Math.sqrt(fade));
-        return entry.intensity * fade;
+        return entry.intensity * fade * smoothstep(night, .015, .68);
       }
       dustPool.update(elapsed, sampleDust);
       airDust.update(elapsed, sampleDust);

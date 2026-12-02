@@ -67,7 +67,7 @@ function createTrailBatch(parent) {
   };
 }
 
-export function createFireworkRibbonBatch(parent, capacity, name) {
+export function createFireworkRibbonBatch(parent, capacity, name, renderOrder = 4) {
   const geometry = new THREE.InstancedBufferGeometry();
   geometry.setAttribute("position", new THREE.Float32BufferAttribute([0, -1, 0, 0, 1, 0, 1, -1, 0, 1, 1, 0], 3));
   geometry.setIndex([0, 2, 1, 2, 3, 1]);
@@ -115,7 +115,7 @@ export function createFireworkRibbonBatch(parent, capacity, name) {
   mesh.name = name;
   mesh.visible = false;
   mesh.frustumCulled = false;
-  mesh.renderOrder = 4;
+  mesh.renderOrder = renderOrder;
   parent.add(mesh);
   let count = 0;
   return {

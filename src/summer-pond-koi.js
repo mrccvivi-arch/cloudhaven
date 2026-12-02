@@ -1,8 +1,10 @@
 import * as THREE from "three";
 import { islandHeight, POND, pondDistance } from "./summer-layout.js";
 import { part } from "./models.js";
+import { setPondEdgeMask, shadePondEdges } from "./summer-pond-glow.js";
 import { surface } from "./summer-geometry.js";
 
+export const pondKoiLeapsEnabled = false;
 const tau = Math.PI * 2;
 const { clamp, lerp, smoothstep } = THREE.MathUtils;
 const palettes = [
@@ -25,6 +27,7 @@ function createKoi(parent, index) {
   const skin = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .38, emissive: bodyHex });
   const silk = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide,
     transparent: true, forceSinglePass: true, opacity: .88, depthWrite: false, roughness: .50, emissive: finHex });
+  shadePondEdges(silk);
   const body = surface(group, 16, 14, (u, v) => {
     const angle = tau * v;
     const width = Math.sin(Math.PI * u ** .72) ** .65;
@@ -40,6 +43,8 @@ function createKoi(parent, index) {
   const fin = (rows, columns, shape) => {
     const mesh = surface(group, rows, columns, shape, silk, (u, v) =>
       markings.copy(finBase).multiplyScalar(.78 + .22 * smoothstep(u, .22, .95) - .06 * Math.cos(v * 21)));
+    setPondEdgeMask(mesh.geometry, rows, columns, (u, v) =>
+      (.38 + .62 * smoothstep(u, .12, .88)) * smoothstep(Math.abs(v * 2 - 1), .68, 1));
     mesh.renderOrder = 1;
     return mesh;
   };
@@ -74,6 +79,8 @@ function createKoi(parent, index) {
     return { position, rest, fin: mesh !== body };
   });
   const tailTip = new THREE.Vector3();
+  const tailPosition = meshParts[1].geometry.attributes.position;
+  const tailEdge = 13 * 7;
   const beat = 1.05 + .08 * index;
   return {
     group, tailTip,
@@ -86,8 +93,9 @@ function createKoi(parent, index) {
       for (const mesh of meshParts) {
         if (mesh.material === silk) mesh.renderOrder = aboveWater ? 3 : 1;
       }
-      skin.emissiveIntensity = night * .43;
-      silk.emissiveIntensity = night * .39;
+      skin.emissiveIntensity = night * .37;
+      skin.roughness = lerp(.38, .29, night);
+      silk.emissiveIntensity = night * .96;
       silk.opacity = lerp(.88, .73, night);
       for (const { position, rest, fin } of deform) {
         for (let i = 0; i < rest.length; i += 3) {
@@ -97,8 +105,7 @@ function createKoi(parent, index) {
         }
         position.needsUpdate = true;
       }
-      const z = .465 + tailLength;
-      group.localToWorld(tailTip.set(shift(z), -arch * z * z, z));
+      group.localToWorld(tailTip.fromBufferAttribute(tailPosition, tailEdge));
     },
   };
 }
@@ -110,7 +117,7 @@ export function createPondKoi(parent, lilySites, random = Math.random) {
   const rates = [.39, .48, .37, .52, .41, .46];
   const depths = [.21, .31, .27, .22, .31, .265];
   const leapTime = 1.78;
-  let clock = 0, nextLeap = 8 + 7 * random(), last, leap, followUp = false;
+  let clock = 0, nextLeap = pondKoiLeapsEnabled ? 8 + 7 * random() : Infinity, last, leap, followUp = false;
 
   function swim(index, time, origin, output) {
     const beat = time * rates[index] + index;
@@ -153,7 +160,7 @@ export function createPondKoi(parent, lilySites, random = Math.random) {
     }
   }
 
-  return (dt, night, player, distance, trail, ripple, splash) => {
+  return (dt, night, player, distance, trail, ripple, splash, traceTail) => {
     clock += dt;
     const approach = player?.grounded && player.y < POND.y + 2.4
       ? 1 - smoothstep(distance, 6, 13) : 0;
@@ -248,7 +255,8 @@ export function createPondKoi(parent, lilySites, random = Math.random) {
           action.splash = 2;
         }
       }
-      const trailStep = Math.floor((clock + index * .064) / (airborne ? .095 : .23));
+      if (night > .045 && distance < 24 && seen && !airborne) traceTail?.(koi.tailTip, index, night);
+      const trailStep = Math.floor((clock + index * .287) / (airborne ? .095 : 1.21));
       if (night > .21 && distance < 24 && seen && trailStep !== koi.trailStep) trail(koi.tailTip, index, night, airborne);
       koi.trailStep = trailStep;
       const rippleStep = Math.floor((clock + index * 1.54) / 6.1);
