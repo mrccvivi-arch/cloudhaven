@@ -15,6 +15,7 @@ import { createLighthouse } from "./summer-lighthouse.js";
 import { createSummerEffects } from "./summer-effects.js";
 import { DAY_LENGTH } from "./day-night.js";
 import { createSummerPierGuide } from "./summer-pier-guide.js";
+import { createSummerLowFireworks } from "./summer-low-fireworks.js";
 import { createSummerNightWonders } from "./summer-night-wonders.js";
 import { createSummerSea } from "./summer-sea.js";
 import { createMooredSummerBoat } from "./summer-boat.js";
@@ -470,7 +471,7 @@ export function createSummerIsland(batch) {
   const bubbles = createSummerBubbles(playEffects);
   const butterflies = createSummerButterflies(playEffects, habitats);
   const updateSea = createSummerSea(root, random);
-  let nightWonders;
+  let nightWonders, lowFireworks;
   const pierGuide = createSummerPierGuide(root);
   const effects = createSummerEffects(root, beachRocks);
   const updateGrass = grass(root, random, wind);
@@ -498,6 +499,7 @@ export function createSummerIsland(batch) {
       pond.pause();
       weatherEffects.pause();
       nightWonders?.clear();
+      lowFireworks?.clear();
       pierGuide.update(0, 0, false);
       ranInGlow = onLitPier = false;
     },
@@ -545,6 +547,10 @@ export function createSummerIsland(batch) {
       nightWonders?.update(dt, play?.fireworksTime, play?.look?.moonDirection,
         play?.fireworksPixels, time * 1000, play?.interactive ? play.emit : undefined, play?.summerDreamElapsed, play?.watchingFireworks, play?.camera?.position);
       const exploring = play?.summerDreamElapsed === undefined && play?.fireworksTime !== undefined;
+      if (exploring && play.fireworksNight) {
+        lowFireworks ??= createSummerLowFireworks(root);
+        lowFireworks.update(play.fireworksTime, play.fireworksPixels, play.camera?.position);
+      } else lowFireworks?.clear();
       pierGuide.update(time, exploring && play.fireworksNight ? play.fireworksTime - DAY_LENGTH : 0,
         exploring && play.fireworksNight && play.lookoutMarker, play?.camera);
       effects.setWaterGlow(0x5beeff, darkness);
