@@ -65,8 +65,7 @@ function createTrailBatch(parent) {
   };
 }
 
-function createWillowBatch(parent) {
-  const capacity = 320;
+export function createFireworkRibbonBatch(parent, capacity, name) {
   const geometry = new THREE.InstancedBufferGeometry();
   geometry.setAttribute("position", new THREE.Float32BufferAttribute([0, -1, 0, 0, 1, 0, 1, -1, 0, 1, 1, 0], 3));
   geometry.setIndex([0, 2, 1, 2, 3, 1]);
@@ -111,7 +110,7 @@ function createWillowBatch(parent) {
         #include <colorspace_fragment>
       }`,
   }));
-  mesh.name = "Summer firework willow ribbons";
+  mesh.name = name;
   mesh.visible = false;
   mesh.frustumCulled = false;
   mesh.renderOrder = 4;
@@ -159,7 +158,7 @@ function visibility(point, moon, eye) {
 
 export function createSummerFireworkEmbers(batch, parent) {
   const trails = createTrailBatch(parent);
-  const willow = createWillowBatch(parent);
+  const willow = createFireworkRibbonBatch(parent, 320, "Summer firework willow ribbons");
   const head = new THREE.Vector3(), from = new THREE.Vector3(), to = new THREE.Vector3();
   const tint = new THREE.Color();
   let lineup, waves = [];
