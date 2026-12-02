@@ -134,7 +134,7 @@ export function createCameraRig(camera, initialYaw, initialDistance) {
     return length;
   }
 
-  function update(player, dt, snap = false, cloud, closeUp, facilities, springFacing) {
+  function update(player, dt, snap = false, cloud, closeUp, facilities, springFacing, followAnchor) {
     const seated = Number.isFinite(springFacing) && player.layer === "ground";
     if (seated && !springRequested) {
       springYaw = Math.atan2(Math.sin(springFacing - yaw), Math.cos(springFacing - yaw));
@@ -149,7 +149,7 @@ export function createCameraRig(camera, initialYaw, initialDistance) {
     followYaw += Math.atan2(Math.sin(turn), Math.cos(turn)) * blend;
     const meadow = player.layer === PETAL_DREAM ? dreamFieldBlend(player.x) : 0;
     followPitch += (pitch + springPitch * springView - .085 * meadow - followPitch) * blend;
-    const subject = closeUp ?? player;
+    const subject = closeUp ?? followAnchor ?? player;
     const alongBridge = onIslandRainbowDeck(player);
     const bridgeView = alongBridge ? Math.max(0, Math.min(1, (player.z - ISLAND_BRIDGE.start) / 8)) : 0;
     target.set(subject.x, subject.y + 1 + .43 * meadow + 1.40 * bridgeView + springView * 2.1, subject.z);

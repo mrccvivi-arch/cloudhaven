@@ -700,6 +700,7 @@ export function createWorld(scene, reducedEcology = false) {
       }
     },
     get winter() { return winter; },
+    get summerSwing() { return summer?.swing; },
     get summerFireworkMarker() { return summer?.fireworkMarker; },
     get summerFireworksActive() { return summer?.fireworksActive ?? false; },
     get summerBeacon() { return summer?.beacon; },

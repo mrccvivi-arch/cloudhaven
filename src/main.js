@@ -10,6 +10,7 @@ import { createFeatherPrompt } from "./winter-feather-prompt.js";
 import { createObjectTap, createObjectTutorial } from "./object-touch.js";
 import { PETAL_DREAM, DREAM_VIEW_DISTANCE } from "./petal-dream-layout.js";
 import { canReachSpringSeat, createSpringDialogue, createSpringSeat, insideSpring, nearSpringFalls } from "./spring-interaction.js";
+import { canReachSummerSwing, createSummerSwingRide } from "./summer-swing.js";
 import { createSpringMusic } from "./spring-music.js";
 import { acquaintanceDays, beijingDialogueTime } from "./beijing-time.js";
 import { MOON_STORAGE, canReachMoon, cloudFloat, cloudFloor } from "./cloud-house-layout.js";
@@ -164,6 +165,10 @@ export async function start() {
   const companionEffects = createCompanionEffects(avatar.root);
   const ginkgoInteraction = createGinkgoInteraction();
   const springSeat = createSpringSeat();
+  const swingRide = createSummerSwingRide();
+  const jumpButton = document.querySelector("#jump");
+  const jumpContent = [...jumpButton.childNodes];
+  const swingExitLabel = document.createTextNode("下来");
   const springDreamButton = document.querySelector("#spring-dream");
   const wakeButton = document.querySelector("#dream-wake");
 
@@ -483,7 +488,7 @@ export async function start() {
 
   function setPose() {
     if (practice || inForgotten || dreamBank || !player.grounded) return;
-    const { x, y, z, layer } = springSeat.poseForSave ?? player;
+    const { x, y, z, layer } = springSeat.poseForSave ?? swingRide.poseForSave ?? player;
     state.pose = { x, y, z, layer };
   }
 
@@ -626,7 +631,22 @@ export async function start() {
     },
   });
 
+  const swingSpot = { id: "ride-swing", label: "荡一会儿秋千" };
+
+  function updateSwingButton() {
+    if (swingRide.active) jumpButton.replaceChildren(swingExitLabel);
+    else jumpButton.replaceChildren(...jumpContent);
+    jumpButton.setAttribute("aria-label", swingRide.active ? "下来" : "跳跃");
+  }
+
   const actions = {
+    "ride-swing"() {
+      if (!swingRide.mount(player, world.summerSwing)) return false;
+      fireworkView.stop();
+      summerRun.reset();
+      controls.clear();
+      updateSwingButton();
+    },
     "watch-fireworks"() {
       if (!atFireworkLookout(player) || !isNight(state.worldTime)) return false;
       const now = performance.now();
@@ -748,6 +768,8 @@ export async function start() {
   }
 
   function interactionTarget() {
+    if (swingRide.active) return;
+    if (world.summerSwing && canReachSummerSwing(player)) return swingSpot;
     if (!fireworkView.active && atFireworkLookout(player) && isNight(state.worldTime)) return fireworkSpot;
     return availableSpot(player) ?? nearbyConstruction(player, state);
   }
@@ -856,6 +878,14 @@ export async function start() {
     const rect = canvas.getBoundingClientRect();
     pointer.set(2 * (x - rect.left) / rect.width - 1, 1 - 2 * (y - rect.top) / rect.height);
     ray.setFromCamera(pointer, camera);
+    const swing = world.summerSwing;
+    if (swing && !swingRide.active && canReachSummerSwing(player)) {
+      const hit = ray.intersectObject(swing.frame, true)[0];
+      if (hit && !world.occludes(ray, SUMMER, hit.distance, swing.frame)) {
+        activate(swingSpot);
+        return;
+      }
+    }
     const fireworkMarker = world.summerFireworkMarker;
     if (!fireworkView.active && isNight(state.worldTime) && atFireworkLookout(player) &&
         fireworkMarker?.visible && ray.intersectObject(fireworkMarker).length) {
@@ -1012,7 +1042,7 @@ export async function start() {
   }
 
   function activate(target) {
-    if (practice || !player.grounded || paused()) return;
+    if (practice || !player.grounded || paused() || swingRide.active) return;
     if (!target) return;
     if (actions[target.id]() === false) return;
     setPose();
@@ -1022,11 +1052,11 @@ export async function start() {
 
   const normalContactShadow = avatar.shadow.material;
 
-  function updateAvatar(moving, dt, sitAmount = springSeat.sitAmount) {
+  function updateAvatar(moving, dt, sitAmount = swingRide.active ? swingRide.sitAmount : springSeat.sitAmount) {
     avatar.root.position.set(player.x, player.y, player.z);
     avatar.update(dt, moving, player.grounded, player.vy, sitAmount, world?.spring.wind.strength,
       player.layer === SUMMER ? summerRun.poseWeight : 0);
-    if (springSeat.active) {
+    if (springSeat.active || swingRide.active) {
       avatar.shadow.visible = false;
       return;
     }
@@ -1055,6 +1085,11 @@ export async function start() {
 
   function teleport(pose, yaw) {
     summerGreetingUntil = 0;
+    if (swingRide.active) {
+      swingRide.clear();
+      avatar.root.rotation.x = 0;
+      updateSwingButton();
+    }
     springSeat.clear();
     springMusic.update(false, false);
     updateSpringHud();
@@ -1170,7 +1205,9 @@ export async function start() {
   function jumpOrStand() {
     fireworkView.stop();
     if (inForgotten) {forgotten.jump();return;}
-    if (springSeat.active) {
+    if (swingRide.active) {
+      swingRide.dismount();
+    } else if (springSeat.active) {
       springSeat.stand(true);
     } else if (jump(player) && player.layer !== WINTER && player.layer !== PETAL_DREAM) {
       void audio.activate().then((running) => { if (running) audio.play("jump"); });
@@ -1180,9 +1217,9 @@ export async function start() {
   const controls = createControls({
     canvas,
     joystick: document.querySelector("#joystick"),
-    jumpButton: document.querySelector("#jump"),
+    jumpButton,
     isPaused: paused,
-    lookAnywhere: () => Boolean(flightLayer) || fireworkView.active,
+    lookAnywhere: () => Boolean(flightLayer) || fireworkView.active || swingRide.active,
     onTap: (x, y) => { if (!flightLayer) tapScene(x, y); },
     onInteract: () => { if (!flightLayer) interact(); },
     onJump: () => { if (!flightLayer) jumpOrStand(); },
@@ -1513,8 +1550,9 @@ export async function start() {
     const wantsMovement = !movementPaused && moveInput > .08;
     if (fireworkView.active && (wantsMovement || movementPaused || !atFireworkLookout(player) ||
         !isNight(state.worldTime))) fireworkView.stop();
-    const resting = springSeat.active;
-    if (resting && wantsMovement) springSeat.stand();
+    const riding = swingRide.active;
+    const resting = springSeat.active || riding;
+    if (springSeat.active && wantsMovement) springSeat.stand();
     const moving = wantsMovement && !resting;
     const angle = rig.getMovementYaw();
     const vx = moving ? (Math.cos(angle) * horizontal + Math.sin(angle) * vertical) * MOVE_SPEED : 0;
@@ -1530,7 +1568,16 @@ export async function start() {
     if (!movementPaused && elapsed > 0) {
       const { x, y, z, grounded } = player;
       let respawned = false;
-      if (resting) {
+      if (riding) {
+        swingRide.update(player, elapsed);
+        const turn = swingRide.facing - avatar.root.rotation.y;
+        const heading = avatar.root.rotation.y + Math.atan2(Math.sin(turn), Math.cos(turn)) * Math.min(1, elapsed * 9);
+        avatar.root.rotation.set(swingRide.tilt, heading, 0, "YXZ");
+        if (!swingRide.active) {
+          controls.clear();
+          updateSwingButton();
+        }
+      } else if (resting) {
         const shouldJump = springSeat.update(player, elapsed);
         const turn = springSeat.facing - avatar.root.rotation.y;
         avatar.root.rotation.y += Math.atan2(Math.sin(turn), Math.cos(turn)) * Math.min(1, elapsed * 9);
@@ -1581,7 +1628,7 @@ export async function start() {
         winterStep = { dx: player.x - x, dz: player.z - z, dt: elapsed,
           landed: !grounded && player.grounded };
       }
-      if (summer && !gateTransition && !respawned) {
+      if (summer && !riding && !gateTransition && !respawned) {
         towerReturn.update(player, elapsed, moveInput, Math.hypot(player.x - x, player.y - y, player.z - z));
         summerStep = {
           x: player.x, z: player.z, grounded: player.grounded, dx: player.x - x, dz: player.z - z,
@@ -1634,7 +1681,7 @@ export async function start() {
       fireworkView.update(camera, avatar.root, elapsed);
     } else {
       rig.update(player, elapsed, winterRecovered, world?.habitat.cloud, closeUp, facilities,
-        springSeat.observing ? springSeat.facing : undefined);
+        springSeat.observing ? springSeat.facing : undefined, swingRide.cameraAnchor);
     }
 
     let summerSituation;
@@ -1673,6 +1720,7 @@ export async function start() {
       if (onIsland) {
         world.updateSummer(time / 1000, night, elapsed, summerStep, {
           player, camera, facing: avatar.root.rotation.y, interactive, bubbleClock: runningTime,
+          swingPrompt: interactive && !swingRide.active && canReachSummerSwing(player),
           look: moonlight.summerLook, weather, emit: emitSummer, fireworksNight: isNight(state.worldTime),
           fireworksPixels: canvas.height,
           fireworksTime: state.worldTime,
