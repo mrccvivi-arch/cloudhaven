@@ -8,7 +8,7 @@ export const SUMMER_VIEW_DISTANCE = 305;
 export const SHORE_RADIUS = 1;
 export const SHORE_X = 41;
 export const SHORE_Z = 40;
-export const POND = { x: -23, z: 1, rx: 6.7, rz: 4.9, y: 1.65 };
+export const POND = { x: -24, z: .85, rx: 8.85, rz: 6.30, y: 1.65 };
 export const SWING = { x: 24, z: 8, yaw: -.43 };
 const PIER_YAW = .60;
 const PIER_SHIFT = 14;
@@ -115,10 +115,21 @@ export function wadePoint(angle, radius = 0) {
   return [Math.cos(angle) * SHORE_X * r, Math.sin(angle) * SHORE_Z * r];
 }
 
+export const POND_SHORE = .96;
+function pondRadiusFactor(angle) {
+  // Keep the southeastern path on a wider dry bank.
+  const pathSide = smooth((Math.cos(angle - .83) - .83) / .17);
+  return 1 + .13 * Math.sin(3 * angle + .6) - .10 * pathSide;
+}
+export function pondPoint(angle, radius = POND_SHORE) {
+  const r = radius * pondRadiusFactor(angle);
+  return [POND.x + Math.cos(angle) * POND.rx * r, POND.z + Math.sin(angle) * POND.rz * r];
+}
+
 export function pondDistance(x, z) {
   const u = (x - POND.x) / POND.rx;
   const v = (z - POND.z) / POND.rz;
-  return Math.hypot(u, v) / (1 + .13 * Math.sin(3 * Math.atan2(v, u) + .6));
+  return Math.hypot(u, v) / pondRadiusFactor(Math.atan2(v, u));
 }
 
 export function capeWeight(x, z) {
@@ -166,8 +177,11 @@ export function islandNodeHeight(x, z) {
   }
   const towerBlend = 1 - smooth((Math.hypot(x - TOWER.x, z - TOWER.z) - 6.4) / 4.4);
   const towerPad = y + (TOWER.y - y) * towerBlend;
-  const pondBlend = 1 - smooth((pondDistance(x, z) - .72) / .56);
-  return towerPad + (POND.y - .66 - towerPad) * pondBlend;
+  const pond = pondDistance(x, z);
+  const basin = POND.y - .78 + .78 * smooth((pond - .62) / (POND_SHORE - .62)) ** 1.38;
+  const shelf = POND.y + Math.min(.64, Math.max(0, pond - POND_SHORE) * 2.8);
+  const bank = smooth((pond - POND_SHORE) / .20);
+  return pond <= POND_SHORE ? basin : shelf + (towerPad - shelf) * bank;
 }
 
 // The same triangle diagonal as the terrain mesh.
@@ -504,7 +518,7 @@ export function summerWalkable(player, x, z, radius) {
   }
   const angle = Math.atan2(z / SHORE_Z, x / SHORE_X);
   return Math.hypot(x / SHORE_X, z / SHORE_Z) <= wadeLimit(coastProfile(angle), radius) + 1e-8 &&
-    pondDistance(x, z) >= .76;
+    pondDistance(x, z) >= POND_SHORE - .04;
 }
 
 // Follow the curved deep-water boundary without interfering with raised crossings.

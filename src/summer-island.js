@@ -22,7 +22,7 @@ import { createSummerClouds } from "./summer-clouds.js";
 import { createSummerBubbles } from "./summer-bubbles.js";
 import { createSummerButterflies } from "./summer-butterflies.js";
 import { addMeadowFlowers } from "./summer-flowers.js";
-import { CAPE_ROCKS, COAST_TREES, FOREST_BRIDGE, ISLAND_BRIDGE, PIER, PIER_PATH, PIER_SUPPORTS, PIER_THICKNESS, RAINBOW_WIDTH, SUMMER, SUMMER_PATH,
+import { CAPE_ROCKS, COAST_TREES, FOREST_BRIDGE, ISLAND_BRIDGE, PIER, PIER_PATH, PIER_SUPPORTS, PIER_THICKNESS, POND, RAINBOW_WIDTH, SUMMER, SUMMER_PATH,
   TOWER, bridgeCenter, capeWeight, coastDistance, coastPoint, inlandCoastDistance, inlandCoastPoint, islandHeight, islandNodeHeight,
   pierHeight, pierLocal, pierPoint, pierWidth, pondDistance, rainbowHeight } from "./summer-layout.js";
 
@@ -156,7 +156,7 @@ export function createForestRainbow(parent) {
   return addRainbowBridge(parent, bridge, terrainHeight);
 }
 
-function ground(parent, wetness) {
+function ground(parent, wetness, pondLight) {
   const geometry = new THREE.PlaneGeometry(111, 111, 111, 111).rotateX(-Math.PI / 2).translate(1.5, 0, 2.5);
   const points = geometry.attributes.position;
   const colors = new Float32Array(points.count * 3);
@@ -195,11 +195,26 @@ function ground(parent, wetness) {
   const material = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
   material.onBeforeCompile = (shader) => {
     shader.uniforms.showerWetness = wetness;
-    shader.vertexShader = `attribute float shoreWet; varying float wetSand;
-      ${shader.vertexShader}`.replace("#include <begin_vertex>", "#include <begin_vertex>\n wetSand = shoreWet;");
-    shader.fragmentShader = `uniform float showerWetness; varying float wetSand;
-      ${shader.fragmentShader}`.replace("#include <color_fragment>",
-      "#include <color_fragment>\n diffuseColor.rgb *= mix(vec3(1.), vec3(.83, .87, .91), wetSand * showerWetness);");
+    shader.uniforms.pondLight = pondLight;
+    shader.vertexShader = `attribute float shoreWet; varying float wetSand; varying vec3 pondGround;
+      ${shader.vertexShader}`.replace("#include <begin_vertex>", "#include <begin_vertex>\n wetSand = shoreWet; pondGround = position;");
+    shader.fragmentShader = `uniform float showerWetness; uniform vec2 pondLight;
+      varying float wetSand; varying vec3 pondGround;
+      ${shader.fragmentShader}`.replace("#include <color_fragment>", `#include <color_fragment>
+      diffuseColor.rgb *= mix(vec3(1.), vec3(.83, .87, .91), wetSand * showerWetness);
+      vec2 basin = (pondGround.xz - vec2(${POND.x.toFixed(2)}, ${POND.z.toFixed(2)})) / vec2(${POND.rx}, ${POND.rz});
+      float underWater = (1. - smoothstep(.64, 1.04, length(basin))) *
+        (1. - smoothstep(${POND.y - .13}, ${POND.y}, pondGround.y));
+      if (underWater > .001) {
+        vec2 p = pondGround.xz * 3.3;
+        float t = pondLight.x * .57;
+        float a = sin(p.x + t + sin(p.y - t));
+        float b = sin(p.y - t * .61 + sin(p.x * .88 + t));
+        float lace = pow(1. - smoothstep(.02, .29, abs(a + b * .71)), 1.7);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.19, .42, .37), underWater * .50);
+        diffuseColor.rgb += vec3(.37,.48,.32) * lace * underWater * (1. - pondLight.y) * .26;
+      }`);
+
   };
   parent.add(new THREE.Mesh(geometry, material));
 }
@@ -436,11 +451,12 @@ export function createSummerIsland(batch) {
   const random = seeded(719);
   const wind = { value: new THREE.Vector3() };
   const wetness = { value: 0 };
+  const pondLight = { value: new THREE.Vector2() };
   const leaves = LEAVES.map((material) => bendSummerPlants(material.clone(), wind, -.8, .75, .57));
-  ground(solids, wetness);
+  ground(solids, wetness, pondLight);
   treeShade(solids);
   for (const { path, width } of TRAILS) trail(solids, path, width, islandHeight, TRAIL, .075);
-  const pond = createSummerPond(root, random);
+  const pond = createSummerPond(root, random, pondLight);
   const { lamp, wetDeck } = pier(solids);
   createLighthouse(solids);
   const beachRocks = details(solids, random, leaves);

@@ -1,3 +1,4 @@
+import { readSummerWeatherHistory } from "./summer-weather.js";
 import { readWinterAurora } from "./winter-aurora.js";
 import { readWinterDiscovery } from "./winter-dialogue.js";
 import { WINTER, WINTER_ENTRY } from "./winter-layout.js";
@@ -63,6 +64,7 @@ export function readSave(raw) {
     lastFlightDream: [SUMMER, WINTER].includes(raw?.lastFlightDream) ? raw.lastFlightDream : undefined,
     winterAurora: readWinterAurora(raw?.winterAurora),
     winterDiscovery: readWinterDiscovery(raw?.winterDiscovery),
+    summerWeatherHistory: readSummerWeatherHistory(raw?.summerWeatherHistory),
     cameraDistance: cameraDistance(raw?.cameraDistance),
     cameraYaw: Number.isFinite(raw?.cameraYaw) ? raw.cameraYaw % (Math.PI * 2) : -.62,
     materials: readMaterialCounts(raw?.materials),

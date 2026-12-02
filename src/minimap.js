@@ -1,7 +1,7 @@
 import { fireworkLookout } from "./summer-firework-view.js";
 import { WINTER, WINTER_BOUNDS, WINTER_LAKE_OUTLINE, WINTER_LOOP, WINTER_NAME, WINTER_PERIMETER } from "./winter-layout.js";
-import { FOREST_BRIDGE, ISLAND_BRIDGE, PIER, PIER_PATH, POND, SUMMER, SUMMER_BOUNDS, SUMMER_NAME, SUMMER_PATH,
-  bridgeCenter, coastPoint, inlandCoastPoint, pierPoint, wadePoint } from "./summer-layout.js";
+import { FOREST_BRIDGE, ISLAND_BRIDGE, PIER, PIER_PATH, SUMMER, SUMMER_BOUNDS, SUMMER_NAME, SUMMER_PATH,
+  bridgeCenter, coastPoint, inlandCoastPoint, pierPoint, pondPoint, wadePoint } from "./summer-layout.js";
 import { CONSTRUCTION_SITES, fixedBuilt } from "./construction-sites.js";
 import { GROUND_DECKS, HOME, MAP_FACILITIES, PLATFORMS, ROUTE, SKY_GATE, TREES, WORLD_LIMIT, creekZ } from "./map.js";
 import { SPRING_REST_ROCK, insideSpringClearing } from "./spring-layout.js";
@@ -192,7 +192,12 @@ export function createMinimap(container, practiceHalfWidth, collapsed = false, o
     line(PIER_PATH, 2.4, "#f5e8c4");
     context.fillStyle = "#71b4bd";
     context.beginPath();
-    context.ellipse(projectX(POND.x), projectZ(POND.z), POND.rx * scale(), POND.rz * scale(), -.2, 0, Math.PI * 2);
+    for (let i = 0; i <= 48; i++) {
+      const [x, z] = pondPoint(i * Math.PI * 2 / 48);
+      if (!i) context.moveTo(projectX(x), projectZ(z));
+      else context.lineTo(projectX(x), projectZ(z));
+    }
+    context.closePath();
     context.fill();
     line([pierPoint(0, 0), pierPoint(0, PIER.length)].map(({ x, z }) => [x, z]), 5, "#a98462");
     const bridge = ISLAND_BRIDGE;

@@ -285,7 +285,13 @@ export async function start() {
   const fireworkSpot = { id: "watch-fireworks", label: "一起看烟花吧" };
   const viewingCues = new Set(["summer-firework-ready", "summer-firework-joined", "summer-firework-watch-peak"]);
   let inviteSpoken = false, lookoutSpoken = false, inviteAt, previousFireworkTime, previousFireworkFrame;
-  const summerWeather = createSummerWeather();
+  const summerWeather = createSummerWeather(Math.random, {
+    history: state.summerWeatherHistory,
+    onSelection(history) {
+      state.summerWeatherHistory = history;
+      dirty = true;
+    },
+  });
   let buildSite;
   let renderFacilityPreview;
   const previews = new Map();

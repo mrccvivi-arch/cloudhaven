@@ -1,15 +1,15 @@
 import * as THREE from "three";
-import { POND } from "./summer-layout.js";
+import { islandHeight, POND, pondDistance } from "./summer-layout.js";
 import { part } from "./models.js";
 import { surface } from "./summer-geometry.js";
 
 const tau = Math.PI * 2;
 const { clamp, lerp, smoothstep } = THREE.MathUtils;
 const palettes = [
-  [0xfff4dd, 0xe4ceda, 0xffeadc],
-  [0xffeadd, 0xd84a33, 0xffbdae],
-  [0xf7bd63, 0xffe6a4, 0xffdc9a],
-  [0xaad3ea, 0x7088b1, 0xb8e4f1],
+  [0xfff8eb, 0xe5dbe6, 0xfff3e5],
+  [0xfff0e2, 0xf13d25, 0xffaea5],
+  [0xffb541, 0xffdc72, 0xffd77f],
+  [0x9cdaff, 0x5688b2, 0xb3eaff],
 ];
 const markings = new THREE.Color();
 
@@ -18,7 +18,7 @@ function createKoi(parent, index) {
   group.name = "Pond longfin koi " + (index + 1);
   parent.add(group);
   const scale = [.99, 1.04, .86, 1.12, .94, 1.02][index];
-  group.scale.setScalar(scale);
+  group.scale.setScalar(scale * 1.12);
   const tailLength = [.78, .87, .71, .90, .67, .81][index];
   const [bodyHex, patchHex, finHex] = palettes[[0, 1, 2, 3, 1, 0][index]];
   const base = new THREE.Color(bodyHex), patch = new THREE.Color(patchHex);
@@ -77,70 +77,183 @@ function createKoi(parent, index) {
   const beat = 1.05 + .08 * index;
   return {
     group, tailTip,
-    animate(time, night, turn) {
+    animate(time, night, turn, arch, aboveWater) {
       const shift = (z) => {
         const reach = Math.max(0, (z + .46) / (1 + tailLength));
         return reach * (.095 + .13 * reach) * Math.sin(time * 7.2 * beat + index - 5.8 * reach) +
           reach ** 2 * turn * .15;
       };
-      skin.emissiveIntensity = night * .37;
-      silk.emissiveIntensity = night * .31;
+      for (const mesh of meshParts) {
+        if (mesh.material === silk) mesh.renderOrder = aboveWater ? 3 : 1;
+      }
+      skin.emissiveIntensity = night * .43;
+      silk.emissiveIntensity = night * .39;
       silk.opacity = lerp(.88, .73, night);
       for (const { position, rest, fin } of deform) {
         for (let i = 0; i < rest.length; i += 3) {
           const z = rest[i + 2];
           const wave = fin ? .028 * Math.sin(time * 5.2 - 7 * z + index) * Math.abs(rest[i]) / .38 : 0;
-          position.setXYZ(i / 3, rest[i] + shift(z), rest[i + 1] + wave, z);
+          position.setXYZ(i / 3, rest[i] + shift(z), rest[i + 1] + wave - arch * z * z, z);
         }
         position.needsUpdate = true;
       }
       const z = .465 + tailLength;
-      group.localToWorld(tailTip.set(shift(z), 0, z));
+      group.localToWorld(tailTip.set(shift(z), -arch * z * z, z));
     },
   };
 }
 
-export function createPondKoi(parent) {
+export function createPondKoi(parent, lilySites, random = Math.random) {
   const fish = Array.from({ length: 6 }, (_, index) => createKoi(parent, index));
-  const center = new THREE.Vector2();
-  const target = new THREE.Vector2();
+  const center = new THREE.Vector2(), target = new THREE.Vector2();
+  const start = new THREE.Vector3(), end = new THREE.Vector3(), point = new THREE.Vector3(), nose = new THREE.Vector3();
   const rates = [.39, .48, .37, .52, .41, .46];
-  let clock = 0;
-  return (dt, night, player, distance, trail, ripple) => {
+  const depths = [.21, .31, .27, .22, .31, .265];
+  const leapTime = 1.78;
+  let clock = 0, nextLeap = 8 + 7 * random(), last, leap, followUp = false;
+
+  function swim(index, time, origin, output) {
+    const beat = time * rates[index] + index;
+    const gather = smoothstep(Math.sin(time * .33 + Math.floor(index / 2) * 2.5), .23, .95);
+    const angle = time * .49 + index * tau / fish.length + .105 * Math.sin(beat)
+      + .052 * Math.sin(beat * 2.1) + (index % 2 ? -1 : 1) * .08 * gather;
+    const radius = .35 + (index % 2 ? .067 : -.032) + .041 * Math.sin(time * .48 + index * 1.65);
+    const curiosity = index % 2 ? 1 : .36;
+    return output.set(POND.x + Math.cos(angle) * POND.rx * radius + origin.x * curiosity,
+      POND.y - depths[index] + .021 * Math.sin(time * .89 + index * 1.6),
+      POND.z + Math.sin(angle) * POND.rz * radius + origin.y * curiosity);
+  }
+
+  function planLeap(index) {
+    const origin = center.clone();
+    swim(index, clock, origin, start);
+    swim(index, clock + leapTime, origin, end);
+    const travel = Math.hypot(end.x - start.x, end.z - start.z);
+    if (travel < 1.5 || travel > 4.5) return;
+    for (let step = 0; step <= 10; step++) {
+      const t = step / 10;
+      point.lerpVectors(start, end, t);
+      if (pondDistance(point.x, point.z) > .64 ||
+          lilySites.some(([x, z]) => Math.hypot(POND.x + x - point.x, POND.z + z - point.z) < 1.50)) return;
+      // The water crossing and the approach need clearance from fish over the whole chord.
+      if ((t < .23 || t > .75) && fish.some((_, other) => other !== index &&
+          swim(other, clock + leapTime * t, origin, check).distanceTo(point) < 1.28)) return;
+    }
+    return { index, origin, start: start.clone(), end: end.clone(), time: clock,
+      height: 1.85 + .43 * random(), heading: Math.atan2(start.x - end.x, start.z - end.z), travel, splash: 0 };
+  }
+
+  const check = new THREE.Vector3();
+  function chooseLeap() {
+    const order = fish.map((_, i) => i).filter(i => i !== last);
+    while (order.length) {
+      const index = order.splice(Math.floor(random() * order.length), 1)[0];
+      const planned = planLeap(index);
+      if (planned) return planned;
+    }
+  }
+
+  return (dt, night, player, distance, trail, ripple, splash) => {
     clock += dt;
     const approach = player?.grounded && player.y < POND.y + 2.4
-      ? 1 - smoothstep(distance, 5.0, 10.4) : 0;
+      ? 1 - smoothstep(distance, 6, 13) : 0;
     target.set(approach ? player.x - POND.x : 0, approach ? player.z - POND.z : 0)
-      .normalize().multiplyScalar(approach * .97);
+      .normalize().multiplyScalar(approach * .80);
     center.lerp(target, 1 - Math.exp(-.38 * dt));
+
+    if (!leap && clock >= nextLeap && distance < 32) {
+      leap = chooseLeap();
+      nextLeap = clock + (leap ? 8 + 7 * random() : .65);
+      if (leap) {
+        last = leap.index;
+        if (!followUp && random() < .17) {
+          followUp = true;
+          nextLeap = clock + leapTime + .85;
+        } else followUp = false;
+      }
+    }
+
     for (const [index, koi] of fish.entries()) {
-      // Adjacent pairs occasionally close the gap, while retaining separate lanes and depths.
-      const pair = Math.floor(index / 2);
-      const gather = smoothstep(Math.sin(clock * .29 + pair * 2.5), .13, .94);
-      const angle = clock * .36 + index * tau / fish.length +
-        .125 * Math.sin(clock * rates[index] + index) + (index % 2 ? -1 : 1) * .10 * gather;
-      const radius = .36 + (index % 2 ? .070 : -.027) + .022 * Math.sin(clock * .53 + index);
-      const curiosity = index % 2 ? 1 : .39;
-      const x = POND.x + Math.cos(angle) * POND.rx * radius + center.x * curiosity;
-      const z = POND.z + Math.sin(angle) * POND.rz * radius + center.y * curiosity;
-      const depth = [.19, .29, .26, .206, .29, .241][index];
-      const y = POND.y - depth + .025 * Math.sin(clock * .89 + index * 1.6);
       const { group } = koi;
       const seen = koi.initialized;
-      const desired = seen && (x !== group.position.x || z !== group.position.z)
-        ? Math.atan2(group.position.x - x, group.position.z - z)
-        : Math.atan2(POND.rx * Math.sin(angle), -POND.rz * Math.cos(angle));
+      let pitch = 0, arch = 0, airborne = false;
+      let desired, speed, progress;
+      const action = leap?.index === index ? leap : undefined;
+      if (action) {
+        const t = progress = Math.min(1, (clock - action.time) / leapTime);
+        const travel = t + .19 * t * (1 - t) * (2 * t - 1);
+        point.lerpVectors(leap.start, leap.end, travel);
+        // Ease into the launch underwater, then use a ballistic arc.
+        const raw = clamp((t - .10) / .82, 0, 1);
+        const blend = .13;
+        const fly = raw < blend ? raw * raw / (2 * blend) :
+          raw > 1 - blend ? 1 - blend - (1 - raw) ** 2 / (2 * blend) : raw - blend / 2;
+        const phase = fly / (1 - blend);
+        const lift = leap.height * 4 * phase * (1 - phase);
+        point.y += lift;
+        const slope = leap.height * 4 * (1 - 2 * phase) / leap.travel;
+        pitch = Math.atan(slope) * smoothstep(t, 0, .15) * (1 - smoothstep(t, .89, 1));
+        arch = smoothstep(lift, .34, 1.5) * (.12 + .08 * Math.cos(t * 6));
+        desired = leap.heading;
+        speed = 1.8;
+        airborne = t > .10 && t < .96;
+        if (t === 1) {
+          koi.returnOffset ??= new THREE.Vector3();
+          koi.returnOffset.copy(point).sub(swim(index, clock, center, check));
+          leap = undefined;
+        }
+      } else {
+        swim(index, clock, center, point);
+        if (koi.returnOffset) {
+          point.add(koi.returnOffset);
+          koi.returnOffset.multiplyScalar(Math.exp(-4 * dt));
+        }
+        const dx = group.position.x - point.x, dz = group.position.z - point.z;
+        if (seen && Math.hypot(dx, dz) > .00001) desired = Math.atan2(dx, dz);
+        else {
+          swim(index, clock + .04, center, check);
+          desired = Math.atan2(point.x - check.x, point.z - check.z);
+        }
+        speed = seen && dt > 0 ? Math.hypot(dx, dz) / dt : 1.4;
+      }
       const turn = seen ? Math.atan2(Math.sin(desired - group.rotation.y), Math.cos(desired - group.rotation.y)) : 0;
-      group.rotation.y = seen ? group.rotation.y + clamp(turn * (1 - Math.exp(-6 * dt)), -1.7 * dt, 1.7 * dt) : desired;
-      group.position.set(x, y, z);
-      koi.animate(clock, night, turn);
+      const turnLimit = airborne ? 3.0 : 2.15;
+      const heading = seen ? group.rotation.y + clamp(turn * (1 - Math.exp(-7 * dt)),
+        -turnLimit * dt, turnLimit * dt) : desired;
+      if (pitch !== 0) {
+        // Only let the fish pitch as far as its long trailing fins can clear the bed.
+        const reach = pitch > 0 ? 1.53 * group.scale.x : .54 * group.scale.x;
+        const side = Math.sign(pitch);
+        let floor = islandHeight(point.x, point.z);
+        for (const fraction of [.45, .75, 1]) {
+          floor = Math.max(floor, islandHeight(point.x + Math.sin(heading) * reach * fraction * side,
+            point.z + Math.cos(heading) * reach * fraction * side));
+        }
+        const clearance = point.y - floor - .14 - (pitch > 0 ? arch * 1.85 * group.scale.x : 0);
+        const maximum = Math.asin(clamp(clearance / reach, 0, 1));
+        pitch = clamp(pitch, -maximum, maximum);
+      }
+      group.rotation.set(pitch, heading, 0, "YXZ");
+      group.position.copy(point);
+      koi.beat = (koi.beat ?? 0) + dt * clamp(.86 + speed * .20, .93, 1.83);
+      koi.animate(koi.beat, night, turn, arch, point.y > POND.y + .23);
       koi.initialized = true;
-      const trailStep = Math.floor((clock + index * .064) / .23);
-      if (night > .21 && distance < 22 && seen && trailStep !== koi.trailStep) trail(koi.tailTip, index, night);
+      if (action) {
+        group.localToWorld(nose.set(0, 0, -.48));
+        if (action.splash === 0 && nose.y >= POND.y) {
+          splash(nose.x, nose.z, .65, night);
+          action.splash = 1;
+        } else if (action.splash === 1 && progress > .5 && nose.y <= POND.y) {
+          splash(nose.x, nose.z, 1, night);
+          action.splash = 2;
+        }
+      }
+      const trailStep = Math.floor((clock + index * .064) / (airborne ? .095 : .23));
+      if (night > .21 && distance < 24 && seen && trailStep !== koi.trailStep) trail(koi.tailTip, index, night, airborne);
       koi.trailStep = trailStep;
       const rippleStep = Math.floor((clock + index * 1.54) / 6.1);
-      if (y > POND.y - .182 && distance < 22 && seen && rippleStep !== koi.rippleStep) ripple(x, z);
-      if (y > POND.y - .182) koi.rippleStep = rippleStep;
+      if (!airborne && point.y > POND.y - .20 && distance < 24 && seen && rippleStep !== koi.rippleStep) ripple(point.x, point.z);
+      if (point.y > POND.y - .20) koi.rippleStep = rippleStep;
     }
   };
 }

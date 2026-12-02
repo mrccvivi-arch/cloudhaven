@@ -4,16 +4,26 @@ import { DAY_LENGTH } from "./day-night.js";
 const { lerp, smoothstep } = MathUtils;
 const LAST_RAIN = DAY_LENGTH - 21;
 
-export function createSummerWeather(random = Math.random) {
+export function readSummerWeatherHistory(history) {
+  return Array.isArray(history) ? history.filter(kind => kind === "clear" || kind === "rain").slice(-3) : [];
+}
+
+export function chooseSummerWeather(history, roll) {
+  const last = history.at(-1);
+  const repeat = last !== undefined && history.at(-2) === last;
+  const rainChance = last === "rain" ? (repeat ? .15 : .25) :
+    last === "clear" ? (repeat ? .85 : .55) : .40;
+  return roll < rainChance ? "rain" : "clear";
+}
+
+export function createSummerWeather(random = Math.random, { history = [], onSelection } = {}) {
   const weather = { time: 0, wind: 0, x: 0, z: 0, driftX: 0, driftZ: 0, overcast: 0, rain: 0, wet: 0, rainbow: 0, meteors: 0 };
   const between = (min, max) => lerp(min, max, random());
+  const recent = readSummerWeatherHistory(history);
   let previous, entry, showerAt, duration, usedRain, rainingAt, wasRunning;
   let windAt, windFor, nextWind, windX, windZ, meteorTimes = [];
 
   function newCycle() {
-    duration = between(20, 35);
-    showerAt = random() < .45 ? between(27, LAST_RAIN - duration - 5) : Infinity;
-    usedRain = false;
     rainingAt = undefined;
     weather.overcast = weather.rain = weather.wet = weather.rainbow = 0;
     const count = 1 + Math.floor(random() * 3);
@@ -36,6 +46,13 @@ export function createSummerWeather(random = Math.random) {
       }
       if (entry === undefined) {
         entry = time;
+        const selected = chooseSummerWeather(recent, random());
+        recent.push(selected);
+        if (recent.length > 3) recent.shift();
+        onSelection?.([...recent]);
+        duration = between(20, 35);
+        showerAt = selected === "rain" ? between(27, LAST_RAIN - duration - 5) : Infinity;
+        usedRain = false;
         nextWind = time + between(15, 30);
         windFor = 0;
       }
