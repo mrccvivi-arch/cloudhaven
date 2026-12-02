@@ -360,7 +360,7 @@ export function createSummerNightWonders(parent, random = Math.random) {
   const particles = createNightWonderParticles(group, particleBudget, 2, true, false, summerFireworkPlacement);
   const fireworks = createNightWonderParticles(group, 4400, 0, false, true, summerFireworkPlacement);
   const emberBatch = createNightWonderParticles(group, 960, 0, false, true, undefined, "Summer firework embers");
-  const embers = createSummerFireworkEmbers(emberBatch);
+  const embers = createSummerFireworkEmbers(emberBatch, group);
   const tracks = Object.fromEntries(Object.keys(showLength).map(name => [name, createP03Track(fireworks, accents[name])]));
   const atmosphere = createSummerWonderAtmosphere(group, particles.add, summerFireworkPlacement);
   const mixedTint = new THREE.Color();
