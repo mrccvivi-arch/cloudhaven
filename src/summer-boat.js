@@ -12,6 +12,9 @@ export function createMooredSummerBoat(parent) {
   const honey = new THREE.MeshLambertMaterial({ color: 0xe4bb87, side: THREE.DoubleSide });
   const cream = new THREE.MeshLambertMaterial({ color: 0xffe9c7, side: THREE.DoubleSide });
   const join = new THREE.MeshLambertMaterial({ color: 0xaf8057, side: THREE.DoubleSide });
+  // Leave clearance above the sea and its ripple decals at the lowest tilted pose.
+  const footwellY = .21;
+  const keelY = -.32;
   const halfBeam = BODY_RADIUS * 2.41;
   const { lerp } = THREE.MathUtils;
 
@@ -24,14 +27,18 @@ export function createMooredSummerBoat(parent) {
     const [x, lip, z] = outline(t);
     const width = interior ? lerp(.936, .56, u) : lerp(1, .30, u);
     const length = interior ? lerp(.97, .65, u) : lerp(1, .52, u);
-    const y = interior ? lerp(lip + .045, .09, u) : lerp(lip, -.32, u);
+    const y = interior ? lerp(lip + .045, footwellY, u) : lerp(lip, keelY, u);
     return [x * width, y, z * length];
   };
   surface(boat, 36, 7, (t, u) => hull(t, u, false), oak).name = "Summer boat outer hull";
+  surface(boat, 36, 1, (t, u) => {
+    const [x, , z] = hull(t, 1, false);
+    return [x * (1 - u), keelY, z * (1 - u)];
+  }, oak).name = "Summer boat keel cap";
   surface(boat, 36, 6, (t, u) => hull(t, u, true), honey);
   surface(boat, 36, 1, (t, u) => {
     const [x, , z] = hull(t, 1, true);
-    return [x * u, .09, z * u];
+    return [x * u, footwellY, z * u];
   }, honey).name = "Summer boat footwell";
   surface(boat, 36, 1, (t, u) => {
     const [x, y, z] = outline(t);
@@ -67,9 +74,9 @@ export function createMooredSummerBoat(parent) {
   parent.add(boat);
 
   return (time, night) => {
-    boat.position.y = base + .057 * Math.sin(time * .94) + .015 * Math.sin(time * 1.63 + 1.2);
-    boat.rotation.x = .020 * Math.sin(time * .79 + .8);
-    boat.rotation.z = .039 * Math.sin(time * 1.06 - .3);
+    boat.position.y = base + .052 * Math.sin(time * .94) + .013 * Math.sin(time * 1.63 + 1.2);
+    boat.rotation.x = .017 * Math.sin(time * .79 + .8);
+    boat.rotation.z = .034 * Math.sin(time * 1.06 - .3);
     const glow = THREE.MathUtils.smoothstep(night, .15, .83);
     glass.material.emissiveIntensity = 1.13 * glow;
     halo.material.opacity = .42 * glow;
