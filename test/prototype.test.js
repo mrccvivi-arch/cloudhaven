@@ -53,7 +53,9 @@ test("tree collisions, world edges and ground-deck heights constrain movement", 
   travel(edge, .6, 1, 0);
   assert.ok(edge.x <= 77);
   assert.equal(floorAt("ground", 24, -24).id, "creek-bridge");
-  assert.ok(floorAt("ground", 4, 6).y > terrainHeight(4, 6));
+  for (const [x, z] of [[4, 6], [3, 1.6]]) {
+    assert.equal(floorAt("ground", x, z).y, terrainHeight(x, z));
+  }
 });
 
 test("the marked route connects the home spawn to the sky gate on foot", () => {
