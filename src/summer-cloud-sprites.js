@@ -1,11 +1,12 @@
 import * as THREE from "three";
 import { SUMMER_MOON_X, SUMMER_MOON_Z } from "./summer-light.js";
 
-const urls = Object.values(import.meta.glob("./summer-cloud-textures/*.png", {
-  eager: true,
-  query: "?url",
-  import: "default",
-}));
+const urls = [
+  new URL("./summer-cloud-textures/01-cumulus.png", import.meta.url).href,
+  new URL("./summer-cloud-textures/02-towering.png", import.meta.url).href,
+  new URL("./summer-cloud-textures/03-cotton.png", import.meta.url).href,
+  new URL("./summer-cloud-textures/04-small.png", import.meta.url).href,
+];
 
 const sites = [
   [-126, 37, -44, 56], [-75, 36, -146, 50], [104, 34, -129, 48],
@@ -21,8 +22,7 @@ let textures;
 const { lerp, smoothstep } = THREE.MathUtils;
 
 export function createSummerCloudSprites(parent) {
-  // Keep the original cloud renderer available until the entire texture set is ready.
-  if (urls.length < 3) return null;
+  if (typeof document === "undefined") return null;
 
   const group = new THREE.Group();
   group.name = "Summer sky cloud billboards";
