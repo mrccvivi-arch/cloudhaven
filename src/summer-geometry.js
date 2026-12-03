@@ -37,16 +37,43 @@ export function beam(parent, shape, color, a, b, width) {
   return mesh;
 }
 
-export function trail(parent, points, width, height, color, offsetY = .044) {
+export function trail(parent, points, width, height, color, offsetY = .044, startFade) {
   const curve = new THREE.CatmullRomCurve3(points.map(([x, z]) => new THREE.Vector3(x, 0, z)));
-  const material = new THREE.MeshLambertMaterial({ color, vertexColors: true, side: THREE.DoubleSide });
+  const length = curve.getLength();
+  const material = new THREE.MeshLambertMaterial({
+    color: startFade ? 0xffffff : color, vertexColors: true, side: THREE.DoubleSide,
+    transparent: Boolean(startFade), depthWrite: !startFade,
+  });
   const center = new THREE.Vector3(), tangent = new THREE.Vector3();
   const sun = new THREE.Color(0xffffff), edge = new THREE.Color(0xc8c5a6);
-  return surface(parent, Math.ceil(curve.getLength() * 2), 8, (t, u) => {
+  const rows = Math.ceil(length * 2), columns = 8;
+  const mesh = surface(parent, rows, columns, (t, u) => {
     curve.getPointAt(t, center);
     curve.getTangentAt(t, tangent);
     const offset = (u - .5) * width * (.82 + .18 * Math.sin(t * 24) ** 2);
     const x = center.x + tangent.z * offset, z = center.z - tangent.x * offset;
     return [x, height(x, z) + offsetY, z];
   }, material, (t, u) => edge.clone().lerp(sun, Math.sin(Math.PI * u) ** .46 * (.92 + .08 * Math.sin(t * 80))));
+  if (startFade) {
+    const tint = new THREE.Color(color);
+    const sand = new THREE.Color(startFade.color);
+    const vertexColor = new THREE.Color();
+    const original = mesh.geometry.getAttribute("color");
+    const rgba = [];
+    const { smoothstep } = THREE.MathUtils;
+    for (let row = 0; row <= rows; row++) {
+      const distance = row / rows * length;
+      const endOpacity = smoothstep(distance, 0, startFade.length);
+      for (let col = 0; col <= columns; col++) {
+        const edgeDistance = Math.min(col, columns - col) / columns;
+        const feather = smoothstep(edgeDistance, 0, .25);
+        const alpha = endOpacity * THREE.MathUtils.lerp(feather, 1, endOpacity);
+        vertexColor.fromBufferAttribute(original, row * (columns + 1) + col)
+          .multiply(tint).lerp(sand, 1 - endOpacity);
+        rgba.push(vertexColor.r, vertexColor.g, vertexColor.b, alpha);
+      }
+    }
+    mesh.geometry.setAttribute("color", new THREE.Float32BufferAttribute(rgba, 4));
+  }
+  return mesh;
 }

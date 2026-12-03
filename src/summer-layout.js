@@ -48,7 +48,7 @@ export const ISLAND_BRIDGE = { layer: SUMMER, x: -8, start: 45.5, end: 59.8, gat
 export const SUMMER_ENTRY = { layer: SUMMER, x: -8, z: 51.5 };
 export const FOREST_RETURN = { layer: "ground", x: 48, z: -69.5 };
 export const SUMMER_PATH = [
-  [ISLAND_BRIDGE.x, ISLAND_BRIDGE.start], [-8, 36], [-7, 31], [-3, 25], [-4, 17], [-6, 9], [-3, 3], [4, -4], [5, -11],
+  [-8, 42], [-8, 36], [-7, 31], [-3, 25], [-4, 17], [-6, 9], [-3, 3], [4, -4], [5, -11],
   [8, -14], [12, -14.8], [16, -16.2], [16, -18],
 ];
 export const PIER_PATH = [[-4, 16], [3, 18], [11, 18], [18, 20], [23, 24], [27.5, 30.5], [PIER.x, PIER.z]];

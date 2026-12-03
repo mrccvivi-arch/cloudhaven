@@ -95,13 +95,14 @@ export function createRainbowGateTrigger() {
 
 function addRainbowBridge(parent, bridge, height) {
   const base = height(bridge.x, bridge.start);
+  const islandEntrance = bridge === ISLAND_BRIDGE;
   const colors = PASTEL.map((hex) => new THREE.Color(hex));
   const white = new THREE.Color(0xf5ecff);
   const point = (t, u) => {
     const z = THREE.MathUtils.lerp(bridge.start, bridge.end, t);
     const x = bridgeCenter(bridge, z) + (u - .5) * RAINBOW_WIDTH;
     const deck = rainbowHeight(bridge, z, base) + .045;
-    const y = bridge === ISLAND_BRIDGE && z < bridge.start + 1
+    const y = islandEntrance && z < bridge.start + 1
       ? THREE.MathUtils.lerp(height(x, z) + .012, deck, THREE.MathUtils.smoothstep(z, bridge.start, bridge.start + 1))
       : deck;
     return [x, y, z];
@@ -123,7 +124,10 @@ function addRainbowBridge(parent, bridge, height) {
       const alpha = 1 - THREE.MathUtils.smoothstep(edge, .991, 1.109);
       const sheen = .045 + .12 * (1 - Math.abs(2 * t - 1));
       const color = colors[band].clone().lerp(white, sheen + .46 * halo);
-      rgba.push(color.r, color.g, color.b, alpha);
+      const approach = islandEntrance
+        ? THREE.MathUtils.smoothstep(t * (bridge.end - bridge.start), 0, 1.9 + .65 * edge)
+        : 1;
+      rgba.push(color.r, color.g, color.b, alpha * approach);
     }
   }
   rail.geometry.setAttribute("color", new THREE.Float32BufferAttribute(rgba, 4));
@@ -457,7 +461,10 @@ export function createSummerIsland(batch) {
   const leaves = LEAVES.map((material) => bendSummerPlants(material.clone(), wind, -.8, .75, .57));
   ground(solids, wetness, pondLight);
   treeShade(solids);
-  for (const { path, width } of TRAILS) trail(solids, path, width, islandHeight, TRAIL, .075);
+  for (const { path, width } of TRAILS) {
+    trail(solids, path, width, islandHeight, TRAIL, .075,
+      path === SUMMER_PATH ? { length: 6, color: SAND } : undefined);
+  }
   const pond = createSummerPond(root, random, pondLight);
   const { lamp, wetDeck } = pier(solids);
   createLighthouse(solids);
