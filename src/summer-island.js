@@ -95,15 +95,15 @@ export function createRainbowGateTrigger() {
 
 function addRainbowBridge(parent, bridge, height) {
   const base = height(bridge.x, bridge.start);
-  const islandEntrance = bridge === ISLAND_BRIDGE;
+  const length = Math.abs(bridge.end - bridge.start);
   const colors = PASTEL.map((hex) => new THREE.Color(hex));
   const white = new THREE.Color(0xf5ecff);
   const point = (t, u) => {
     const z = THREE.MathUtils.lerp(bridge.start, bridge.end, t);
     const x = bridgeCenter(bridge, z) + (u - .5) * RAINBOW_WIDTH;
     const deck = rainbowHeight(bridge, z, base) + .045;
-    const y = islandEntrance && z < bridge.start + 1
-      ? THREE.MathUtils.lerp(height(x, z) + .012, deck, THREE.MathUtils.smoothstep(z, bridge.start, bridge.start + 1))
+    const y = t * length < 1
+      ? THREE.MathUtils.lerp(height(x, z) + .012, deck, THREE.MathUtils.smoothstep(t * length, 0, 1))
       : deck;
     return [x, y, z];
   };
@@ -124,9 +124,7 @@ function addRainbowBridge(parent, bridge, height) {
       const alpha = 1 - THREE.MathUtils.smoothstep(edge, .991, 1.109);
       const sheen = .045 + .12 * (1 - Math.abs(2 * t - 1));
       const color = colors[band].clone().lerp(white, sheen + .46 * halo);
-      const approach = islandEntrance
-        ? THREE.MathUtils.smoothstep(t * (bridge.end - bridge.start), 0, 1.9 + .65 * edge)
-        : 1;
+      const approach = THREE.MathUtils.smoothstep(t * length, 0, 1.9 + .65 * edge);
       rgba.push(color.r, color.g, color.b, alpha * approach);
     }
   }
@@ -158,7 +156,8 @@ function addRainbowBridge(parent, bridge, height) {
 
 export function createForestRainbow(parent) {
   const bridge = FOREST_BRIDGE;
-  trail(parent, [[34, -48.5], [38.5, -51.5], [45, -54], [48, -58], [48, -63]], 2.15, terrainHeight, 0xcbb993);
+  trail(parent, [[34, -48.5], [38.5, -51.5], [45, -54], [48, -58], [48, -59]], 2.15,
+    terrainHeight, 0xc9b88a, .065, { length: 1.8, end: 3.8, color: 0xb8d88a, feather: true }).name = "Forest rainbow trail";
   return addRainbowBridge(parent, bridge, terrainHeight);
 }
 

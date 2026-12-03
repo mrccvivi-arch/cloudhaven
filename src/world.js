@@ -17,6 +17,7 @@ import { gateOpenings } from "./sky-gate.js";
 import { createConstructionModels } from "./construction-models.js";
 import { createMaterialModels } from "./material-models.js";
 import { part } from "./models.js";
+import { trail } from "./summer-geometry.js";
 
 import { createEnergyAltar } from "./energy-altar.js";
 import { ALTAR_FLOOR, ALTAR_PATH, ENERGY_ALTAR, onAltarFloor } from "./energy-altar-layout.js";
@@ -25,7 +26,6 @@ const wood = 0x916344;
 const plank = 0xbd8e61;
 const soil = 0x907458;
 const grass = 0x83ae70;
-const moss = 0x779e65;
 const cream = 0xffdfaa;
 const stone = 0x9ba7a0;
 
@@ -49,45 +49,6 @@ function batch(parent) {
     instances.instanceMatrix.needsUpdate = true;
     parent.add(instances);
   }
-}
-
-function ribbon(parent, points, width, sample, color, depthBias = 0) {
-  const data = [];
-  // Terrain-following paths need samples across their width where the ground changes slope.
-  const strips = depthBias ? Math.ceil(width * 3) : 1;
-  for (let i = 0; i < points.length - 1; i++) {
-    const [x, z] = points[i];
-    const [nx, nz] = points[i + 1];
-    const span = Math.hypot(nx - x, nz - z);
-    const ox = (nz - z) / span * width / 2;
-    const oz = (x - nx) / span * width / 2;
-    const steps = Math.ceil(span * (depthBias ? 3 : 2));
-    for (let j = 0; j < steps; j++) {
-      const a = j / steps;
-      const b = (j + 1) / steps;
-      const px = x + (nx - x) * a, pz = z + (nz - z) * a;
-      const qx = x + (nx - x) * b, qz = z + (nz - z) * b;
-      for (let strip = 0; strip < strips; strip++) {
-        const left = 2 * strip / strips - 1;
-        const right = 2 * (strip + 1) / strips - 1;
-        const point = (x, z, side) => {
-          const rx = x + ox * side;
-          const rz = z + oz * side;
-          return [rx, sample(rx, rz), rz];
-        };
-        const l = point(px, pz, left), r = point(px, pz, right);
-        const L = point(qx, qz, left), R = point(qx, qz, right);
-        data.push(...l, ...L, ...r, ...r, ...L, ...R);
-      }
-    }
-  }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute("position", new THREE.Float32BufferAttribute(data, 3));
-  geometry.computeVertexNormals();
-  parent.add(new THREE.Mesh(geometry, new THREE.MeshLambertMaterial({
-    color, side: THREE.DoubleSide,
-    polygonOffset: depthBias !== 0, polygonOffsetFactor: depthBias, polygonOffsetUnits: depthBias,
-  })));
 }
 
 const canopyColors = [
@@ -313,8 +274,11 @@ function createGround(parent) {
   ground.setAttribute("color", terrainColors);
   ground.computeVertexNormals();
   parent.add(new THREE.Mesh(ground, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true })));
-  ribbon(parent, ROUTE, 2.5, (x, z) => terrainHeight(x, z) + .06, 0xc9b88a, -2);
-  ribbon(parent, GROVE_PATH, 1.05, (x, z) => terrainHeight(x, z) + .05, 0xabb17c, -1);
+  const trailTone = 0xc9b88a;
+  const grassTone = meadow.getHex();
+  const feather = { feather: true, color: grassTone };
+  trail(parent, ROUTE, 2.5, terrainHeight, trailTone, .065, { ...feather, end: 1.2 }).name = "Forest main trail";
+  trail(parent, GROVE_PATH, 1.05, terrainHeight, trailTone, .065, { ...feather, length: .6, end: 2.6 }).name = "Forest grove trail";
   addForestCreek(parent);
 
   const foliage = new Map();
@@ -344,25 +308,13 @@ function createGround(parent) {
     part(parent, "log", wood, x + 1.8, y + .6, z, .11, 1.2, .11);
     part(parent, "rock", 0xffd98d, x + 1.8, y + 1.22, z, .24, .24, .24);
   });
-  GROUND_DECKS.forEach((platform) => {
-    if (platform.id === "creek-bridge") {
-      deck(parent, platform, true);
-      for (const ramp of BRIDGE_RAMPS) drawBridgeRamp(parent, ramp);
-    } else {
-      const mossDepth = .13;
-      const soilDepth = .78 - mossDepth;
-      // The two boxes share only their internal seam, with no overlapping outer faces.
-      part(parent, "box", soil, platform.x, platform.y - mossDepth - soilDepth / 2,
-        platform.z, platform.w, soilDepth, platform.d);
-      part(parent, "box", moss, platform.x, platform.y - mossDepth / 2,
-        platform.z, platform.w, mossDepth, platform.d);
-    }
-  });
+  for (const platform of GROUND_DECKS) deck(parent, platform, true);
+  for (const ramp of BRIDGE_RAMPS) drawBridgeRamp(parent, ramp);
   for (const x of [-50.5, -36]) flowers(parent, x, 0, 28.8);
   const gate = gateOpenings.ground;
   arch(parent, gate.x, gate.y, gate.z, 0xc3b5f0);
 
-  ribbon(parent, ALTAR_PATH, 1.5, (x, z) => terrainHeight(x, z) + .046, 0xbcb08a, -1);
+  trail(parent, ALTAR_PATH, 1.5, terrainHeight, trailTone, .065, { ...feather, length: .65, end: 1.4 }).name = "Forest altar trail";
   const flowerRandom = seeded(9174);
   const flowerColors = [0xfffbef, 0xffeac2, 0xf0d599];
   const flowerPatches = [[-4.8, 3.55, 9, 1.23], [-3.4, 5.1, 5, .74], [-5.6, -.8, 10, 1.08],

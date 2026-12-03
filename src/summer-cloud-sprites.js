@@ -22,10 +22,15 @@ let textures;
 const { lerp, smoothstep } = THREE.MathUtils;
 
 export function createSummerCloudSprites(parent) {
+  return createCloudBillboards(parent, sites, (x, z) => x * SUMMER_MOON_X + z * SUMMER_MOON_Z < 0 ? .16 : .30,
+    "Summer sky cloud billboards");
+}
+
+export function createCloudBillboards(parent, layout, nightOpacity, name) {
   if (typeof document === "undefined") return null;
 
   const group = new THREE.Group();
-  group.name = "Summer sky cloud billboards";
+  group.name = name;
   parent.add(group);
   textures ??= Promise.all(urls.map(async url => {
     const texture = await new THREE.TextureLoader().loadAsync(url);
@@ -37,10 +42,10 @@ export function createSummerCloudSprites(parent) {
   let sprites = [];
   const ready = textures.then(maps => {
     const materials = new Map();
-    sprites = sites.map(([x, y, z, width], index) => {
+    sprites = layout.map(([x, y, z, width], index) => {
       const map = maps[index % maps.length];
-      const side = x * SUMMER_MOON_X + z * SUMMER_MOON_Z < 0 ? "fireworks" : "moon";
-      const key = `${map.id}:${side}`;
+      const opacity = nightOpacity(x, z);
+      const key = `${map.id}:${opacity}`;
       if (!materials.has(key)) {
         materials.set(key, new THREE.SpriteMaterial({
           map, transparent: true, opacity: 0, depthTest: true,
@@ -52,21 +57,22 @@ export function createSummerCloudSprites(parent) {
       sprite.scale.set(width, width * map.image.height / map.image.width, 1);
       sprite.renderOrder = -2;
       group.add(sprite);
-      return { sprite, x, z, phase: index * 1.64, side };
+      return { sprite, x, z, phase: index * 1.64, opacity };
     });
   });
 
   return {
     ready,
+    setVisible(visible) { group.visible = visible; },
     update(time, darkness, look, overcast = 0) {
       const nightAmount = look ? Math.max(look.star, look.moon) : darkness;
       tint.copy(day).lerp(dusk, (look?.sunGlow ?? 0) * .36)
         .lerp(rain, overcast * .65).lerp(night, nightAmount);
-      for (const { sprite, x, z, phase, side } of sprites) {
+      for (const { sprite, x, z, phase, opacity } of sprites) {
         sprite.position.x = x + 5 * Math.sin(time * .025 + phase);
         sprite.position.z = z + 3 * Math.sin(time * .018 + phase * .72);
         sprite.material.color.copy(tint);
-        sprite.material.opacity = lerp(1 - overcast * .12, side === "fireworks" ? .16 : .30,
+        sprite.material.opacity = lerp(1 - overcast * .12, opacity,
           smoothstep(nightAmount, .02, .92));
       }
     },

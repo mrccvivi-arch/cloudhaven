@@ -43,14 +43,15 @@ export function trail(parent, points, width, height, color, offsetY = .044, star
   const material = new THREE.MeshLambertMaterial({
     color: startFade ? 0xffffff : color, vertexColors: true, side: THREE.DoubleSide,
     transparent: Boolean(startFade), depthWrite: !startFade,
+    polygonOffset: Boolean(startFade?.feather), polygonOffsetFactor: -1, polygonOffsetUnits: -1,
   });
   const center = new THREE.Vector3(), tangent = new THREE.Vector3();
   const sun = new THREE.Color(0xffffff), edge = new THREE.Color(0xc8c5a6);
-  const rows = Math.ceil(length * 2), columns = 8;
+  const rows = Math.ceil(length * (startFade?.feather ? 4 : 2)), columns = 8;
   const mesh = surface(parent, rows, columns, (t, u) => {
     curve.getPointAt(t, center);
     curve.getTangentAt(t, tangent);
-    const offset = (u - .5) * width * (.82 + .18 * Math.sin(t * 24) ** 2);
+    const offset = (u - .5) * width * (startFade?.feather ? 1 : .82 + .18 * Math.sin(t * 24) ** 2);
     const x = center.x + tangent.z * offset, z = center.z - tangent.x * offset;
     return [x, height(x, z) + offsetY, z];
   }, material, (t, u) => edge.clone().lerp(sun, Math.sin(Math.PI * u) ** .46 * (.92 + .08 * Math.sin(t * 80))));
@@ -63,11 +64,12 @@ export function trail(parent, points, width, height, color, offsetY = .044, star
     const { smoothstep } = THREE.MathUtils;
     for (let row = 0; row <= rows; row++) {
       const distance = row / rows * length;
-      const endOpacity = smoothstep(distance, 0, startFade.length);
+      const startOpacity = startFade.length ? smoothstep(distance, 0, startFade.length) : 1;
+      const endOpacity = startOpacity * (startFade.end ? smoothstep(length - distance, 0, startFade.end) : 1);
       for (let col = 0; col <= columns; col++) {
         const edgeDistance = Math.min(col, columns - col) / columns;
         const feather = smoothstep(edgeDistance, 0, .25);
-        const alpha = endOpacity * THREE.MathUtils.lerp(feather, 1, endOpacity);
+        const alpha = endOpacity * (startFade.feather ? feather : THREE.MathUtils.lerp(feather, 1, endOpacity));
         vertexColor.fromBufferAttribute(original, row * (columns + 1) + col)
           .multiply(tint).lerp(sand, 1 - endOpacity);
         rgba.push(vertexColor.r, vertexColor.g, vertexColor.b, alpha);

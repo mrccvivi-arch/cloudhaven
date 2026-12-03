@@ -30,10 +30,8 @@ export const PLATFORMS = [
   { id: "overlook", x: -.8, z: -23.7, w: 10, d: 8, y: 30.4, checkpoint: { x: -.8, z: -23, layer: "sky" } },
 ];
 
-export const FOREST_LEDGES = [
-  { id: "stump-path", x: 4, z: 6, w: 3.8, d: 3.4, lift: .76 },
-  { id: "lookout", x: 3, z: 1.6, w: 3.7, d: 3, lift: 1.22 },
-];
+// Keep tree placement stable after removing the old practice ledges.
+const FORMER_LEDGE_CLEARINGS = [{ x: 4, z: 6 }, { x: 3, z: 1.6 }];
 
 export const PIANO = { id: "piano", layer: "ground", x: 9, z: 19, radius: 1.57, label: "月光演奏区 · 点击开始演奏", range: 3.5 };
 export const DAILY_WORLD = { id: "daily-world", layer: "ground", x: -39, z: 34.7, name: "人间手记", tapOnly: true, range: 3.4 };
@@ -140,9 +138,7 @@ export function rampHeight(ramp, x, z) {
     : heights[i + 1] * (u + v - 1) + heights[i] * (1 - u) + y * (1 - v);
 }
 
-export const GROUND_DECKS = [CREEK_BRIDGE, ...FOREST_LEDGES.map((ledge) => ({
-  ...ledge, y: terrainHeight(ledge.x, ledge.z) + ledge.lift,
-}))];
+export const GROUND_DECKS = [CREEK_BRIDGE];
 
 export function seeded(seed) {
   return () => {
@@ -160,7 +156,7 @@ for (let i = 0; i < 320; i++) {
   if (Math.hypot(x + 41, z - 29) < 24 || Math.abs(z - creekZ(x)) < 5.5 ||
       ROUTE.some(([rx, rz]) => Math.hypot(x - rx, z - rz) < 9) ||
       TREE_CLEARINGS.some((spot) => Math.hypot(x - spot.x, z - spot.z) < 4.5) ||
-      FOREST_LEDGES.some((ledge) => Math.hypot(x - ledge.x, z - ledge.z) < 4) ||
+      FORMER_LEDGE_CLEARINGS.some((ledge) => Math.hypot(x - ledge.x, z - ledge.z) < 4) ||
       forestTrees.some((tree) => Math.hypot(x - tree.x, z - tree.z) < 3.0)) continue;
   forestTrees.push({ x, z, size, style: i % 4, radius: .24 * size });
 }

@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { DAY_LENGTH, NIGHT_LENGTH, nightBlend } from "./day-night.js";
 import { seeded } from "./map.js";
+import { createCloudBillboards } from "./summer-cloud-sprites.js";
 
 const smooth = THREE.MathUtils.smoothstep;
 
@@ -182,6 +183,12 @@ export function createAtmosphere(sky) {
     sky.add(sprite);
     return { sprite, phase, y, opacity: .65 + random() * .31 };
   });
+  const forestClouds = createCloudBillboards(sky, [
+    [-76, 24, 6, 27], [-50, 21, -58, 27], [13, 32, -69, 25],
+    [67, 16, -36, 22], [67, 22, 37, 19], [11, 23, 77, 29], [-52, 15, 60, 23],
+  ], () => .23, "Forest sky cloud billboards");
+  let forestCloudsReady = false;
+  forestClouds?.ready.then(() => { forestCloudsReady = true; }, () => {});
   const palette = Object.fromEntries(Object.entries(colors).map(([phase, set]) =>
     [phase, Object.fromEntries(Object.entries(set).map(([key, value]) => [key, new THREE.Color(value)]))]));
   const skyColors = [["top", uniforms.topColor.value], ["horizon", uniforms.horizonColor.value], ["haze", uniforms.hazeColor.value]];
@@ -216,8 +223,10 @@ export function createAtmosphere(sky) {
       }
       cloudColor.copy(palette.noon.cloud).lerp(warm.cloud, twilight * .79).lerp(palette.night.cloud, night);
       drift += dt;
+      forestClouds?.setVisible(forest);
+      if (forest) forestClouds?.update(drift, night, { star: night, moon: night, sunGlow: twilight }, overcast);
       for (const { sprite, phase, y, opacity } of clouds) {
-        sprite.visible = !summer && !winter;
+        sprite.visible = !summer && !winter && !(forest && forestCloudsReady);
         if (!sprite.visible) continue;
         const angle = phase + drift * .0023;
         const radius = 83 * Math.sqrt(1 - y * y);
