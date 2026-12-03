@@ -27,6 +27,7 @@ export function createFireworkView() {
   let active = false, progress, startingFov, targetFov;
   return {
     get active() { return active; },
+    get settled() { return active && progress === 1; },
     stop() { active = false; },
     look(dx, dy) {
       drag.y -= dx * .006;

@@ -39,6 +39,7 @@ import { createTowerReturn } from "./summer-tower-return.js";
 import { nearSummerLantern } from "./summer-beacon.js";
 import { summerNightGlow } from "./summer-glow.js";
 import { createSummerWeather } from "./summer-weather.js";
+import { createFireworkMusic } from "./summer-firework-music.js";
 import { atFireworkLookout, createFireworkView } from "./summer-firework-view.js";
 import { createSummerRun } from "./summer-run.js";
 import { FOREST_RETURN, SUMMER, SUMMER_ENTRY, SUMMER_NAME, SUMMER_VIEW_DISTANCE, TOWER_EXIT,
@@ -290,6 +291,7 @@ export async function start() {
   const summerSkyDialogue = createSummerSkyDialogue();
   const summerRun = createSummerRun();
   const fireworkView = createFireworkView();
+  const fireworkMusic = createFireworkMusic(featherControl, state.audio, audio);
   const fireworkSpot = { id: "watch-fireworks", label: "一起看烟花吧" };
   const viewingCues = new Set(["summer-firework-ready", "summer-firework-joined", "summer-firework-watch-peak"]);
   let inviteSpoken = false, lookoutSpoken = false, inviteAt, previousFireworkTime, previousFireworkFrame;
@@ -1123,6 +1125,7 @@ export async function start() {
       lightingSpeech = false;
       nightSpeech.clear();
       fireworkView.stop();
+      fireworkMusic.setActive(false);
       summerRunGuide.leave();
       companionBubble.dismiss("summer");
       companionBubble.dismiss(firstBloomCue);
@@ -1571,6 +1574,7 @@ export async function start() {
     const wantsMovement = !movementPaused && moveInput > .08;
     if (fireworkView.active && (wantsMovement || movementPaused || !atFireworkLookout(player) ||
         !isNight(state.worldTime))) fireworkView.stop();
+    fireworkMusic.setActive(fireworkView.active);
     const riding = swingRide.active;
     const resting = springSeat.active || riding;
     if (springSeat.active && wantsMovement) springSeat.stand();
@@ -1704,6 +1708,8 @@ export async function start() {
       rig.update(player, elapsed, winterRecovered, world?.habitat.cloud, closeUp, facilities,
         springSeat.observing ? springSeat.facing : undefined, swingRide.cameraAnchor);
     }
+
+    if (fireworkView.settled) fireworkMusic.position(camera, avatar.root, speechElement);
 
     let summerSituation;
     if (!practice) {
@@ -2069,7 +2075,7 @@ export async function start() {
     if (!event.repeat && !event.metaKey && !event.ctrlKey && !event.altKey) void audio.activate();
   }, true);
   game.addEventListener("click", (event) => {
-    if (event.target.closest("button") && !event.target.closest("#forgotten-hud, #forgotten-portal-hint, .piano-note") && !event.target.closest("#jump, #energy-altar-story, .altar-prompt")) {
+    if (event.target.closest("button") && !event.target.closest("#forgotten-hud, #forgotten-portal-hint, .piano-note, #firework-music-control") && !event.target.closest("#jump, #energy-altar-story, .altar-prompt")) {
       void audio.activate().then((running) => { if (running) audio.play("click"); });
     }
   }, true);
@@ -2114,6 +2120,7 @@ export async function start() {
     }
     audio.update();
     featherMusic.setVolume();
+    fireworkMusic.setVolume();
     if (state.audio.enabled) void audio.activate().then((running) => { if (running) audio.play("click"); });
     save();
   });
@@ -2122,6 +2129,7 @@ export async function start() {
     audio.update();
     springMusic.updateVolume();
     featherMusic.setVolume();
+    fireworkMusic.setVolume();
     dirty = true;
   });
   soundVolume.addEventListener("change", save);
@@ -2147,6 +2155,7 @@ export async function start() {
     if(inForgotten)forgotten.releaseMusic();
     springMusic.pause();
     featherMusic.interrupt();
+    fireworkMusic.interrupt();
     whaleVoice.stop();
     audio.suspend();
     if (!failed) save();
@@ -2178,6 +2187,7 @@ export async function start() {
       piano.interrupt();
       springMusic.pause();
       featherMusic.interrupt();
+      fireworkMusic.interrupt();
       whaleVoice.stop();
       audio.suspend();
       controls.clear();
@@ -2207,6 +2217,7 @@ export async function start() {
     winterDialogue.leave();
     winterFeather.leave();
     featherMusic.leave(false);
+    fireworkMusic.interrupt();
     whaleVoice.stop();
     audio.suspend();
     cancelAnimationFrame(frame);

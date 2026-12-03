@@ -145,7 +145,8 @@ export function createAudio(settings) {
     connectMusic(track, level) {
       if (!context) return undefined;
       const gain = context.createGain();
-      context.createMediaElementSource(track).connect(gain);
+      const source = context.createMediaElementSource(track);
+      source.connect(gain);
       gain.gain.value = level;
       gain.connect(master);
       const volume = gain.gain;
@@ -158,6 +159,7 @@ export function createAudio(settings) {
         });
       }
       return {
+        disconnect() { source.disconnect(); gain.disconnect(); },
         set(value) { ramp(value, [], 0); },
         fade(value, seconds) { ramp(volume.value, [value], seconds); },
         shape([first, ...rest], seconds) { ramp(first, rest, seconds); },
