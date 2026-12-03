@@ -20,6 +20,7 @@ import { createSummerNightWonders } from "./summer-night-wonders.js";
 import { createSummerSea } from "./summer-sea.js";
 import { createMooredSummerBoat } from "./summer-boat.js";
 import { createSummerClouds } from "./summer-clouds.js";
+import { createSummerCloudSprites } from "./summer-cloud-sprites.js";
 import { createSummerBubbles } from "./summer-bubbles.js";
 import { createSummerButterflies } from "./summer-butterflies.js";
 import { addMeadowFlowers } from "./summer-flowers.js";
@@ -475,7 +476,18 @@ export function createSummerIsland(batch) {
   const pierGuide = createSummerPierGuide(root);
   const effects = createSummerEffects(root, beachRocks);
   const updateGrass = grass(root, random, wind);
-  const updateClouds = createSummerClouds(root);
+  const cloudSprites = createSummerCloudSprites(root);
+  let updateClouds;
+  if (cloudSprites) {
+    cloudSprites.ready.then(() => {
+      updateClouds = cloudSprites.update;
+    }, error => {
+      console.warn("Summer cloud textures could not load", error);
+      updateClouds = createSummerClouds(root);
+    });
+  } else {
+    updateClouds = createSummerClouds(root);
+  }
   const updateRainbow = addRainbowBridge(root, ISLAND_BRIDGE, islandHeight);
   const beacon = createSummerBeacon(root, solids.getObjectByName("lighthouse-lantern-core"));
   const fireflies = createPondFireflies(root);
@@ -556,7 +568,7 @@ export function createSummerIsland(batch) {
       effects.setWaterGlow(0x5beeff, darkness);
       effects.update(time, dt, night, step, play?.camera);
       updateGrass(time);
-      updateClouds(time, night, play?.look, weather?.overcast);
+      updateClouds?.(time, night, play?.look, weather?.overcast);
       updateRainbow(time, night);
     },
   };
