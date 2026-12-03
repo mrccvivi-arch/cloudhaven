@@ -51,7 +51,9 @@ export function trail(parent, points, width, height, color, offsetY = .044, star
   const mesh = surface(parent, rows, columns, (t, u) => {
     curve.getPointAt(t, center);
     curve.getTangentAt(t, tangent);
-    const offset = (u - .5) * width * (startFade?.feather ? 1 : .82 + .18 * Math.sin(t * 24) ** 2);
+    const rowWidth = startFade?.startWidth === undefined ? width : THREE.MathUtils.lerp(
+      startFade.startWidth, width, THREE.MathUtils.smoothstep(t * length, 0, startFade.widthBlendLength));
+    const offset = (u - .5) * rowWidth * (startFade?.feather ? 1 : .82 + .18 * Math.sin(t * 24) ** 2);
     const x = center.x + tangent.z * offset, z = center.z - tangent.x * offset;
     return [x, height(x, z) + offsetY, z];
   }, material, (t, u) => edge.clone().lerp(sun, Math.sin(Math.PI * u) ** .46 * (.92 + .08 * Math.sin(t * 80))));

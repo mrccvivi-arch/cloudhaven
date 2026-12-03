@@ -155,10 +155,7 @@ function addRainbowBridge(parent, bridge, height) {
 }
 
 export function createForestRainbow(parent) {
-  const bridge = FOREST_BRIDGE;
-  trail(parent, [[34, -48.5], [38.5, -51.5], [45, -54], [48, -58], [48, -59]], 2.15,
-    terrainHeight, 0xc9b88a, .065, { length: 1.8, end: 3.8, color: 0xb8d88a, feather: true }).name = "Forest rainbow trail";
-  return addRainbowBridge(parent, bridge, terrainHeight);
+  return addRainbowBridge(parent, FOREST_BRIDGE, terrainHeight);
 }
 
 function ground(parent, wetness, pondLight) {

@@ -20,7 +20,7 @@ import { part } from "./models.js";
 import { trail } from "./summer-geometry.js";
 
 import { createEnergyAltar } from "./energy-altar.js";
-import { ALTAR_FLOOR, ALTAR_PATH, ENERGY_ALTAR, onAltarFloor } from "./energy-altar-layout.js";
+import { ALTAR_FLOOR, ENERGY_ALTAR, onAltarFloor } from "./energy-altar-layout.js";
 
 const wood = 0x916344;
 const plank = 0xbd8e61;
@@ -277,7 +277,10 @@ function createGround(parent) {
   const trailTone = 0xc9b88a;
   const grassTone = meadow.getHex();
   const feather = { feather: true, color: grassTone };
-  trail(parent, ROUTE, 2.5, terrainHeight, trailTone, .065, { ...feather, end: 1.2 }).name = "Forest main trail";
+  const altarApproach = [[-50, 38.55], [-46.9, 37.1], [-44.8, 34.1], [-41.8, 32.6], ...ROUTE.slice(1)];
+  trail(parent, altarApproach, 2.5, terrainHeight, trailTone, .065, {
+    ...feather, startWidth: 1.5, widthBlendLength: 15, end: 1.2,
+  }).name = "Forest main trail";
   trail(parent, GROVE_PATH, 1.05, terrainHeight, trailTone, .065, { ...feather, length: .6, end: 2.6 }).name = "Forest grove trail";
   addForestCreek(parent);
 
@@ -314,7 +317,6 @@ function createGround(parent) {
   const gate = gateOpenings.ground;
   arch(parent, gate.x, gate.y, gate.z, 0xc3b5f0);
 
-  trail(parent, ALTAR_PATH, 1.5, terrainHeight, trailTone, .065, { ...feather, length: .65, end: 1.4 }).name = "Forest altar trail";
   const flowerRandom = seeded(9174);
   const flowerColors = [0xfffbef, 0xffeac2, 0xf0d599];
   const flowerPatches = [[-4.8, 3.55, 9, 1.23], [-3.4, 5.1, 5, .74], [-5.6, -.8, 10, 1.08],

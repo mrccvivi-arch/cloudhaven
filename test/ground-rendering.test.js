@@ -13,7 +13,9 @@ test("unused forest ledges have neither visible tops nor walkable decks", () => 
 });
 
 test("forest paths stay above grass between vertices and feather into it", () => {
-  for (const name of ["Forest main trail", "Forest grove trail", "Forest altar trail", "Forest rainbow trail"]) {
+  assert.equal(ground.getObjectByName("Forest rainbow trail"), undefined);
+  assert.equal(ground.getObjectByName("Forest altar trail"), undefined);
+  for (const name of ["Forest main trail", "Forest grove trail"]) {
     const mesh = ground.getObjectByName(name);
     assert.equal(mesh.material.polygonOffset, true);
     assert.ok(mesh.material.polygonOffsetUnits < 0);
