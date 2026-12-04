@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { createGinkgoBroom } from "./ginkgo-broom.js";
 import { GOLDEN_GINKGO, seeded, terrainHeight } from "./map.js";
 
 const { x, z, canopyRadius } = GOLDEN_GINKGO;
@@ -106,7 +107,11 @@ export function createGinkgoGround(parent, leafGeometry, leafMaterial) {
   const lifted = batch("Listening leaves", leafGeometry, leafMaterial, LISTEN_LEAVES);
   lifted.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   lifted.frustumCulled = false;
-  const listening = [];
+  const listening = [], sweepable = [], moving = [];
+  litter.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  const broom = createGinkgoBroom(parent, heightAt);
+  // Keep the majority of the original carpet fixed while this subset is recycled.
+  let sweepTime = 0, sweepCooldown = 0;
   function setLeaf(mesh, i, leaf, progress = 0, lift = 0) {
     const orbit = progress * 2.3 + leaf.angle;
     const dx = leaf.x + lift * (Math.cos(orbit) - Math.cos(leaf.angle)) * .75;
@@ -132,14 +137,76 @@ export function createGinkgoGround(parent, leafGeometry, leafMaterial) {
       setLeaf(mesh, i, leaf);
       mesh.setColorAt(i, color.setHex(LITTER_COLORS[Math.floor(random() * LITTER_COLORS.length)]));
       if (mesh === lifted) listening.push(leaf);
+      else if (i % 2 === 0 && radius > 3.7 && radius < 6.5) {
+        sweepable.push({ ...leaf, i, homeX: leaf.x, homeZ: leaf.z, returnAt: Infinity });
+      }
     }
   }
+
+  function sweep(px, pz, vx, vz) {
+    const speed = Math.hypot(vx, vz);
+    if (sweepCooldown > 0 || moving.length >= 9 || speed < .009) return;
+    const piles = [[-5.9, 3.55], [-2.7, 5.55], [.75, 5.28]];
+    let nearest, distance = .60;
+    for (const leaf of sweepable) {
+      const d = Math.hypot(leaf.x - px, leaf.z - pz);
+      if (!leaf.motion && d < distance) { nearest = leaf; distance = d; }
+    }
+    if (!nearest) return;
+    const [pileX, pileZ] = piles.reduce((a, b) =>
+      Math.hypot(a[0] - px, a[1] - pz) < Math.hypot(b[0] - px, b[1] - pz) ? a : b);
+    const dx = vx / speed, dz = vz / speed;
+    const towardPile = (pileX - nearest.x) * dx + (pileZ - nearest.z) * dz > 0;
+    const pushX = nearest.x + dx * .54, pushZ = nearest.z + dz * .54;
+    const targetX = THREE.MathUtils.lerp(pushX, pileX, towardPile ? .30 : 0);
+    const targetZ = THREE.MathUtils.lerp(pushZ, pileZ, towardPile ? .30 : 0);
+    if (Math.hypot(targetX, targetZ) < 3.85 || Math.hypot(targetX, targetZ) > 7.15) return;
+    moveLeaf(nearest, targetX, targetZ, .52, nearest.i % 3 ? .12 : .03);
+    nearest.returnAt = sweepTime + 22 + nearest.i % 13;
+    sweepCooldown = .12;
+  }
+
+  function moveLeaf(leaf, x, z, duration, bounce) {
+    leaf.motion = { x, z, fromX: leaf.x, fromZ: leaf.z, time: 0, duration, bounce };
+    moving.push(leaf);
+  }
+
+  function updateBroom(dt, night) {
+    const elapsed = Number.isFinite(dt) ? Math.min(dt, .08) : 0;
+    sweepTime += elapsed;
+    sweepCooldown -= elapsed;
+    broom(elapsed, night, sweep);
+    for (const leaf of sweepable) {
+      if (moving.length >= 9) break;
+      if (!leaf.motion && sweepTime >= leaf.returnAt) {
+        leaf.returnAt = Infinity;
+        moveLeaf(leaf, leaf.homeX, leaf.homeZ, 2.6, .015);
+      }
+    }
+    if (!moving.length) return;
+    for (let i = moving.length - 1; i >= 0; i--) {
+      const leaf = moving[i], motion = leaf.motion;
+      motion.time += elapsed;
+      const t = Math.min(1, motion.time / motion.duration);
+      const slide = 1 - (1 - t) ** 3;
+      leaf.x = THREE.MathUtils.lerp(motion.fromX, motion.x, slide);
+      leaf.z = THREE.MathUtils.lerp(motion.fromZ, motion.z, slide);
+      setLeaf(litter, leaf.i, leaf, t, Math.sin(Math.PI * t) * motion.bounce);
+      if (t === 1) {
+        leaf.motion = undefined;
+        moving.splice(i, 1);
+      }
+    }
+    litter.instanceMatrix.needsUpdate = true;
+  }
+  broom(0, 0, sweep);
 
   let listenTime = LISTEN_DURATION;
   return {
     listen() { listenTime = 0; },
     update(dt, night) {
       roots.material.emissiveIntensity = night * .065;
+      updateBroom(dt, night);
       if (listenTime >= LISTEN_DURATION) return;
       listenTime = Math.min(LISTEN_DURATION, listenTime + dt);
       listening.forEach((leaf, i) => {
