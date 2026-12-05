@@ -1786,7 +1786,7 @@ export async function start() {
         world.updateForestPalette(night);
         world.materials.update(time);
         world.piano.update(night, time);
-        world.habitat.update(night, cloudOffset);
+        world.habitat.update(night, cloudOffset, cloudTime);
         world.ginkgo.update(player, camera, elapsed, night);
         world.spring.update(player, camera, elapsed, night, time / 1000, springSeat.settled);
       }
@@ -2036,7 +2036,7 @@ export async function start() {
       world.ginkgo.update(player, camera, 0, night);
       world.spring.update(player, camera, 0, night, performance.now() / 1000);
       world.piano.update(night, performance.now());
-      world.habitat.update(night, cloudOffset);
+      world.habitat.update(night, cloudOffset, cloudTime);
       world.lookout.update(0, night);
     }
     refreshInterface();

@@ -373,7 +373,7 @@ export function createAltarLights(parent, shape, hollow) {
   wings.add(wingFrame, wingLines, wingPoints);
   parent.add(wings);
   parent.add(lines, points);
-  return (time, night, moonForm, wingForm) => {
+  return (time, night, moonForm, wingForm, unfold = false) => {
     clock.value = time;
     darkness.value = night;
     form.value = moonForm;
@@ -391,6 +391,7 @@ export function createAltarLights(parent, shape, hollow) {
     material.size = .294 + night * .232;
     wings.visible = wingForm > .003;
     if (!wings.visible) return;
+    wings.scale.x = unfold ? .32 + .68 * wingForm : 1;
     wingFrameMaterial.emissiveIntensity = frameworkMaterial.emissiveIntensity;
     wingFrameMaterial.opacity = wingForm;
     wingLineMaterial.opacity = lineMaterial.opacity * wingForm;

@@ -1,10 +1,11 @@
+import { retreatEffects } from "./moon-retreat-effects.js";
 import { RETREAT_HABITAT, RETREAT_HABITAT_BASE } from "./moon-retreat-layout.js";
 
 export const LEGACY_HABITAT = { x: -43, z: 25.85 };
 export const LEGACY_MOON_STORAGE = { x: -46.15, z: 25.21 };
 export const HABITAT_BASE = RETREAT_HABITAT_BASE;
 export const HABITAT_SCALE = .60;
-export const HABITAT_LIFT = 1.07;
+export const HABITAT_LIFT = 1.07 + (retreatEffects.bed.enabled ? retreatEffects.bed.extraLift : 0);
 export const HABITAT_YAW = -Math.PI / 2;
 export const HABITAT = { id: "habitat-cloud", ...RETREAT_HABITAT, rx: 5.68, rz: 3.66 };
 export const MOON_STORAGE = {
@@ -18,7 +19,8 @@ export function cloudRadius(angle) {
 }
 
 export function cloudFloat(seconds) {
-  return .047 * Math.sin(seconds * .39);
+  const { enabled, period, amplitude } = retreatEffects.bed;
+  return enabled ? amplitude * Math.sin(seconds * 2 * Math.PI / period) : .047 * Math.sin(seconds * .39);
 }
 
 function lobe(angle, center, width) {

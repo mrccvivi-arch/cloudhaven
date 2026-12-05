@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { mergeGeometries, mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
+import { retreatEffects } from "./moon-retreat-effects.js";
 import { nightBlend } from "./day-night.js";
 import { createAltarLights } from "./energy-altar-lights.js";
 import { createObjectTutorial } from "./object-touch.js";
@@ -280,16 +281,17 @@ function crescentStars(texture, z) {
   mesh.frustumCulled = false;
   return {
     mesh,
-    update(time, night, nearby) {
+    update(time, night, nearby, wake = 1) {
       mesh.visible = nearby;
-      geometry.setDrawRange(0, Math.floor(3 + night * (positions.length - 3)));
-      material.opacity = .44 + night * .56;
+      geometry.setDrawRange(0, Math.ceil(3 + night * (positions.length - 3)));
+      material.opacity = (.44 + night * .56) * wake;
       if (!nearby) return;
       for (const [i, [x, y, scale]] of positions.entries()) {
         const phase = time * (.41 + i * .022) + i * 1.73;
         const fade = .26 + .74 * (.5 + .5 * Math.sin(time * .28 + i * 1.71)) ** 1.6;
         vertices.setXYZ(i, x + .15 * Math.cos(phase), y + .17 * Math.sin(phase), z + .24 * Math.sin(phase * .71));
-        colors.setXYZW(i, 1, 1, 1, fade * (.57 + .43 * night) * (.62 + scale * .30));
+        colors.setXYZW(i, 1, 1, 1, fade * (.57 + .43 * night) * (.62 + scale * .30) *
+          THREE.MathUtils.clamp(3 + night * (positions.length - 3) - i, 0, 1));
       }
       vertices.needsUpdate = colors.needsUpdate = true;
     },
@@ -417,6 +419,18 @@ export function createEnergyAltar(parent, moonStyle = ALTAR_MOON_STYLE) {
   group.add(floating);
   const framework = new THREE.Group();
   floating.add(framework);
+  const crescent = retreatEffects.crescent;
+  const wakesAtDusk = crescent.enabled && moonStyle === "hollow";
+  const seedMaterial = new THREE.MeshStandardMaterial({
+    color: 0xffeed0, roughness: .72, transparent: true, depthWrite: false,
+  });
+  const seed = wakesAtDusk ? roundedSlab(shape, .46, .17, seedMaterial) : null;
+  if (seed) {
+    seed.name = "Sleeping altar crescent";
+    seed.position.z = ALTAR_SCULPTURE.localZ;
+    seed.raycast = () => {};
+    floating.add(seed);
+  }
   const updateLights = createAltarLights(framework, shape, moonStyle !== "solid");
 
   const seatOutline = (angle) => 1 + .065 * Math.cos(angle * 3 + .6) + .055 * Math.sin(angle * 2);
@@ -482,7 +496,16 @@ export function createEnergyAltar(parent, moonStyle = ALTAR_MOON_STYLE) {
       const phase = time * .001;
       const wingForm = THREE.MathUtils.smoothstep(form, .14, 1);
       const starForm = THREE.MathUtils.smoothstep(form, .035, .89);
-      floating.position.y = 4.45 + .077 * Math.sin(phase * .53);
+      const wake = THREE.MathUtils.smoothstep(form, 0, 1);
+      floating.position.y = (wakesAtDusk
+        ? THREE.MathUtils.lerp(crescent.seedLift, crescent.nightLift, wake) : 4.45) +
+        .077 * Math.sin(phase * .53);
+      if (seed) {
+        floating.scale.setScalar(THREE.MathUtils.lerp(crescent.seedScale, 1, wake));
+        seedMaterial.opacity = 1 - THREE.MathUtils.smoothstep(form, .17, .72);
+        seedMaterial.depthWrite = seedMaterial.opacity >= .999;
+        seed.visible = seedMaterial.opacity > .003;
+      }
       framework.visible = starForm > .003;
       ivory.emissive.copy(warm).lerp(silver, night * .65);
       ivory.emissiveIntensity = .22 + night * .19;
@@ -499,8 +522,8 @@ export function createEnergyAltar(parent, moonStyle = ALTAR_MOON_STYLE) {
       gold.emissive.copy(warm);
       gold.emissiveIntensity = .13 + night * .23;
       if (solidMoon) solidMoon.glow.material.opacity = .055 + night * .095;
-      stars.update(phase, night, nearby);
-      if (framework.visible) updateLights(phase, night, starForm, wingForm);
+      stars.update(phase, night, nearby, wakesAtDusk ? starForm : 1);
+      if (framework.visible) updateLights(phase, night, starForm, wingForm, wakesAtDusk);
       underglow.visible = night > .015;
       underglow.material.opacity = night * .47;
       stone.emissive.copy(silver);
@@ -657,7 +680,7 @@ export function bindAltarInteraction({ camera, occludes, dialogue, getState, cle
       const progress = (time - litAt) / 5000;
       const light = progress < 1 ? Math.min(1, progress * 10) * (1 - progress) ** 1.35 : 0;
       if (player.layer === "ground") {
-        altar.update(time, nightBlend(worldTime), light, nearAltar(player, 24), nightBlend(worldTime, 4));
+        altar.update(time, nightBlend(worldTime), light, nearAltar(player, 24), nightBlend(worldTime, retreatEffects.crescent.enabled ? retreatEffects.crescent.transitionSeconds : 4));
       }
     },
   };

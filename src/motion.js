@@ -2,6 +2,7 @@ import { DREAM_ENTRY, PETAL_DREAM, dreamHeight, dreamWalkable } from "./petal-dr
 import { WINTER, WINTER_ENTRY, WINTER_LIMIT, constrainWinterStep, winterHeight, winterWalkable } from "./winter-layout.js";
 import { COAST_HEADROOM, FOREST_BRIDGE, RAINBOW_WIDTH, SUMMER, SUMMER_ENTRY, TOWER_LANDING, canReturnFromTower, clampGalleryStep, clampShoreStep,
   onRainbow, onTowerGallery, rainbowHeight, restoreTowerPose, summerDeckCeiling, summerFloor, summerWalkable, towerFloor, towerGalleryCeiling, towerHeadCeiling } from "./summer-layout.js";
+import { retreatEffects } from "./moon-retreat-effects.js";
 import { HABITAT, HABITAT_BASE, cloudFloor, cloudFootprint } from "./cloud-house-layout.js";
 import { BRIDGE_RAMPS, GROUND_DECKS, HOME, PLATFORMS, SKY, rampHeight, terrainHeight, withinWorld } from "./map.js";
 import { ENERGY_ALTAR, altarSurface } from "./energy-altar-layout.js";
@@ -128,7 +129,10 @@ export function spawnPlayer(pose, cloudOffset = 0, facilities) {
 
 export function jump(player) {
   if (!player.grounded) return false;
-  player.vy = JUMP_SPEED;
+  const bed = retreatEffects.bed;
+  const approachingBed = bed.enabled && player.layer === "ground" &&
+    player.y < HABITAT_BASE + .35 && Math.hypot(player.x - HABITAT.x, player.z - HABITAT.z) < 5;
+  player.vy = JUMP_SPEED + (approachingBed ? bed.approachJumpBoost : 0);
   player.grounded = false;
   return true;
 }
