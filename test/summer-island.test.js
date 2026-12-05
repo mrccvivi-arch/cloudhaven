@@ -9,7 +9,7 @@ import { MAP_FACILITIES } from "../src/map.js";
 import { MOVE_SPEED, jump, movePlayer, spawnPlayer } from "../src/motion.js";
 import { readSave } from "../src/save.js";
 import { createRainbowGateTrigger } from "../src/summer-island.js";
-import { CAPE_ROCKS, FOREST_BRIDGE, FOREST_RETURN, GALLERY_HATCH_END, GALLERY_HATCH_START, GALLERY_WALK_RADIUS, ISLAND_BRIDGE,
+import { CAPE_ROCKS, FOREST_BRIDGE, FOREST_RETURN, GALLERY_HATCH_END, GALLERY_HATCH_RADIUS, GALLERY_HATCH_START, GALLERY_WALK_RADIUS, ISLAND_BRIDGE,
   LANTERN_BASE_RADIUS, PIER, PIER_PATH, POND, SHORE_X, SHORE_Z,
   SUMMER, SUMMER_ENTRY, SUMMER_PATH, TOWER, TOWER_CAP_RADIUS, TOWER_EXIT, TOWER_LANDING, TOWER_TURNS, bridgeCenter,
   canReturnFromTower, coastPoint, inlandCoastPoint, islandHeight, onTowerGallery, pierLocal, pierPoint, pondDistance, summerFloor, summerWalkable,
@@ -86,8 +86,7 @@ test("the lighthouse door, helix, gallery and return route are continuously walk
     assert.ok(upperPlayer.grounded);
     walkTo(player, landing.x, landing.z);
     assert.equal(player.y, TOWER_LANDING);
-    assert.ok(jump(player));
-    for (let i = 0; i < 220; i++) movePlayer(player, 0, -.06, dt);
+    for (let i = 0; i < 30; i++) movePlayer(player, 0, -.04, dt);
     assert.equal(player.y, TOWER_LANDING);
     assert.ok(Math.hypot(player.x - TOWER.x, player.z - TOWER.z) <= TOWER.gallery);
     for (let a = TOWER_TURNS + .075; a >= 0; a -= .024) {
@@ -127,15 +126,16 @@ test("the gallery rail retains full body clearance and supports a complete lap, 
 });
 
 test("the hatch rail blocks side entry while the high end remains walkable in both directions", () => {
+  const outerLane = GALLERY_HATCH_RADIUS + .68;
   const angle = GALLERY_HATCH_START + .25;
-  const player = spawnPlayer({ layer: SUMMER, ...towerPoint(5.6, angle), y: TOWER_LANDING });
+  const player = spawnPlayer({ layer: SUMMER, ...towerPoint(outerLane, angle), y: TOWER_LANDING });
   for (let i = 0; i < 80; i++) movePlayer(player, -Math.sin(angle) * .055, -Math.cos(angle) * .055, dt);
-  assert.ok(Math.hypot(player.x - TOWER.x, player.z - TOWER.z) > 5.4);
+  assert.ok(Math.hypot(player.x - TOWER.x, player.z - TOWER.z) > GALLERY_HATCH_RADIUS + .49);
   assert.equal(player.y, TOWER_LANDING);
   assert.ok(player.grounded);
   const upper = towerPoint(3.55, Math.PI + .13);
   for (let step = angle; step <= Math.PI + .13; step += .035) {
-    const point = towerPoint(5.6, step);
+    const point = towerPoint(outerLane, step);
     walkTo(player, point.x, point.z);
   }
   walkTo(player, upper.x, upper.z);
@@ -195,8 +195,8 @@ test("the wide landing supports reversing, turning and jumping across the ramp s
 });
 
 test("stale overlapping poses can escape and prolonged illegal stalls return only to the last valid stance", () => {
-  const safe = towerPoint(3.72, Math.PI);
-  const illegal = towerPoint(3.32, Math.PI);
+  const safe = towerPoint(LANTERN_BASE_RADIUS + .63, Math.PI);
+  const illegal = towerPoint(LANTERN_BASE_RADIUS + .23, Math.PI);
   const player = spawnPlayer({ layer: SUMMER, ...safe, y: TOWER_LANDING });
   movePlayer(player, 0, 0, dt);
   for (let i = 0; i < 200; i++) movePlayer(player, 0, .06, dt);

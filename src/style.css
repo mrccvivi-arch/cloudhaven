@@ -291,7 +291,7 @@ button.feather-note {
   .feather-music-hud, .feather-note { transition: none; }
   .feather-note span { animation: none; }
 }
-#tower-return {
+#tower-view, #tower-return {
   margin-block-end: calc(20px - .55rem);
   margin-inline-end: max(12px, calc(clamp(28px, 7vw, 56px) - var(--action-edge)));
   min-height: 48px;

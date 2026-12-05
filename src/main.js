@@ -35,6 +35,7 @@ import { BODY_RADIUS, createCottonCandy } from "./cotton-candy.js";
 import { createSkyGateTrigger } from "./sky-gate.js";
 import { createSummerDialogue, createSummerSkyDialogue, SUMMER_NIGHT_DIALOGUE, SUMMER_WEATHER_DIALOGUE } from "./summer-dialogue.js";
 import { createSummerRunGuide, summerSpeechDuration } from "./summer-run-guide.js";
+import { atTowerLookout, createTowerView } from "./summer-tower-view.js";
 import { createTowerReturn } from "./summer-tower-return.js";
 import { nearSummerLantern } from "./summer-beacon.js";
 import { summerNightGlow } from "./summer-glow.js";
@@ -74,6 +75,7 @@ const buildConfirm = document.querySelector("#construction-confirm");
 const relationship = document.querySelector("#affection-info");
 const relationshipToggle = document.querySelector("#affection-toggle");
 const interactButton = document.querySelector("#interact");
+const towerViewButton = document.querySelector("#tower-view");
 const towerReturnButton = document.querySelector("#tower-return");
 const feedback = document.querySelector("#feedback");
 const summerRunHint = document.querySelector("#summer-run-hint");
@@ -284,6 +286,7 @@ export async function start() {
   const springDialogue = createSpringDialogue(state.springDiscovery);
   const summerDialogue = createSummerDialogue();
   const towerReturn = createTowerReturn();
+  const towerView = createTowerView();
   const nightSpeech = new Map();
   const firstBloomCue = "summer-firework-first-bloom";
   let lightingSpeech = false;
@@ -1112,6 +1115,7 @@ export async function start() {
     const fromWinter = canvas.dataset.layer === WINTER;
     const fromSummer = player.layer === SUMMER && canvas.dataset.layer === SUMMER;
     if (!insideSpring(pose)) world?.spring.leave();
+    towerView.stop(true);
     player = spawnPlayer(pose, cloudOffset, facilities);
     summerRun.reset();
     towerReturn.reset();
@@ -1208,7 +1212,10 @@ export async function start() {
       shownRegion = location;
       [regionName.textContent, destination.textContent] = regions[location];
     }
-    towerReturnButton.hidden = practice || paused() || !towerReturn.available(player);
+    towerViewButton.hidden = practice || paused() || (!towerView.active && !atTowerLookout(player));
+    const towerViewLabel = towerView.active ? "退出观景" : "看看远方";
+    if (towerViewButton.textContent !== towerViewLabel) towerViewButton.textContent = towerViewLabel;
+    towerReturnButton.hidden = practice || paused() || towerView.active || !towerReturn.available(player);
     const nearby = player.grounded && !paused() && !springSeat.active ? interactionTarget() : undefined;
     const target = nearby === cloudActivationPoint ? undefined : nearby;
     const label = target?.label ?? "";
@@ -1220,6 +1227,7 @@ export async function start() {
   }
 
   function jumpOrStand() {
+    if (towerView.active) { towerView.stop(); return; }
     fireworkView.stop();
     if (inForgotten) {forgotten.jump();return;}
     if (swingRide.active) {
@@ -1236,11 +1244,12 @@ export async function start() {
     joystick: document.querySelector("#joystick"),
     jumpButton,
     isPaused: paused,
-    lookAnywhere: () => Boolean(flightLayer) || fireworkView.active || swingRide.active,
+    lookAnywhere: () => Boolean(flightLayer) || fireworkView.active || towerView.active || swingRide.active,
     onTap: (x, y) => { if (!flightLayer) tapScene(x, y); },
     onInteract: () => { if (!flightLayer) interact(); },
     onJump: () => { if (!flightLayer) jumpOrStand(); },
     onZoom(amount) {
+      if (towerView.active) return;
       fireworkView.stop();
       if (flightLayer) { dreamFlight.zoom(amount); return; }
       if (inForgotten) {forgotten.zoom(amount);return;}
@@ -1251,6 +1260,7 @@ export async function start() {
       }
     },
     onLook(dx, dy) {
+      if (towerView.active) { towerView.look(dx, dy); return; }
       if (fireworkView.active) { fireworkView.look(dx, dy); return; }
       if (flightLayer) { dreamFlight.look(dx, dy); return; }
       if (inForgotten) forgotten.look(dx,dy);
@@ -1572,6 +1582,7 @@ export async function start() {
     }
     const moveInput = Math.hypot(horizontal, vertical);
     const wantsMovement = !movementPaused && moveInput > .08;
+    if (towerView.active && (wantsMovement || movementPaused || !atTowerLookout(player))) towerView.stop();
     if (fireworkView.active && (wantsMovement || movementPaused || !atFireworkLookout(player) ||
         !isNight(state.worldTime))) fireworkView.stop();
     fireworkMusic.setActive(fireworkView.active);
@@ -1707,6 +1718,7 @@ export async function start() {
     } else {
       rig.update(player, elapsed, winterRecovered, world?.habitat.cloud, closeUp, facilities,
         springSeat.observing ? springSeat.facing : undefined, swingRide.cameraAnchor);
+      towerView.update(camera, elapsed);
     }
 
     if (fireworkView.settled) fireworkMusic.position(camera, avatar.root, speechElement);
@@ -2139,6 +2151,13 @@ export async function start() {
   chest.addEventListener("close", () => { lidPhase = "closing"; });
   interactButton.addEventListener("click", interact);
   towerReturnButton.addEventListener("click", returnFromTower);
+  towerViewButton.addEventListener("click", () => {
+    if (towerView.active) towerView.stop();
+    else if (!practice && !paused() && atTowerLookout(player)) {
+      towerView.start(player, moonlight.summerLook.moonDirection);
+    }
+    refreshInterface();
+  });
   buildConfirm.addEventListener("click", confirmConstruction);
   document.querySelector("#construction-cancel").addEventListener("click", () => buildDialog.close());
   buildDialog.addEventListener("close", () => {

@@ -175,7 +175,14 @@ export function createLighthouse(parent) {
     return at(THREE.MathUtils.lerp(TOWER.inner, towerShaftRadius(y, angle % TAU), u), angle, y - lowered);
   };
   const rampEnd = TOWER_EXIT_TURN / TOWER_TURNS;
-  surface(parent, 240, 4, (t, u) => walk(t * rampEnd, u), ramp,
+  const treads = 100;
+  surface(parent, treads * 2 - 1, 4, (t, u) => {
+    const row = Math.round(t * (treads * 2 - 1));
+    const tread = Math.floor(row / 2);
+    const profile = walk((tread + row % 2) / treads * rampEnd, u);
+    profile[1] = towerRise((tread + .5) / treads * TOWER_EXIT_TURN);
+    return profile;
+  }, ramp,
     (t, u) => plankLight.clone().lerp(plankDark, (Math.floor(t * 241) % 5) * .13 + .17 * Math.abs(u - .55)));
   surface(parent, 240, 1, (t, u) => walk(t * rampEnd, 0, u * .24), material(railColor));
   const innerRailEnd = (TOWER_TURNS - .46) / TOWER_TURNS;
@@ -196,20 +203,20 @@ export function createLighthouse(parent) {
 
   band(parent, GALLERY_HATCH_RADIUS, TOWER.gallery, TOWER_LANDING, .36, trim);
   band(parent, TOWER.inner, GALLERY_HATCH_RADIUS, TOWER_LANDING, .28, trim, GALLERY_HATCH_END, TAU + GALLERY_HATCH_START);
-  band(parent, GALLERY_HATCH_RADIUS + .01, GALLERY_HATCH_RADIUS + .09, TOWER_LANDING + .94, .075, iron,
+  band(parent, GALLERY_HATCH_RADIUS + .01, GALLERY_HATCH_RADIUS + .09, TOWER_LANDING + .71, .075, iron,
     GALLERY_HATCH_START, GALLERY_HATCH_END - .065);
   for (let i = 0; i < 4; i++) {
     const angle = THREE.MathUtils.lerp(GALLERY_HATCH_START, GALLERY_HATCH_END - .065, i / 3);
-    part(parent, "log", iron, ...at(GALLERY_HATCH_RADIUS + .06, angle, TOWER_LANDING + .46), .064, .94, .064);
+    part(parent, "log", iron, ...at(GALLERY_HATCH_RADIUS + .06, angle, TOWER_LANDING + .35), .064, .72, .064);
   }
-  for (const height of [.46, .92]) {
+  for (const height of [.32, .69]) {
     beam(parent, "box", iron, at(LANTERN_BASE_RADIUS, GALLERY_HATCH_START, TOWER_LANDING + height),
       at(GALLERY_HATCH_RADIUS, GALLERY_HATCH_START, TOWER_LANDING + height), .068);
   }
-  for (const railHeight of [.30, .96]) band(parent, TOWER.gallery - .14, TOWER.gallery - .035, TOWER_LANDING + railHeight, .10, iron);
+  for (const railHeight of [.24, .70]) band(parent, TOWER.gallery - .14, TOWER.gallery - .035, TOWER_LANDING + railHeight, .10, iron);
   for (let i = 0; i < 40; i++) {
     const angle = i * TAU / 40;
-    part(parent, "log", iron, ...at(TOWER.gallery - .10, angle, TOWER_LANDING + .49), .073, .98, .073);
+    part(parent, "log", iron, ...at(TOWER.gallery - .10, angle, TOWER_LANDING + .36), .073, .74, .073);
     if (i % 4 === 0) {
       beam(parent, "box", stone, at(shellRadius(TOWER_LANDING) + .03, angle, TOWER_LANDING - 1.46),
         at(TOWER.gallery - .27, angle, TOWER_LANDING - .32), .22);

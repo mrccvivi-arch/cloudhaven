@@ -7,8 +7,8 @@ import { staticColliders } from "./collision.js";
 import { GROUND_DECKS, PLATFORMS, SKY_GATE, SKY_TREES, TREES, terrainHeight } from "./map.js";
 
 export const DEFAULT_CAMERA_DISTANCE = 8;
-const TOWER_CAMERA_CLEARANCE = 2.25;
-const TOWER_CAMERA_CLOSE_RANGE = 3.2;
+const TOWER_CAMERA_CLEARANCE = 2.85;
+const TOWER_CAMERA_CLOSE_RANGE = 4.1;
 export function cameraDistance(value) {
   return Number.isFinite(value) ? Math.max(3, Math.min(16, value)) : DEFAULT_CAMERA_DISTANCE;
 }
@@ -177,7 +177,7 @@ export function createCameraRig(camera, initialYaw, initialDistance) {
     let limit = clearLength(player.layer, length, cloud, facilities);
     const inTower = canReturnFromTower(player);
     if (inTower) {
-      const priorTurn = shaftTurn;
+      const priorTurn = shaftTurn, priorPitch = shaftPitch;
       shaftTurn = 0;
       let safePitch = followPitch;
       const closeRange = Math.min(length, TOWER_CAMERA_CLOSE_RANGE);
@@ -210,9 +210,19 @@ export function createCameraRig(camera, initialYaw, initialDistance) {
         }
       }
       const targetPitch = safePitch - followPitch;
-      shaftPitch = !snap && !targetPitch ? shaftPitch * (1 - blend) : targetPitch;
+      const safeTurn = shaftTurn;
+      shaftTurn = snap ? safeTurn : priorTurn + Math.atan2(Math.sin(safeTurn - priorTurn),
+        Math.cos(safeTurn - priorTurn)) * blend;
+      shaftPitch = snap ? targetPitch : priorPitch + (targetPitch - priorPitch) * blend;
       aim(shaftTurn, followPitch + shaftPitch);
-      if (shaftPitch || shaftTurn) limit = clearLength(player.layer, closeRange, cloud, facilities);
+      const smoothed = clearLength(player.layer, length, cloud, facilities);
+      if (smoothed >= Math.min(2.3, limit) - .04) limit = smoothed;
+      else {
+        shaftTurn = safeTurn;
+        shaftPitch = targetPitch;
+        aim(shaftTurn, followPitch + shaftPitch);
+        limit = clearLength(player.layer, length, cloud, facilities);
+      }
       if (clearDistance < 1.45 && limit >= 1.8) clearDistance = 1.8;
     } else {
       shaftPitch = shaftTurn = 0;

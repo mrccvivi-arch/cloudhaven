@@ -16,7 +16,7 @@ export const PIER = {
   x: 23 + Math.sin(PIER_YAW) * PIER_SHIFT, z: 24 + Math.cos(PIER_YAW) * PIER_SHIFT,
   yaw: PIER_YAW, length: 30, y: 1.56,
 };
-export const TOWER = { x: 16, z: -23, y: 10.5, rise: 21.6, inner: 1.91, baseRadius: 5.34, neckRadius: 4.40, gallery: 6.70 };
+export const TOWER = { x: 16, z: -23, y: 10.5, rise: 21.6, inner: 1.18, baseRadius: 5.57, neckRadius: 4.78, gallery: 7.66 };
 export const TOWER_TURNS = 5 * Math.PI;
 export const TOWER_LANDING = TOWER.y + TOWER.rise;
 export const TOWER_EXIT = { layer: SUMMER, x: TOWER.x, z: TOWER.z + 8.5 };
@@ -26,7 +26,7 @@ export const GALLERY_OPENING = .95;
 export const GALLERY_HATCH_START = Math.PI - GALLERY_OPENING;
 export const GALLERY_HATCH_END = Math.PI - .26;
 export const TOWER_EXIT_TURN = TOWER_TURNS - Math.PI + GALLERY_HATCH_END;
-export const TOWER_CAP_RADIUS = 2.98;
+export const TOWER_CAP_RADIUS = 2.82;
 export const LANTERN_BASE_RADIUS = TOWER_CAP_RADIUS + .11;
 export const TOWER_INNER_GUARD_RADIUS = TOWER.inner + .04;
 export const TOWER_WALL_THICKNESS = .29;
