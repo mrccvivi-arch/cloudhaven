@@ -15,14 +15,17 @@
         <p class="project">Cloudhaven</p>
         <h1>月 <span>角色实验室</span></h1>
       </div>
-      <div class="lighting" role="group" aria-label="光照">
-        <button type="button" data-light="day" aria-pressed="true">白天</button>
-        <button type="button" data-light="night" aria-pressed="false">夜晚</button>
-      </div>
     </header>
+    <div class="materials" role="group" aria-label="展示环境">
+      <button type="button" data-light="neutral" aria-pressed="true">中性自然光</button>
+      <button type="button" data-light="day" aria-pressed="false">森林白天</button>
+      <button type="button" data-light="night" aria-pressed="false">森林夜晚</button>
+      <button type="button" data-light="stars" aria-pressed="false">深蓝星空</button>
+    </div>
     <div class="materials" role="group" aria-label="角色形态">
-      <button type="button" data-model="human" aria-pressed="true">人形候选</button>
       <button type="button" data-model="puff" aria-pressed="false">原有形态</button>
+      <button type="button" data-model="human" aria-pressed="false">少女形态</button>
+      <button type="button" data-model="v2" aria-pressed="true">云朵幼灵</button>
     </div>
     <div class="materials" id="view-controls" role="group" aria-label="观察视角">
       <button type="button" data-view="front">正面</button>

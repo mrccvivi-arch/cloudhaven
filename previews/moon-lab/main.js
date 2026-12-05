@@ -36,7 +36,6 @@ async function start() {
 
   const fill = new THREE.HemisphereLight();
   const key = new THREE.DirectionalLight();
-  key.position.set(-4, 4, -3);
   const rim = new THREE.DirectionalLight();
   rim.position.set(3, 2, 2);
   const touchLight = new THREE.PointLight('#fff0df', 0, 2, 2);
@@ -54,24 +53,31 @@ async function start() {
     day: { sky: 0xffffff, ground: 0xf0edf0, fill: 1.72, keyColor: 0xfffaf4, key: 0.77, rim: 0.30 },
     night: { sky: 0xf6f8ff, ground: 0xe2e0e6, fill: 1.36, keyColor: 0xf7f9ff, key: 0.56, rim: 0.39 },
   };
-  let kind = 'human';
+  const neutral = { sky: 0xfffdf9, ground: 0xf1edeb, fill: 1.35, keyColor: 0xfff8f0, key: 1.0, rim: 0.24 };
+  const forestDay = { sky: 0xfff7e9, ground: 0xe2e8d8, fill: 1.36, keyColor: 0xffedcf, key: 1.13, rim: 0.23 };
+  const forestNight = { sky: 0xf0f5ff, ground: 0xd9dfde, fill: 1.06, keyColor: 0xe6eeff, key: 0.84, rim: 0.31 };
+  const stars = { sky: 0xeaf0ff, ground: 0xdbd9e4, fill: 0.96, keyColor: 0xe1ebff, key: 0.86, rim: 0.45 };
+  const v2Setups = { neutral, day: forestDay, night: forestNight, stars };
+  let kind = 'v2';
   let materialMode = 'soft';
   function setLight(mode) {
-    const setup = (kind === 'human' ? humanSetups : materialMode === 'soft' ? softSetups : setups)[mode];
+    const legacy = kind === 'human' ? humanSetups : materialMode === 'soft' ? softSetups : setups;
+    const setup = (kind === 'v2' ? v2Setups[mode] : legacy[mode]) ?? v2Setups[mode];
     document.documentElement.dataset.light = mode;
     fill.color.setHex(setup.sky);
     fill.groundColor.setHex(setup.ground);
     fill.intensity = setup.fill;
+    key.position.set(-4, 4, kind === 'v2' ? 5 : -3);
     key.color.setHex(setup.keyColor);
     key.intensity = setup.key;
-    rim.color.setHex(kind === 'human' ? 0xffffff : materialMode === 'soft' ? 0xf4f6ff : 0xc5bbff);
+    rim.color.setHex(kind !== 'puff' ? 0xffffff : materialMode === 'soft' ? 0xf4f6ff : 0xc5bbff);
     rim.intensity = setup.rim;
     lighting.forEach(button => button.setAttribute('aria-pressed', button.dataset.light === mode));
   }
   for (const button of lighting) {
     button.addEventListener('click', () => setLight(button.dataset.light));
   }
-  setLight('day');
+  setLight('neutral');
 
   const shadowCanvas = document.createElement('canvas');
   shadowCanvas.width = shadowCanvas.height = 128;
@@ -105,7 +111,7 @@ async function start() {
     controls.enableDamping = false;
     controls.update();
     const halfFov = THREE.MathUtils.degToRad(camera.fov / 2);
-    const azimuth = angle + (kind === 'human' ? 0 : -Math.PI / 2);
+    const azimuth = angle + (kind !== 'puff' ? 0 : -Math.PI / 2);
     const width = Math.abs(Math.cos(azimuth)) * current.size.x + Math.abs(Math.sin(azimuth)) * current.size.z;
     const depth = Math.abs(Math.sin(azimuth)) * current.size.x + Math.abs(Math.cos(azimuth)) * current.size.z;
     const height = closeup ? 0.33 : 1.12;
@@ -159,16 +165,16 @@ async function start() {
       closeup = false;
       document.querySelector('#faces').textContent = current.triangles.toLocaleString('zh-CN');
       document.querySelector('#size').textContent = `${(current.byteLength / 1e6).toFixed(2)} MB`;
-      document.querySelector('#materials').hidden = kind === 'human';
-      document.querySelector('.actions').hidden = kind === 'human';
-      document.querySelector('.hint').textContent = kind === 'human'
+      document.querySelector('#materials').hidden = kind !== 'puff';
+      document.querySelector('.actions').hidden = kind !== 'puff';
+      document.querySelector('.hint').textContent = kind !== 'puff'
         ? '拖动旋转 · 双指或滚轮缩放'
         : '拖动旋转 · 双指或滚轮缩放 · 轻点角色触发柔光';
       modelButtons.forEach(button => button.setAttribute('aria-pressed', button.dataset.model === kind));
       actions.forEach(button => button.setAttribute('aria-pressed', button.dataset.action === 'idle'));
       applyMaterial();
       shadow.material.opacity = 0.65;
-      shadow.scale.setScalar(kind === 'human' ? 0.70 : 1);
+      shadow.scale.setScalar(kind !== 'puff' ? 0.70 : 1);
       frameModel();
       status.hidden = true;
     } catch (error) {
@@ -241,7 +247,7 @@ async function start() {
   });
   canvas.addEventListener('pointerup', event => {
     activePointers.delete(event.pointerId);
-    if (tap?.id !== event.pointerId || kind === 'human' || !current) return;
+    if (tap?.id !== event.pointerId || kind !== 'puff' || !current) return;
     tap = null;
     const rect = canvas.getBoundingClientRect();
     pointer.set(2 * (event.clientX - rect.left) / rect.width - 1, 1 - 2 * (event.clientY - rect.top) / rect.height);

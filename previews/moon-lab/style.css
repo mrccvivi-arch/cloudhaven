@@ -19,7 +19,6 @@ body { margin: 0; }
 }
 h1 { margin: 0; font-size: clamp(1.65rem, 4vw, 2.35rem); font-weight: 650; }
 h1 span { font-size: 0.55em; font-weight: 550; color: #655773; }
-.lighting { display: flex; gap: 3px; padding: 3px; background: #e0dae8; border-radius: 24px; }
 button {
   min-height: 44px;
   padding: 0 14px;
@@ -32,7 +31,6 @@ button {
   white-space: nowrap;
   cursor: pointer;
 }
-.lighting button { background: transparent; border-color: transparent; }
 button[aria-pressed="true"] { background: #57446d; color: #fff; border-color: #57446d; }
 button:focus-visible { outline: 2px solid #775992; outline-offset: 2px; }
 button:disabled { opacity: 0.52; cursor: default; }
@@ -45,9 +43,6 @@ button:disabled { opacity: 0.52; cursor: default; }
   border: 1px solid #d7cedf;
   border-radius: 24px;
   background: radial-gradient(ellipse at 50% 48%, #f7f4fa, #dcd4e7);
-}
-:root[data-light="night"] .stage {
-  background: radial-gradient(ellipse at 50% 47%, #55506e, #27243c);
 }
 #view { position: absolute; inset: 0; }
 #view canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; }
@@ -92,3 +87,20 @@ dd { margin: 0; font-size: 0.95rem; font-variant-numeric: tabular-nums; }
 .materials { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
 
 [hidden] { display: none !important; }
+
+:root[data-light="day"] .stage {
+  background: radial-gradient(ellipse at 50% 42%, #f8f5e9, #dce6d9 72%, #c6d6cb);
+}
+:root[data-light="night"] .stage {
+  background: radial-gradient(ellipse at 50% 42%, #475c64, #25383e 72%, #1a2a31);
+}
+:root[data-light="stars"] .stage {
+  background:
+    radial-gradient(circle at 14% 21%, #e5edff 0 1px, transparent 2px),
+    radial-gradient(circle at 23% 56%, #aabfe4 0 1px, transparent 2px),
+    radial-gradient(circle at 36% 12%, #cbd7f1 0 1px, transparent 2px),
+    radial-gradient(circle at 75% 18%, #edeeff 0 1px, transparent 2px),
+    radial-gradient(circle at 83% 45%, #ced9f3 0 1px, transparent 2px),
+    radial-gradient(circle at 92% 29%, #aabfe4 0 1px, transparent 2px),
+    radial-gradient(ellipse at 50% 44%, #30446e, #101c39 70%, #0b142b);
+}

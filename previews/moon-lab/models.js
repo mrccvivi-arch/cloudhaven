@@ -1,8 +1,8 @@
-import { Box3, FileLoader, Group, Vector3 } from 'three';
+import { Box3, FileLoader, Group, ShaderChunk, Vector3 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { addLocalMotion } from './local-motion.js';
 
-const files = { human: 'moon_optimized.glb', puff: 'mooncurl-puff.glb' };
+const files = { human: 'moon_optimized.glb', puff: 'mooncurl-puff.glb', v2: 'moon_v2_optimized.glb' };
 
 export async function loadModel(kind, onProgress) {
   const url = `${import.meta.env.BASE_URL}assets/moon-lab/${files[kind]}`;
@@ -24,7 +24,31 @@ export async function loadModel(kind, onProgress) {
     if (!mesh.isMesh) return;
     const { index, attributes } = mesh.geometry;
     triangles += (index?.count ?? attributes.position.count) / 3;
-    if (kind === 'human') return;
+    if (kind === 'v2') {
+      // Keep the packed maps and curb glossy peaks in the viewer only.
+      mesh.material.metalness *= 0.30;
+      mesh.material.onBeforeCompile = shader => {
+        // The bends sit above the hair and to either side of the cowlick
+        // in this asset's mesh coordinates. Feather the normal-map strength only.
+        shader.vertexShader = 'varying vec3 vMoonPosition;\n' + shader.vertexShader.replace(
+          '#include <begin_vertex>',
+          '#include <begin_vertex>\nvMoonPosition = position;',
+        );
+        shader.fragmentShader = 'varying vec3 vMoonPosition;\n' + shader.fragmentShader.replace(
+          '#include <roughnessmap_fragment>',
+          '#include <roughnessmap_fragment>\nroughnessFactor = mix(0.61, 1.0, roughnessFactor);',
+        ).replace(
+          '#include <normal_fragment_maps>',
+          ShaderChunk.normal_fragment_maps.replace(
+            'mapN.xy *= normalScale;',
+            `float earBend = smoothstep(0.105, 0.155, abs(vMoonPosition.x))
+              * smoothstep(0.755, 0.835, vMoonPosition.y);
+            mapN.xy *= normalScale * mix(1.0, 0.28, earBend);`,
+          ),
+        );
+      };
+    }
+    if (kind !== 'puff') return;
     const original = mesh.material;
     const soft = original.clone();
     soft.metalness = 0;
