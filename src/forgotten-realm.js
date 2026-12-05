@@ -7,6 +7,7 @@ import { createForgottenWorld, forgottenView } from "../previews/forgotten-space
 import { createFinalArt, finalLight } from "../previews/forgotten-space/final-art.js";
 import { createDepartedLife } from "../previews/forgotten-space/departed-life.js";
 import { createPlantLife } from "../previews/forgotten-space/plant-life.js";
+import { createGoldenBreeze } from "./forgotten-golden-breeze.js";
 import { createPassingPetals } from "./forgotten-passing-petals.js";
 import { createRoseSway, getPassingBlooms, getGrowthAssets } from "../previews/forgotten-space/plantings.js";
 import { createHumanDialogue, humanTiming } from "../previews/forgotten-space/human-dialogue.js";
@@ -35,6 +36,7 @@ export function createForgottenRealm({canvas,renderer,avatar,bubble,speech,hud,p
   const camera=new THREE.PerspectiveCamera(46,1,.09,explorationFar);
   const {world,rocks,plantGroup,plantVolumes,clock,motion,scenerySteps}=createForgottenWorld(s2,true,true,true);
   scene.add(world);
+  const goldenBreeze=createGoldenBreeze(world);
   const sky=new THREE.HemisphereLight(realmLighting.sky,realmLighting.ground,realmLighting.ambient);
   const key=new THREE.DirectionalLight(realmLighting.keyColor,realmLighting.key);
   key.position.set(...realmLighting.keyPosition);
@@ -322,6 +324,7 @@ export function createForgottenRealm({canvas,renderer,avatar,bubble,speech,hud,p
     story.reset();
     motion.resetCollapse();
     passingPetals.reset();
+    goldenBreeze.reset();
     blackout.hidden=true;
     motion.activate();
     life.activate();
@@ -361,6 +364,7 @@ export function createForgottenRealm({canvas,renderer,avatar,bubble,speech,hud,p
     blackout.hidden=true;
     motion.resetCollapse();
     passingPetals.reset();
+    goldenBreeze.clear();
     motion.deactivate();
     life.deactivate();
     plants.deactivate();
@@ -420,6 +424,7 @@ export function createForgottenRealm({canvas,renderer,avatar,bubble,speech,hud,p
     }
     if(!blocked)updateGuides(!quiet&&!panorama&&!gazing);
     words.advance(blocked?0:runningTime*1000,moving,panorama);
+    goldenBreeze.update(runningTime,p,!blocked&&!panorama&&!collapsing&&!gazing);
     if(!moving && !movingFrame && time-lastRender<(panorama?58:42) && !blocked&&!collapsing)return;
     movingFrame=moving;
     const speed=(running||touch&&strength>.74)?MOVE_SPEED:MOVE_SPEED*.57;
