@@ -1,8 +1,8 @@
 import { CONSTRUCTION_SITES, footprintDistance } from "./construction-sites.js";
-import { HABITAT } from "./cloud-house-layout.js";
-import { blockingSolid } from "./collision.js";
+import { LEGACY_HABITAT } from "./cloud-house-layout.js";
+import { blockingSolid, LEGACY_GATHERING_SOLIDS } from "./collision.js";
 import { isNight } from "./day-night.js";
-import { BRIDGE_RAMPS, DAILY_WORLD, FOREST_DECOR, GOLDEN_GINKGO, GROVE_PATH, GROUND_DECKS, PIANO,
+import { BRIDGE_RAMPS, LEGACY_DAILY_WORLD, FOREST_DECOR, GOLDEN_GINKGO, GROVE_PATH, GROUND_DECKS, PIANO,
   ROUTE, SKY_GATE, TREES, creekZ, seeded, terrainHeight, WORLD_LIMIT } from "./map.js";
 
 const minute = 60_000;
@@ -75,8 +75,8 @@ function grassAt(x, z) {
   return Math.max(Math.abs(x), Math.abs(z)) < WORLD_LIMIT - 7 &&
     CONSTRUCTION_SITES.every(({ footprint }) => footprintDistance(footprint, x, z) > .44) &&
     Math.abs(z - creekZ(x)) > 6 &&
-    !near(x, z, HABITAT, 8) && !near(x, z, SKY_GATE, 5) &&
-    !near(x, z, DAILY_WORLD, 3) && !near(x, z, PIANO, 3) &&
+    !near(x, z, LEGACY_HABITAT, 8) && !near(x, z, SKY_GATE, 5) &&
+    !near(x, z, LEGACY_DAILY_WORLD, 3) && !near(x, z, PIANO, 3) &&
     !GROUND_DECKS.some((deck) => Math.abs(x - deck.x) < deck.w / 2 + 1 && Math.abs(z - deck.z) < deck.d / 2 + 1) &&
     !BRIDGE_RAMPS.some((ramp) => Math.abs(x - ramp.x) < ramp.w / 2 + 1 &&
       z > Math.min(ramp.bridgeZ, ramp.landZ) - 1 && z < Math.max(ramp.bridgeZ, ramp.landZ) + 1) &&
@@ -84,7 +84,7 @@ function grassAt(x, z) {
     !nearPath(x, z, ROUTE, 1.8) && !nearPath(x, z, GROVE_PATH, 1.05) &&
     !ROUTE.slice(1).some(([rx, rz]) => near(x, z, { x: rx + 1.8, z: rz }, 1)) &&
     [[0, 0], [.65, 0], [-.65, 0], [0, .65], [0, -.65]].every(([dx, dz]) =>
-      !blockingSolid("ground", x + dx, y, z + dz) && Math.abs(terrainHeight(x + dx, z + dz) - y) < .35);
+      !blockingSolid("ground", x + dx, y, z + dz, LEGACY_GATHERING_SOLIDS) && Math.abs(terrainHeight(x + dx, z + dz) - y) < .35);
 }
 
 function spawnSlots() {
@@ -114,7 +114,7 @@ function spawnSlots() {
   const wind = seeded(77035);
   const distance = (point) => Math.hypot(point.x - GOLDEN_GINKGO.x, point.z - GOLDEN_GINKGO.z);
   const nearby = (point) => distance(point) > 7.5 && distance(point) < 25;
-  const forestTrees = TREES.filter(nearby);
+  const forestTrees = TREES.filter((tree) => tree.x <= WORLD_LIMIT && nearby(tree));
   const rocks = FOREST_DECOR.filter((point) => point.kind === "rock" && nearby(point));
   const occupied = slots.filter(({ id }) => id !== "golden_leaf");
   return Object.freeze(slots.map((slot, index) => {

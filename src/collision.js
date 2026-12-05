@@ -4,9 +4,9 @@ import { CAPE_ROCKS, COAST_TREES, LANTERN_BASE_RADIUS, PIER_SUPPORTS, SUMMER, SW
   TOWER_INNER_GUARD_RADIUS, TOWER_LANDING, islandHeight, pierHeight, towerAngle, towerInteriorLimit, towerPoint, towerShaftRadius, towerShellAt } from "./summer-layout.js";
 import { CHERRY_FORK_HEIGHT, CHERRY_TRUNK_RADIUS, SPRING_BOULDERS, SPRING_REST_ROCK, SPRING_TREES } from "./spring-layout.js";
 import { BORDER_ROCKS, CREEK_BRIDGE, FOREST_DECOR,
-  GOLDEN_GINKGO, PIANO, PLATFORMS, ROCK_SCALE, SKY_TREES, TREES, railPositions, terrainHeight } from "./map.js";
+  GOLDEN_GINKGO, PIANO, PLATFORMS, RETREAT_ENTRANCE_ROCK, ROCK_SCALE, SKY_TREES, TREES, railPositions, terrainHeight } from "./map.js";
 
-import { ALTAR_FLOOR, ALTAR_PLINTH, ALTAR_SCULPTURE, ALTAR_STELE, ALTAR_YAW } from "./energy-altar-layout.js";
+import { ALTAR_BASE, ALTAR_FLOOR, ALTAR_PLINTH, ALTAR_SCULPTURE, ALTAR_STELE, ALTAR_YAW } from "./energy-altar-layout.js";
 
 export const PLAYER_RADIUS = .44;
 export const PLAYER_HEIGHT = .95;
@@ -19,6 +19,13 @@ function circle(kind, { x, z }, radius, bottom, top) {
 function box(kind, { x, y, z, w, h, d }, yaw = 0) {
   return { kind, x, z, w, d, yaw, cos: Math.cos(yaw), sin: Math.sin(yaw), bottom: y - h / 2, top: y + h / 2 };
 }
+
+function borderRock(rock) {
+  return box("rock", { ...rock, w: rock.sx * 1.54, d: rock.sz * 1.54, h: rock.sy * 1.8 }, rock.yaw);
+}
+
+// Material slots keep their previous clearance so saved pickup keys keep their positions.
+export const LEGACY_GATHERING_SOLIDS = [borderRock(RETREAT_ENTRANCE_ROCK)];
 
 function railColliders(deck) {
   return railPositions(deck).map(({ x, y, z, d }) =>
@@ -34,19 +41,17 @@ const layers = {
   }),
   [WINTER]: [circle("winter-trunk", WINTER_TREE, WINTER_TREE.trunk, winterTreeY - .1, winterTreeY + 4.5)],
   ground: [
-    circle("altar-plinth", ALTAR_PLINTH, ALTAR_PLINTH.radius, ALTAR_FLOOR, ALTAR_FLOOR + ALTAR_PLINTH.height),
+    circle("altar-plinth", ALTAR_PLINTH, ALTAR_PLINTH.radius, ALTAR_BASE + ALTAR_FLOOR, ALTAR_BASE + ALTAR_FLOOR + ALTAR_PLINTH.height),
     ...[ALTAR_STELE, ALTAR_SCULPTURE].map((stone, index) =>
       box(index ? "altar-sculpture" : "altar-stele",
-        { ...stone, y: ALTAR_FLOOR + stone.height / 2, h: stone.height }, ALTAR_YAW)),
+        { ...stone, y: ALTAR_BASE + ALTAR_FLOOR + stone.height / 2, h: stone.height }, ALTAR_YAW)),
     circle("ginkgo-trunk", GOLDEN_GINKGO, GOLDEN_GINKGO.trunkRadius,
       terrainHeight(GOLDEN_GINKGO.x, GOLDEN_GINKGO.z) - .12, terrainHeight(GOLDEN_GINKGO.x, GOLDEN_GINKGO.z) + 7),
     ...TREES.map((tree) => circle("tree", tree, tree.radius,
       terrainHeight(tree.x, tree.z) - .1, terrainHeight(tree.x, tree.z) + tree.size * 2.34)),
     ...FOREST_DECOR.filter(({ kind }) => kind === "rock").map((rock) =>
       box("rock", { ...rock, y: rock.y + .23, w: ROCK_SCALE.x * 1.56, d: ROCK_SCALE.z * 1.56, h: .85 }, rock.x)),
-    ...BORDER_ROCKS.map((rock) => box("rock", {
-      ...rock, w: rock.sx * 1.54, d: rock.sz * 1.54, h: rock.sy * 1.8,
-    }, rock.yaw)),
+    ...BORDER_ROCKS.map(borderRock),
     ...SPRING_TREES.map((tree) => {
       const y = terrainHeight(tree.x, tree.z);
       return circle("cherry-trunk", tree, tree.size * CHERRY_TRUNK_RADIUS, y - .18, y + tree.size * CHERRY_FORK_HEIGHT);

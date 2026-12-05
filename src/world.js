@@ -20,7 +20,9 @@ import { part } from "./models.js";
 import { trail } from "./summer-geometry.js";
 
 import { createEnergyAltar } from "./energy-altar.js";
-import { ALTAR_FLOOR, ENERGY_ALTAR, onAltarFloor } from "./energy-altar-layout.js";
+import { LEGACY_ALTAR } from "./energy-altar-layout.js";
+import { RETREAT_SEAM_X } from "./moon-retreat-layout.js";
+import { createRetreatTerrain } from "./moon-retreat-terrain.js";
 
 const wood = 0x916344;
 const plank = 0xbd8e61;
@@ -277,12 +279,21 @@ function createGround(parent) {
   const trailTone = 0xc9b88a;
   const grassTone = meadow.getHex();
   const feather = { feather: true, color: grassTone };
-  const altarApproach = [[-50, 38.55], [-46.9, 37.1], [-44.8, 34.1], [-41.8, 32.6], ...ROUTE.slice(1)];
-  trail(parent, altarApproach, 2.5, terrainHeight, trailTone, .065, {
-    ...feather, startWidth: 1.5, widthBlendLength: 15, end: 1.2,
+  trail(parent, ROUTE, 2.5, terrainHeight, trailTone, .065, {
+    ...feather, length: 1.6, end: 1.2,
   }).name = "Forest main trail";
   trail(parent, GROVE_PATH, 1.05, terrainHeight, trailTone, .065, { ...feather, length: .6, end: 2.6 }).name = "Forest grove trail";
   addForestCreek(parent);
+  const edgeIndices = new Map();
+  for (let i = 0; i < p.count; i++) if (p.getX(i) === RETREAT_SEAM_X) edgeIndices.set(p.getZ(i), i);
+  const nextEdge = new THREE.Color();
+  const retreat = createRetreatTerrain(terrainHeight, (z, target) => {
+    const lower = Math.floor(z / 2) * 2;
+    return target.fromBufferAttribute(terrainColors, edgeIndices.get(lower))
+      .lerp(nextEdge.fromBufferAttribute(terrainColors, edgeIndices.get(lower + 2)), (z - lower) / 2);
+  });
+  retreat.update(0);
+  parent.add(retreat.terrain);
 
   const foliage = new Map();
   for (const [low, high, dayLow, dayHigh] of canopyColors) {
@@ -323,14 +334,14 @@ function createGround(parent) {
     [-4.9, -3.5, 8, .98], [-2.2, -5.92, 6, .77], [1.7, -5.5, 8, .99],
     [4.7, 3.8, 9, 1.12], [2.3, 5.65, 5, .69], [.4, 6.38, 3, .45]];
   for (const [dx, dz, count, spread] of flowerPatches) {
-    const x = ENERGY_ALTAR.x + dx, z = ENERGY_ALTAR.z + dz;
+    const x = LEGACY_ALTAR.x + dx, z = LEGACY_ALTAR.z + dz;
     for (let i = 0; i < count; i++) {
       const angle = flowerRandom() * Math.PI * 2;
       const radius = spread * Math.sqrt(flowerRandom());
       const px = x + Math.cos(angle) * radius * 1.35;
       const pz = z + Math.sin(angle) * radius * .78;
       const scale = .72 + .73 * flowerRandom();
-      const base = onAltarFloor(px, pz, -.22) ? ALTAR_FLOOR : terrainHeight(px, pz);
+      const base = terrainHeight(px, pz);
       flower(parent, px, base + (.19 + .16 * flowerRandom()) * scale, pz,
         flowerColors[Math.floor(flowerRandom() * flowerColors.length)], scale);
     }
@@ -346,8 +357,8 @@ function createGround(parent) {
   });
   for (const [dx, dz, count] of [[4.82, 3.63, 4], [3.76, -5.04, 5], [-5.94, 1.81, 3]]) {
     for (let i = 0; i < count; i++) {
-      const x = ENERGY_ALTAR.x + dx + (flowerRandom() - .5) * 1.05;
-      const z = ENERGY_ALTAR.z + dz + (flowerRandom() - .5) * .67;
+      const x = LEGACY_ALTAR.x + dx + (flowerRandom() - .5) * 1.05;
+      const z = LEGACY_ALTAR.z + dz + (flowerRandom() - .5) * .67;
       const scale = .58 + flowerRandom() * .28;
       const head = flower(parent, x, terrainHeight(x, z) + .24 * scale, z, 0xfff1d8, scale);
       head.material = luminousPetals;
@@ -363,6 +374,7 @@ function createGround(parent) {
       terrainColors.array[i] = THREE.MathUtils.lerp(dayColors[i], nightColors[i], blend);
     }
     terrainColors.needsUpdate = true;
+    retreat.update(blend);
     for (const { material, daylight, original } of foliage.values()) {
       material.color.copy(daylight).lerp(original, blend);
     }
@@ -445,6 +457,7 @@ function createSky(parent) {
 export function createDiaryHeart(parent) {
   const board = new THREE.Group();
   board.position.set(DAILY_WORLD.x, terrainHeight(DAILY_WORLD.x, DAILY_WORLD.z), DAILY_WORLD.z);
+  board.rotation.y = -.32;
   parent.add(board);
   const profile = new THREE.Path();
   profile.moveTo(0, .58);

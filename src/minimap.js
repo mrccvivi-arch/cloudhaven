@@ -240,7 +240,9 @@ export function createMinimap(container, practiceHalfWidth, collapsed = false, o
       rectangle(HOME.x, HOME.z - 4, 3, 22, "#e9d6a7");
     } else {
       rectangle(0, 0, ground.span, ground.span, "#b9cda0");
-      for (const tree of TREES) dot(tree.x, tree.z, 1.35, "#749868");
+      for (const tree of TREES) {
+        if (tree.x <= WORLD_LIMIT) dot(tree.x, tree.z, 1.35, "#749868");
+      }
       const river = Array.from({ length: 49 }, (_, index) => {
         const x = -WORLD_LIMIT + index * ground.span / 48;
         return [x, creekZ(x)];

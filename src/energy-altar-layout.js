@@ -1,4 +1,8 @@
-export const ENERGY_ALTAR = { id: "energy-altar", x: -55, z: 40, layer: "ground" };
+import { RETREAT_ALTAR, RETREAT_ALTAR_BASE } from "./moon-retreat-layout.js";
+
+export const LEGACY_ALTAR = { x: -55, z: 40 };
+export const ENERGY_ALTAR = { id: "energy-altar", ...RETREAT_ALTAR, layer: "ground" };
+export const ALTAR_BASE = RETREAT_ALTAR_BASE;
 export const ALTAR_PATH = [[-43, 32], [-50.45, 39]];
 export const ALTAR_YAW = 1.82;
 export const ALTAR_FLOOR = .63;
@@ -42,11 +46,11 @@ export function altarSurface(x, z) {
   if (Math.abs(dx) > 8.1 || Math.abs(dz) > 8.1) return -Infinity;
   const angle = Math.atan2(dz, dx) + ALTAR_YAW;
   const distance = Math.hypot(dx, dz) - altarEdge(angle);
-  if (distance <= 0) return ALTAR_FLOOR;
+  if (distance <= 0) return ALTAR_BASE + ALTAR_FLOOR;
   const fromStairs = Math.atan2(Math.sin(angle - ALTAR_STAIRS.angle), Math.cos(angle - ALTAR_STAIRS.angle));
   const [outer, inner] = ALTAR_STAIRS.levels;
-  if (distance <= altarTreadReach(inner, fromStairs)) return inner.y;
-  if (distance <= altarTreadReach(outer, fromStairs)) return outer.y;
+  if (distance <= altarTreadReach(inner, fromStairs)) return ALTAR_BASE + inner.y;
+  if (distance <= altarTreadReach(outer, fromStairs)) return ALTAR_BASE + outer.y;
   return -Infinity;
 }
 

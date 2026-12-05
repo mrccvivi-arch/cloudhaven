@@ -1,7 +1,12 @@
-export const HABITAT_MARKER = { x: -43, z: 32 };
-export const HABITAT = { id: "habitat-cloud", x: -43, z: 25.85, rx: 5.68, rz: 3.66 };
+import { RETREAT_HABITAT, RETREAT_HABITAT_BASE } from "./moon-retreat-layout.js";
+
+export const LEGACY_HABITAT = { x: -43, z: 25.85 };
+export const LEGACY_MOON_STORAGE = { x: -46.15, z: 25.21 };
+export const HABITAT_BASE = RETREAT_HABITAT_BASE;
+export const HABITAT_YAW = -Math.PI / 2;
+export const HABITAT = { id: "habitat-cloud", ...RETREAT_HABITAT, rx: 5.68, rz: 3.66 };
 export const MOON_STORAGE = {
-  id: "chest", layer: "ground", x: HABITAT.x - 3.15, z: HABITAT.z - .64,
+  id: "chest", layer: "ground", x: HABITAT.x + .64, z: HABITAT.z - 3.15,
   label: "打开月牙储物舱", range: 2.15,
 };
 
@@ -28,17 +33,17 @@ export function cloudRimHeight(radius, angle = 0) {
 }
 
 export function cloudFootprint(x, z) {
-  const dx = (x - HABITAT.x) / HABITAT.rx, dz = (z - HABITAT.z) / HABITAT.rz;
+  const dx = (z - HABITAT.z) / HABITAT.rx, dz = (HABITAT.x - x) / HABITAT.rz;
   return Math.hypot(dx, dz) / cloudRadius(Math.atan2(dz, dx));
 }
 
 export function cloudFloor(x, z, offset = 0) {
   const radius = cloudFootprint(x, z);
-  const angle = Math.atan2((z - HABITAT.z) / HABITAT.rz, (x - HABITAT.x) / HABITAT.rx);
-  return radius <= .91 ? cloudRimHeight(radius, angle) + offset : -Infinity;
+  const angle = Math.atan2((HABITAT.x - x) / HABITAT.rz, (z - HABITAT.z) / HABITAT.rx);
+  return radius <= .91 ? HABITAT_BASE + cloudRimHeight(radius, angle) + offset : -Infinity;
 }
 
 export function canReachMoon(player) {
-  return player.layer === "ground" && player.y >= 1.12 &&
+  return player.layer === "ground" && player.y >= HABITAT_BASE + 1.12 &&
     Math.hypot(player.x - MOON_STORAGE.x, player.z - MOON_STORAGE.z) < MOON_STORAGE.range;
 }

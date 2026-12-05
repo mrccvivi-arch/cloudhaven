@@ -2,8 +2,8 @@ import { DREAM_ENTRY, PETAL_DREAM, dreamHeight, dreamWalkable } from "./petal-dr
 import { WINTER, WINTER_ENTRY, WINTER_LIMIT, constrainWinterStep, winterHeight, winterWalkable } from "./winter-layout.js";
 import { COAST_HEADROOM, FOREST_BRIDGE, RAINBOW_WIDTH, SUMMER, SUMMER_ENTRY, TOWER_LANDING, canReturnFromTower, clampGalleryStep, clampShoreStep,
   onRainbow, onTowerGallery, rainbowHeight, restoreTowerPose, summerDeckCeiling, summerFloor, summerWalkable, towerFloor, towerGalleryCeiling, towerHeadCeiling } from "./summer-layout.js";
-import { HABITAT, cloudFloor, cloudFootprint } from "./cloud-house-layout.js";
-import { BRIDGE_RAMPS, GROUND_DECKS, HOME, PLATFORMS, SKY, WORLD_LIMIT, rampHeight, terrainHeight } from "./map.js";
+import { HABITAT, HABITAT_BASE, cloudFloor, cloudFootprint } from "./cloud-house-layout.js";
+import { BRIDGE_RAMPS, GROUND_DECKS, HOME, PLATFORMS, SKY, rampHeight, terrainHeight, withinWorld } from "./map.js";
 import { ENERGY_ALTAR, altarSurface } from "./energy-altar-layout.js";
 import { lookoutCloud, onLookoutCloud } from "./lookout-cloud.js";
 import { PLAYER_HEIGHT, PLAYER_RADIUS as radius, blockingSolid, constrainTowerWall, contactNormal } from "./collision.js";
@@ -67,7 +67,7 @@ function safePosition(pose, cloudOffset, facilities) {
   const ceiling = (pose.layer === "sky" || pose.layer === SUMMER) && Number.isFinite(pose.y) ? pose.y + .25 : Infinity;
   const cloudCeiling = Number.isFinite(pose.y) ? pose.y + .24 : Infinity;
   const y = floorAt(pose.layer, pose.x, pose.z, ceiling, cloudOffset, cloudCeiling, facilities).y;
-  const clear = (x, y, z) => Number.isFinite(y) &&
+  const clear = (x, y, z) => Number.isFinite(y) && withinWorld(pose.layer, x, z, radius) &&
     !blockingSolid(pose.layer, x, y, z, facilities?.solids) && !underCloud(pose.layer, x, y, z) &&
     (pose.layer !== SUMMER || summerWalkable({ x, y, z }, x, z, radius)) &&
     (pose.layer !== PETAL_DREAM || dreamWalkable(x, z));
@@ -76,7 +76,7 @@ function safePosition(pose, cloudOffset, facilities) {
     for (let angle = Math.PI; angle < 3 * Math.PI; angle += Math.PI / 8) {
       const x = pose.x + Math.cos(angle) * distance;
       const z = pose.z + Math.sin(angle) * distance;
-      if (Math.abs(x) > WORLD_LIMIT || Math.abs(z) > WORLD_LIMIT) continue;
+      if (!withinWorld(pose.layer, x, z, radius)) continue;
       const y = floorAt(pose.layer, x, z, ceiling + .5, cloudOffset, cloudCeiling, facilities).y;
       if (clear(x, y, z)) return { ...pose, x, y, z };
     }
@@ -134,7 +134,7 @@ export function jump(player) {
 }
 
 function underCloud(layer, x, y, z) {
-  return layer === "ground" && y < 1.10 && cloudFootprint(x, z) < .94;
+  return layer === "ground" && y < HABITAT_BASE + 1.10 && cloudFootprint(x, z) < .94;
 }
 
 function towerStepHeight(player, x, z) {
@@ -152,7 +152,7 @@ function movementSolid(player, x, z, facilities) {
 function canMove(player, x, z, cloudOffset, facilities) {
   if (player.layer === PETAL_DREAM) return dreamWalkable(x, z) && !movementSolid(player, x, z);
   if (player.layer === WINTER) return winterWalkable(player.x, player.z, x, z);
-  if (Math.abs(x) > WORLD_LIMIT || Math.abs(z) > WORLD_LIMIT) return false;
+  if (!withinWorld(player.layer, x, z, radius)) return false;
   const solid = movementSolid(player, x, z, facilities);
   if (solid) {
     // A pose already overlapping a tower surface can take a step out of it.

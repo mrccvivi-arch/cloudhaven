@@ -1,8 +1,8 @@
 import { SNOW_GATE, WINTER, WINTER_GATE, WINTER_TREE, winterCanopy } from "./winter-layout.js";
 import { FOREST_BRIDGE, SUMMER, SUMMER_MARKERS, TOWER, TOWER_LANDING, towerRadiusAt } from "./summer-layout.js";
 import { forestCreekCenter, forestCreekHalfWidth, insideSpringClearing, insideSpringWestRidge, springGroundHeight } from "./spring-layout.js";
-import { HABITAT_MARKER, MOON_STORAGE, canReachMoon } from "./cloud-house-layout.js";
-import { ENERGY_ALTAR } from "./energy-altar-layout.js";
+import { LEGACY_MOON_STORAGE, MOON_STORAGE, canReachMoon } from "./cloud-house-layout.js";
+import { RETREAT_DIARY, RETREAT_SEAM_X, RETREAT_TREES, retreatWalkable, retreatWorldHeight } from "./moon-retreat-layout.js";
 
 export const WORLD_LIMIT = 77;
 export const HOME = { x: -43, z: 35.5, layer: "ground" };
@@ -34,7 +34,8 @@ export const PLATFORMS = [
 const FORMER_LEDGE_CLEARINGS = [{ x: 4, z: 6 }, { x: 3, z: 1.6 }];
 
 export const PIANO = { id: "piano", layer: "ground", x: 9, z: 19, radius: 1.57, label: "月光演奏区 · 点击开始演奏", range: 3.5 };
-export const DAILY_WORLD = { id: "daily-world", layer: "ground", x: -39, z: 34.7, name: "人间手记", tapOnly: true, range: 3.4 };
+export const LEGACY_DAILY_WORLD = { x: -39, z: 34.7 };
+export const DAILY_WORLD = { id: "daily-world", layer: "ground", ...RETREAT_DIARY, name: "人间手记", tapOnly: true, range: 3.4 };
 
 export function canReadDailyWorld(player) {
   return player.layer === DAILY_WORLD.layer &&
@@ -51,7 +52,7 @@ export const cloudActivationPoint = Object.freeze({
 export const FOREST_CLEARINGS = [{ x: -5, z: 22 }, { x: 12.5, z: 8.5 },
   { x: 24.5, z: -13 }, { x: -3.5, z: -12 }];
 
-const TREE_CLEARINGS = [MOON_STORAGE, DAILY_WORLD, WINTER_GATE, ...FOREST_CLEARINGS];
+const TREE_CLEARINGS = [LEGACY_MOON_STORAGE, LEGACY_DAILY_WORLD, WINTER_GATE, ...FOREST_CLEARINGS];
 
 export const POIS = [
   PIANO,
@@ -61,8 +62,6 @@ export const POIS = [
 ];
 
 export const MAP_FACILITIES = [
-  { id: "home", name: "悬浮栖息云", icon: "🏠", layer: HOME.layer, position: HABITAT_MARKER },
-  { ...ENERGY_ALTAR, icon: "☾", iconOnly: true, position: ENERGY_ALTAR },
   { id: PIANO.id, name: "月光演奏区", icon: "♫", layer: PIANO.layer, position: PIANO },
   { id: "lookout", name: "天空观景台", icon: "✨", layer: "sky", position: cloudActivationPoint },
   { id: "summer-entry", name: "夏日秘境 · 彩虹桥", icon: "🌈", layer: "ground",
@@ -102,6 +101,17 @@ export function springTerrainVertex(x, z) {
 }
 
 export function terrainHeight(x, z) {
+  return x >= RETREAT_SEAM_X && retreatWalkable(x, z, 0)
+    ? retreatWorldHeight(x, z, forestHeight)
+    : forestHeight(x, z);
+}
+
+export function withinWorld(layer, x, z, margin = 0) {
+  return Math.max(Math.abs(x), Math.abs(z)) <= WORLD_LIMIT ||
+    (layer === "ground" && retreatWalkable(x, z, margin));
+}
+
+function forestHeight(x, z) {
   const { left, right, back, front } = SPRING_TERRAIN_PATCH;
   const fine = x >= left && x < right && z >= back && z < front;
   const step = fine ? 1 : 2;
@@ -161,12 +171,14 @@ for (let i = 0; i < 320; i++) {
   forestTrees.push({ x, z, size, style: i % 4, radius: .24 * size });
 }
 
-export const TREES = forestTrees.filter(({ x, z }) => !insideSpringClearing(x, z) && !insideSpringWestRidge(x, z)).map((tree) =>
+const originalForestTrees = forestTrees.filter(({ x, z }) => !insideSpringClearing(x, z) && !insideSpringWestRidge(x, z)).map((tree) =>
   Math.abs(tree.x + 70.7344) < .001 && Math.abs(tree.z - 37.1520) < .001
     ? { ...tree, x: -73.2, z: 27.6 }
     : Math.abs(tree.x + 58.1721) < .001 && Math.abs(tree.z - 45.8638) < .001
       ? { ...tree, x: -62.6, z: 52.8 }
       : tree);
+
+export const TREES = [...originalForestTrees, ...RETREAT_TREES];
 
 export const FOREST_DECOR = [];
 const decorRandom = seeded(778);
@@ -177,10 +189,12 @@ for (let i = 0; i < 105; i++) {
   FOREST_DECOR.push({ x, z, y: terrainHeight(x, z), kind: i % 4 === 0 ? "flower" : i % 3 === 0 ? "rock" : "mushroom" });
 }
 
-export const BORDER_ROCKS = [-1, 1].flatMap((edge) => Array.from({ length: 8 }, (_, i) => ({
+const originalBorderRocks = [-1, 1].flatMap((edge) => Array.from({ length: 8 }, (_, i) => ({
   x: edge * (83 + (i % 3) * 7), y: 0, z: i * 22 - 79, sx: 17, sy: 6 + i % 3 * 4, sz: 14,
   yaw: i, color: i % 2 ? 0x9caf9c : 0x96ada6,
 })));
+export const RETREAT_ENTRANCE_ROCK = originalBorderRocks.find(({ x, z }) => x === 83 && z === 53);
+export const BORDER_ROCKS = originalBorderRocks.filter(rock => rock !== RETREAT_ENTRANCE_ROCK);
 export const ROCK_SCALE = { x: .81, y: .44, z: .65 };
 export const SKY_TREES = PLATFORMS.filter(({ id }) => id === "arrival" || id === "overlook")
   .map(({ x, y, z, w }) => ({ x: x - w * .31, y, z, size: 1.1, style: 2 }));
@@ -192,7 +206,8 @@ export function railPositions({ x, y, z, w, d }) {
 export function regionFor(player) {
   if (player.layer === SUMMER || player.layer === WINTER) return player.layer;
   if (player.layer === "sky") return "sky";
-  return Math.hypot(player.x + 41, player.z - 29) < 25 ? "home" : "forest";
+  return (player.x >= RETREAT_SEAM_X && retreatWalkable(player.x, player.z, 0)) ||
+    Math.hypot(player.x + 41, player.z - 29) < 25 ? "home" : "forest";
 }
 
 export function availableSpot(player) {

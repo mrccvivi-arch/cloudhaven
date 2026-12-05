@@ -4,7 +4,7 @@ import { nightBlend } from "./day-night.js";
 import { createAltarLights } from "./energy-altar-lights.js";
 import { createObjectTutorial } from "./object-touch.js";
 import { moonlightMask } from "./moonlight.js";
-import { ALTAR_FLOOR, ALTAR_MOON_STYLE, ALTAR_PLINTH, ALTAR_SCULPTURE, ALTAR_STAIRS, ALTAR_STELE, ALTAR_YAW, ENERGY_ALTAR, altarEdge, altarTreadReach, nearAltar } from "./energy-altar-layout.js";
+import { ALTAR_BASE, ALTAR_FLOOR, ALTAR_MOON_STYLE, ALTAR_PLINTH, ALTAR_SCULPTURE, ALTAR_STAIRS, ALTAR_STELE, ALTAR_YAW, ENERGY_ALTAR, altarEdge, altarTreadReach, nearAltar } from "./energy-altar-layout.js";
 
 const entryLine = "这里以前住着一颗石头。";
 const memorialLine = "谢谢你曾经给我的光。";
@@ -359,7 +359,7 @@ function pedestalGlow() {
 export function createEnergyAltar(parent, moonStyle = ALTAR_MOON_STYLE) {
   const group = new THREE.Group();
   group.name = ENERGY_ALTAR.id;
-  group.position.set(ENERGY_ALTAR.x, 0, ENERGY_ALTAR.z);
+  group.position.set(ENERGY_ALTAR.x, ALTAR_BASE, ENERGY_ALTAR.z);
   group.rotation.y = ALTAR_YAW;
   parent.add(group);
 
