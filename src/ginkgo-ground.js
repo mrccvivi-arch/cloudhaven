@@ -112,6 +112,7 @@ export function createGinkgoGround(parent, leafGeometry, leafMaterial) {
   const broom = createGinkgoBroom(parent, heightAt);
   // Keep the majority of the original carpet fixed while this subset is recycled.
   let sweepTime = 0, sweepCooldown = 0;
+  const openPatch = (x, z) => Math.hypot(x + 3.9, z - 4.45) < .92;
   function setLeaf(mesh, i, leaf, progress = 0, lift = 0) {
     const orbit = progress * 2.3 + leaf.angle;
     const dx = leaf.x + lift * (Math.cos(orbit) - Math.cos(leaf.angle)) * .75;
@@ -137,7 +138,7 @@ export function createGinkgoGround(parent, leafGeometry, leafMaterial) {
       setLeaf(mesh, i, leaf);
       mesh.setColorAt(i, color.setHex(LITTER_COLORS[Math.floor(random() * LITTER_COLORS.length)]));
       if (mesh === lifted) listening.push(leaf);
-      else if (i % 2 === 0 && radius > 3.7 && radius < 6.5) {
+      else if (radius > 3.7 && radius < 6.5 && (i % 2 === 0 || openPatch(leaf.x, leaf.z))) {
         sweepable.push({ ...leaf, i, homeX: leaf.x, homeZ: leaf.z, returnAt: Infinity });
       }
     }
@@ -145,7 +146,7 @@ export function createGinkgoGround(parent, leafGeometry, leafMaterial) {
 
   function sweep(px, pz, vx, vz) {
     const speed = Math.hypot(vx, vz);
-    if (sweepCooldown > 0 || moving.length >= 9 || speed < .009) return;
+    if (sweepCooldown > 0 || moving.length >= 9 || speed < .54) return;
     const piles = [[-5.9, 3.55], [-2.7, 5.55], [.75, 5.28]];
     let nearest, distance = .60;
     for (const leaf of sweepable) {
@@ -157,17 +158,19 @@ export function createGinkgoGround(parent, leafGeometry, leafMaterial) {
       Math.hypot(a[0] - px, a[1] - pz) < Math.hypot(b[0] - px, b[1] - pz) ? a : b);
     const dx = vx / speed, dz = vz / speed;
     const towardPile = (pileX - nearest.x) * dx + (pileZ - nearest.z) * dz > 0;
-    const pushX = nearest.x + dx * .54, pushZ = nearest.z + dz * .54;
+    const clearing = openPatch(nearest.homeX, nearest.homeZ);
+    const distanceToPush = clearing ? .83 : .54;
+    const pushX = nearest.x + dx * distanceToPush, pushZ = nearest.z + dz * distanceToPush;
     const targetX = THREE.MathUtils.lerp(pushX, pileX, towardPile ? .30 : 0);
     const targetZ = THREE.MathUtils.lerp(pushZ, pileZ, towardPile ? .30 : 0);
     if (Math.hypot(targetX, targetZ) < 3.85 || Math.hypot(targetX, targetZ) > 7.15) return;
-    moveLeaf(nearest, targetX, targetZ, .52, nearest.i % 3 ? .12 : .03);
+    moveLeaf(nearest, targetX, targetZ, .58, nearest.i % 3 ? .17 : .035);
     nearest.returnAt = sweepTime + 22 + nearest.i % 13;
     sweepCooldown = .12;
   }
 
-  function moveLeaf(leaf, x, z, duration, bounce) {
-    leaf.motion = { x, z, fromX: leaf.x, fromZ: leaf.z, time: 0, duration, bounce };
+  function moveLeaf(leaf, x, z, duration, bounce, settling = false) {
+    leaf.motion = { x, z, fromX: leaf.x, fromZ: leaf.z, time: 0, duration, bounce, settling };
     moving.push(leaf);
   }
 
@@ -180,7 +183,7 @@ export function createGinkgoGround(parent, leafGeometry, leafMaterial) {
       if (moving.length >= 9) break;
       if (!leaf.motion && sweepTime >= leaf.returnAt) {
         leaf.returnAt = Infinity;
-        moveLeaf(leaf, leaf.homeX, leaf.homeZ, 2.6, .015);
+        moveLeaf(leaf, leaf.homeX, leaf.homeZ, 2.6, .26, true);
       }
     }
     if (!moving.length) return;
@@ -191,7 +194,8 @@ export function createGinkgoGround(parent, leafGeometry, leafMaterial) {
       const slide = 1 - (1 - t) ** 3;
       leaf.x = THREE.MathUtils.lerp(motion.fromX, motion.x, slide);
       leaf.z = THREE.MathUtils.lerp(motion.fromZ, motion.z, slide);
-      setLeaf(litter, leaf.i, leaf, t, Math.sin(Math.PI * t) * motion.bounce);
+      const lift = motion.settling ? Math.sin(Math.PI * t) * (1 - t) : Math.sin(Math.PI * t);
+      setLeaf(litter, leaf.i, leaf, t, lift * motion.bounce);
       if (t === 1) {
         leaf.motion = undefined;
         moving.splice(i, 1);

@@ -110,7 +110,29 @@ function spawnSlots() {
       slots.push(Object.freeze({ key: `${id}:${count++}`, id, x, z, y: terrainHeight(x, z), yaw: random() * Math.PI * 2 }));
     }
   }
-  return Object.freeze(slots);
+  // Relocate the gold slots after generation so the seeded positions of other materials stay stable.
+  const wind = seeded(77035);
+  const distance = (point) => Math.hypot(point.x - GOLDEN_GINKGO.x, point.z - GOLDEN_GINKGO.z);
+  const nearby = (point) => distance(point) > 7.5 && distance(point) < 25;
+  const forestTrees = TREES.filter(nearby);
+  const rocks = FOREST_DECOR.filter((point) => point.kind === "rock" && nearby(point));
+  const occupied = slots.filter(({ id }) => id !== "golden_leaf");
+  return Object.freeze(slots.map((slot, index) => {
+    if (slot.id !== "golden_leaf") return slot;
+    const anchors = [forestTrees, rocks, [GOLDEN_GINKGO]][index % 3];
+    for (let attempt = 0; attempt < 1000; attempt++) {
+      const angle = wind() * Math.PI * 2;
+      const inClearing = attempt > 75 || anchors.length === 1 || !anchors.length;
+      const anchor = inClearing ? GOLDEN_GINKGO : anchors[Math.floor(wind() * anchors.length)];
+      const radius = inClearing ? 8 + wind() * 15 : 1.2 + wind() * 2.25;
+      const x = anchor.x + Math.cos(angle) * radius, z = anchor.z + Math.sin(angle) * radius;
+      if (!nearby({ x, z }) || !grassAt(x, z) || occupied.some((other) => near(x, z, other, 2))) continue;
+      const relocated = Object.freeze({ ...slot, x, z, y: terrainHeight(x, z) });
+      occupied.push(relocated);
+      return relocated;
+    }
+    throw new Error(`No forest location for ${slot.key}`);
+  }));
 }
 
 export const MATERIAL_SLOTS = spawnSlots();

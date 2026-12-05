@@ -20,7 +20,10 @@ test("forest has the configured caps and slots clear the ground colliders, creek
     assert.equal(blockingSolid("ground", slot.x, slot.y, slot.z), undefined);
     assert.ok(Math.abs(slot.z - creekZ(slot.x)) > 6);
     if (slot.id === "branch") assert.ok(TREES.some((tree) => nearest(slot, tree) < 3.4));
-    if (slot.id === "golden_leaf") assert.ok(nearest(slot, GOLDEN_GINKGO) <= GOLDEN_GINKGO.canopyRadius);
+    if (slot.id === "golden_leaf") {
+      assert.ok(nearest(slot, GOLDEN_GINKGO) > GOLDEN_GINKGO.canopyRadius + 1);
+      assert.ok(nearest(slot, GOLDEN_GINKGO) < 25);
+    }
   }
 });
 

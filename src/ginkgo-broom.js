@@ -66,8 +66,8 @@ export function createGinkgoBroom(parent, heightAt) {
     broom.position.set(px, heightAt(px, pz) + .042 + .036 * Math.abs(stroke), pz);
     broom.rotation.set(.17 + .10 * Math.cos(phase) * envelope, yaw, -.23 * stroke, "YXZ");
     wood.emissiveIntensity = rope.emissiveIntensity = night * .045;
-    straw.emissiveIntensity = night * .075;
-    if (previousX !== undefined && envelope > .2) sweep(px, pz, px - previousX, pz - previousZ);
+    straw.emissiveIntensity = night * (.075 + envelope * Math.abs(Math.cos(phase)) * .11);
+    if (previousX !== undefined && dt > 0 && envelope > .2) sweep(px, pz, (px - previousX) / dt, (pz - previousZ) / dt);
     previousX = px;
     previousZ = pz;
   };
