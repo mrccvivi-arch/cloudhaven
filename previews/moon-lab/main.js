@@ -65,21 +65,24 @@ async function start() {
   const materialModes = { puff: 'soft', v2: 'soft' };
   function setLight(mode) {
     const materialMode = materialModes[kind];
+    const moonlight = kind === 'v2' && materialMode === 'moonlight';
+    const nocturnal = mode === 'night' || mode === 'stars';
     const calibrated = kind === 'v2' && mode === 'neutral';
     renderer.toneMapping = kind === 'v2' ? THREE.NeutralToneMapping : THREE.NoToneMapping;
     const legacy = kind === 'human' ? humanSetups : materialMode === 'soft' ? softSetups : setups;
     const setup = (kind === 'v2' ? v2Setups[mode] : legacy[mode]) ?? v2Setups[mode];
     document.documentElement.dataset.light = mode;
-    fill.color.setHex(setup.sky);
-    fill.groundColor.setHex(setup.ground);
-    fill.intensity = setup.fill;
+    fill.color.setHex(moonlight ? 0xfffdf9 : setup.sky);
+    fill.groundColor.setHex(moonlight ? (nocturnal ? 0xe9e7f5 : 0xf1eef4) : setup.ground);
+    fill.intensity = moonlight ? 1.48 : setup.fill;
     key.position.set(-4, 4, kind === 'v2' ? 5 : -3);
-    key.color.setHex(setup.keyColor);
-    key.intensity = setup.key;
-    side.intensity = calibrated ? 0.62 : 0;
-    rim.position.set(3, 2, calibrated ? -4 : 2);
-    rim.color.setHex(kind !== 'puff' ? 0xffffff : materialMode === 'soft' ? 0xf4f6ff : 0xc5bbff);
-    rim.intensity = setup.rim;
+    key.color.setHex(moonlight ? (mode === 'day' ? 0xfff4e3 : 0xfffaf6) : setup.keyColor);
+    key.intensity = moonlight ? (nocturnal ? 0.92 : 1.06) : setup.key;
+    side.position.set(5, 2, moonlight ? 4 : 1);
+    side.intensity = moonlight ? 0.68 : calibrated ? 0.62 : 0;
+    rim.position.set(3, 2, moonlight || calibrated ? -4 : 2);
+    rim.color.setHex(moonlight ? 0xf5f7ff : kind !== 'puff' ? 0xffffff : materialMode === 'soft' ? 0xf4f6ff : 0xc5bbff);
+    rim.intensity = moonlight ? (nocturnal ? 1.04 : 0.90) : setup.rim;
     lighting.forEach(button => button.setAttribute('aria-pressed', button.dataset.light === mode));
   }
   for (const button of lighting) {
@@ -196,7 +199,10 @@ async function start() {
   function applyMaterial() {
     const mode = materialModes[kind];
     for (const part of current.rig) part.mesh.material = part[mode];
-    materialButtons.forEach(button => button.setAttribute('aria-pressed', button.dataset.material === mode));
+    materialButtons.forEach(button => {
+      if (button.dataset.material === 'moonlight') button.hidden = kind !== 'v2';
+      button.setAttribute('aria-pressed', button.dataset.material === mode);
+    });
     setLight(document.documentElement.dataset.light);
   }
   for (const button of modelButtons) {

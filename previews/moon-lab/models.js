@@ -49,7 +49,26 @@ export async function loadModel(kind, onProgress) {
           ),
         );
       };
-      rig.push({ mesh, original, soft });
+      const moonlight = soft.clone();
+      moonlight.metalness *= 0.35;
+      moonlight.normalScale.multiplyScalar(0.76);
+      moonlight.onBeforeCompile = shader => {
+        soft.onBeforeCompile(shader);
+        // Wrap diffuse light slightly past the terminator. Keep highlights
+        // directional and broad; this changes no color samples or render passes.
+        shader.fragmentShader = shader.fragmentShader.replace(
+          '#include <lights_physical_pars_fragment>',
+          ShaderChunk.lights_physical_pars_fragment
+            .replace('directSpecular += irradiance * BRDF_GGX', 'directSpecular += 0.70 * irradiance * BRDF_GGX')
+            .replace(
+              'directDiffuse += irradiance * BRDF_Lambert',
+              `directDiffuse += mix(dotNL,
+                saturate((dot(geometryNormal, directLight.direction) + 0.30) / 1.30), 0.66)
+                * directLight.color * BRDF_Lambert`,
+            ),
+        );
+      };
+      rig.push({ mesh, original, soft, moonlight });
       return;
     }
     if (kind !== 'puff') return;
