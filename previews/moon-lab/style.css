@@ -88,3 +88,5 @@ dd { margin: 0; font-size: 0.95rem; font-variant-numeric: tabular-nums; }
   .panel { padding: 11px; }
   .heading, .panel { gap: 10px; }
 }
+
+.materials { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }

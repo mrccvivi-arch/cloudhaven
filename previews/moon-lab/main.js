@@ -1,9 +1,11 @@
+import { addLocalMotion, localMotion } from './local-motion.js';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
 const view = document.querySelector('#view');
 const status = document.querySelector('#status');
+const materialButtons = document.querySelectorAll('[data-material]');
 const lighting = document.querySelectorAll('[data-light]');
 const actions = document.querySelectorAll('[data-action]');
 const glow = document.querySelector('#glow');
@@ -35,22 +37,27 @@ async function start() {
   key.position.set(-4, 4, -3);
   const rim = new THREE.DirectionalLight();
   rim.position.set(3, 2, 2);
-  const touchLight = new THREE.PointLight('#ffdbf0', 0, 4, 2);
+  const touchLight = new THREE.PointLight('#fff0df', 0, 2, 2);
   scene.add(fill, key, rim, touchLight);
 
   const setups = {
     day: { sky: 0xffffff, ground: 0xd6c4e7, fill: 1.25, keyColor: 0xfff5ef, key: 1.4, rim: 0.55 },
     night: { sky: 0xaebdff, ground: 0x957cae, fill: 0.8, keyColor: 0xc4d4ff, key: 1.1, rim: 1.1 },
   };
+  const softSetups = {
+    day: { sky: 0xfffbf2, ground: 0xeee7df, fill: 2.45, keyColor: 0xffefd8, key: 0.38, rim: 0.14 },
+    night: { sky: 0xf2f5ff, ground: 0xe2e0e3, fill: 2.05, keyColor: 0xf0f5ff, key: 0.26, rim: 0.24 },
+  };
+  let materialMode = 'soft';
   function setLight(mode) {
-    const setup = setups[mode];
+    const setup = (materialMode === 'soft' ? softSetups : setups)[mode];
     document.documentElement.dataset.light = mode;
     fill.color.setHex(setup.sky);
     fill.groundColor.setHex(setup.ground);
     fill.intensity = setup.fill;
     key.color.setHex(setup.keyColor);
     key.intensity = setup.key;
-    rim.color.setHex(0xc5bbff);
+    rim.color.setHex(materialMode === 'soft' ? 0xf4f6ff : 0xc5bbff);
     rim.intensity = setup.rim;
     lighting.forEach(button => button.setAttribute('aria-pressed', button.dataset.light === mode));
   }
@@ -99,6 +106,28 @@ async function start() {
   model.position.set(-center.x, -bounds.min.y, -center.z).multiplyScalar(normalization);
   body.add(model);
   scene.add(body);
+  body.updateMatrixWorld(true);
+  const rig = [];
+  model.traverse(mesh => {
+    if (!mesh.isMesh) return;
+    const original = mesh.material;
+    const soft = original.clone();
+    soft.metalness = 0;
+    soft.roughness = 1;
+    soft.roughnessMap = null;
+    soft.normalScale.multiplyScalar(0.45);
+    soft.color.multiply(new THREE.Color(1.19, 1.32, 1.28));
+    mesh.material = soft;
+    rig.push({ mesh, original, soft, weights: addLocalMotion(mesh) });
+  });
+  for (const button of materialButtons) {
+    button.addEventListener('click', () => {
+      materialMode = button.dataset.material;
+      for (const part of rig) part.mesh.material = part[materialMode];
+      materialButtons.forEach(item => item.setAttribute('aria-pressed', item === button));
+      setLight(document.documentElement.dataset.light);
+    });
+  }
 
   function resize() {
     const { clientWidth: width, clientHeight: height } = view;
@@ -114,7 +143,7 @@ async function start() {
   controls.update();
 
   let action = 'idle';
-  let actionStart = 0;
+  let actionStart = performance.now();
   let glowStart = -Infinity;
   for (const button of actions) {
     button.disabled = false;
@@ -178,7 +207,7 @@ async function start() {
     let stretch = 0;
     let lift = 0;
     let tilt = 0;
-    if (action === 'breath') {
+    if (action === 'breath' || action === 'rest') {
       stretch = 0.023 * (1 - Math.cos(t * Math.PI / 1.5)) / 2;
     } else if (action === 'hop') {
       const phase = t % 1.25;
@@ -197,9 +226,11 @@ async function start() {
     body.position.y = lift;
     body.rotation.z = tilt;
     shadow.material.opacity = 0.65 - lift;
+    for (const part of rig) localMotion(part.weights, action, t);
     const elapsedGlow = Math.max(0, (now - glowStart) / 1000);
-    const glowPhase = Math.min(elapsedGlow / 1.1, 1);
-    touchLight.intensity = 2.7 * Math.sin(Math.PI * glowPhase) ** 1.5;
+    const glowPhase = Math.min(elapsedGlow / 2.8, 1);
+    touchLight.distance = 0.85 + 1.2 * glowPhase;
+    touchLight.intensity = 0.29 * Math.sin(Math.PI * glowPhase) ** 2;
 
     controls.update();
     renderer.render(scene, camera);
