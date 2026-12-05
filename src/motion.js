@@ -1,7 +1,7 @@
 import { DREAM_ENTRY, PETAL_DREAM, dreamHeight, dreamWalkable } from "./petal-dream-layout.js";
 import { WINTER, WINTER_ENTRY, WINTER_LIMIT, constrainWinterStep, winterHeight, winterWalkable } from "./winter-layout.js";
-import { COAST_HEADROOM, FOREST_BRIDGE, RAINBOW_WIDTH, SUMMER, SUMMER_ENTRY, TOWER_LANDING, canReturnFromTower, clampGalleryStep, clampShoreStep,
-  onRainbow, onTowerGallery, rainbowHeight, restoreTowerPose, summerDeckCeiling, summerFloor, summerWalkable, towerFloor, towerGalleryCeiling, towerHeadCeiling } from "./summer-layout.js";
+import { COAST_HEADROOM, FOREST_BRIDGE, RAINBOW_WIDTH, SUMMER, SUMMER_ENTRY, TOWER, TOWER_LANDING, LANTERN_BASE_RADIUS, canReturnFromTower, clampGalleryStep, clampShoreStep,
+  onRainbow, onTowerGallery, rainbowHeight, restoreTowerPose, summerDeckCeiling, summerFloor, summerWalkable, towerAngle, towerApproachRadius, towerFloor, towerGalleryCeiling, towerHeadCeiling, towerPoint } from "./summer-layout.js";
 import { retreatEffects } from "./moon-retreat-effects.js";
 import { HABITAT, HABITAT_BASE, cloudFloor, cloudFootprint } from "./cloud-house-layout.js";
 import { BRIDGE_RAMPS, GROUND_DECKS, HOME, PLATFORMS, SKY, rampHeight, terrainHeight, withinWorld } from "./map.js";
@@ -263,6 +263,27 @@ export function movePlayer(player, dx, dz, dt, practiceArea, cloudOffset = 0, fa
   return { checkpoint, fell };
 }
 
+function clearTowerApproach(player, x, z) {
+  if (!player.grounded || player.y >= TOWER_LANDING || player.y < TOWER_LANDING - 2.75 ||
+      !canReturnFromTower(player)) return undefined;
+  const next = towerStepHeight(player, x, z);
+  const angle = towerAngle(x, z);
+  const distance = Math.hypot(x - TOWER.x, z - TOWER.z);
+  const limit = towerApproachRadius(next) + radius + .015;
+  const currentAngle = towerAngle(player.x, player.z);
+  const currentRadius = Math.hypot(player.x - TOWER.x, player.z - TOWER.z);
+  if (distance >= limit) return undefined;
+  const stride = Math.hypot(x - player.x, z - player.z);
+  const easedRadius = Math.min(limit, currentRadius + stride * 1.14);
+  if (easedRadius + .01 < limit && next + PLAYER_HEIGHT >= TOWER_LANDING &&
+      easedRadius < LANTERN_BASE_RADIUS + radius + .015) {
+    // A saved pose can start inside the new rail line. Let it walk outward
+    // on its existing tread until there is space to take the next step.
+    return towerPoint(Math.max(distance, easedRadius), currentAngle);
+  }
+  return towerPoint(Math.max(distance, easedRadius), angle);
+}
+
 function moveStep(player, dx, dz, dt, practiceArea, cloudOffset, facilities) {
   if (practiceArea) {
     const { x, z, halfWidth } = practiceArea;
@@ -275,7 +296,7 @@ function moveStep(player, dx, dz, dt, practiceArea, cloudOffset, facilities) {
       ? Math.min(TOWER_LANDING - .0001, Math.max(y, towerStepHeight(player, x + dx, z + dz))) : y;
     const bounded = layer === WINTER ? constrainWinterStep(x, z, dx, dz) : onTowerGallery(player)
       ? clampGalleryStep(player, x + dx, z + dz, radius)
-      : constrainTowerWall(player, x + dx, wallHeight, z + dz) ?? clampShoreStep(player, x + dx, z + dz, radius);
+      : clearTowerApproach(player, x + dx, z + dz) ?? constrainTowerWall(player, x + dx, wallHeight, z + dz) ?? clampShoreStep(player, x + dx, z + dz, radius);
     if (bounded) {
       dx = bounded.x - x;
       dz = bounded.z - z;

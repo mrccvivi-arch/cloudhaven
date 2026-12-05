@@ -334,6 +334,12 @@ export function towerRise(angle) {
   return TOWER_LANDING - (TOWER_TURNS - start) * (1 - eased) * TOWER.rise / TOWER_TURNS;
 }
 
+// The inner rail bends outward before the final flight passes the lantern base.
+export function towerApproachRadius(y) {
+  const blend = smooth((y - (TOWER_LANDING - 2.65)) / 1.53);
+  return TOWER_INNER_GUARD_RADIUS + (LANTERN_BASE_RADIUS + .035 - TOWER_INNER_GUARD_RADIUS) * blend;
+}
+
 export function towerAngle(x, z) {
   return (Math.atan2(x - TOWER.x, z - TOWER.z) + TAU) % TAU;
 }
@@ -478,7 +484,7 @@ export function restoreTowerPose(pose, playerRadius, height) {
   const newFloor = towerRise(angle);
   if (angle < 0 || angle > TOWER_TURNS ||
       (!nearLanding && Math.min(Math.abs(newFloor - y), Math.abs(oldFloor - y)) > .12)) return pose;
-  const inner = (newFloor + height > TOWER_LANDING ? LANTERN_BASE_RADIUS : TOWER_INNER_GUARD_RADIUS) + margin;
+  const inner = towerApproachRadius(newFloor) + margin;
   const safeRadius = Math.max(inner, Math.min(towerInteriorLimit(newFloor, a, margin, height), radius));
   return { ...pose, ...towerPoint(safeRadius, a), y: newFloor };
 }

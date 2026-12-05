@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { part } from "./models.js";
 import { beam, surface } from "./summer-geometry.js";
 import { GALLERY_HATCH_END, GALLERY_HATCH_RADIUS, GALLERY_HATCH_START, LANTERN_BASE_RADIUS, TOWER, TOWER_CAP_RADIUS,
-  TOWER_DOOR_HALF_ANGLE, TOWER_EXIT_TURN, TOWER_FLARE_BASE, TOWER_LANDING, TOWER_TURNS, TOWER_WALL_THICKNESS,
+  TOWER_DOOR_HALF_ANGLE, TOWER_EXIT_TURN, TOWER_FLARE_BASE, TOWER_LANDING, TOWER_TURNS, TOWER_WALL_THICKNESS, towerApproachRadius,
   towerDoorTop, towerPoint, towerRadiusAt, towerRise, towerShaftRadius } from "./summer-layout.js";
 
 const TAU = Math.PI * 2;
@@ -172,7 +172,7 @@ export function createLighthouse(parent) {
   const plankLight = new THREE.Color(0xffffff), plankDark = new THREE.Color(0xd8c9b7);
   const walk = (t, u, lowered = 0) => {
     const angle = t * TOWER_TURNS, y = towerRise(angle);
-    return at(THREE.MathUtils.lerp(TOWER.inner, towerShaftRadius(y, angle % TAU), u), angle, y - lowered);
+    return at(THREE.MathUtils.lerp(towerApproachRadius(y) - .04, towerShaftRadius(y, angle % TAU), u), angle, y - lowered);
   };
   const rampEnd = TOWER_EXIT_TURN / TOWER_TURNS;
   const treads = 100;

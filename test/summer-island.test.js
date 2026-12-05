@@ -277,9 +277,9 @@ test("approaching the lantern from the inner edge never wedges Moon in the base"
     movePlayer(player, .045 * z / r, -.045 * x / r, dt);
     assert.equal(blockingSolid(SUMMER, player.x, player.y, player.z), undefined);
   }
-  assert.ok(player.grounded && player.y < TOWER_LANDING - PLAYER_HEIGHT);
+  assert.ok(player.grounded && player.y > y, "continuous uphill input should clear the lantern approach");
   const approach = 4 * Math.PI + towerAngle(player.x, player.z);
-  const outside = towerPoint(3.55, approach);
+  const outside = towerPoint(Math.max(3.55, Math.hypot(player.x - TOWER.x, player.z - TOWER.z)), approach);
   walkTo(player, outside.x, outside.z);
   for (let step = approach; step <= TOWER_TURNS + .07; step += .02) {
     const target = towerPoint(3.55, step);
@@ -291,6 +291,29 @@ test("approaching the lantern from the inner edge never wedges Moon in the base"
   const recovered = spawnPlayer({ layer: SUMMER, ...towerPoint(2.85, wedgedAngle), y: towerRise(wedgedAngle) });
   assert.ok(recovered.grounded && Math.abs(recovered.y - towerRise(wedgedAngle)) < .25);
   assert.equal(blockingSolid(SUMMER, recovered.x, recovered.y, recovered.z), undefined);
+});
+
+test("steady uphill input clears the inner landing from a saved or already wedged pose", () => {
+  for (const radius of [2.65, 3.15, 3.55, 4.35]) {
+    const angle = 14.94;
+    const pose = { layer: SUMMER, ...towerPoint(radius, angle), y: towerRise(angle) };
+    for (const player of [spawnPlayer(pose), { ...pose, grounded: true, vy: 0 }]) {
+      for (let i = 0; i < 180 && player.y < TOWER_LANDING; i++) {
+        const heading = towerAngle(player.x, player.z);
+        const { x, y, z } = player;
+        const priorSolid = blockingSolid(SUMMER, x, y, z);
+        movePlayer(player, .06 * Math.cos(heading), -.06 * Math.sin(heading), dt);
+        assert.ok(player.grounded);
+        assert.ok(Math.hypot(player.x - x, player.z - z) < .13, "the turn must remain continuous");
+        const solid = blockingSolid(SUMMER, player.x, player.y, player.z);
+        if (solid) {
+          assert.equal(priorSolid?.kind, "lantern-room");
+          assert.ok(Math.hypot(player.x - TOWER.x, player.z - TOWER.z) > Math.hypot(x - TOWER.x, z - TOWER.z));
+        }
+      }
+      assert.equal(player.y, TOWER_LANDING);
+    }
+  }
 });
 
 test("the camera stays inside the shaft when Moon walks beside the tapered wall", () => {
