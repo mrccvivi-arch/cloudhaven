@@ -18,7 +18,7 @@ export function createTowerView() {
       const [gx, gz] = summerMiracleGalaxy;
       const { scale, depth } = summerFireworkPlacement;
       yaw = Math.atan2((mx + gx) * scale * .5 - player.x, (mz + gz) * scale * .5 + depth - player.z);
-      elevation = .095;
+      elevation = .145;
       active = true;
     },
     stop(immediate = false) {
@@ -35,13 +35,13 @@ export function createTowerView() {
       if (!progress) return;
       const blend = THREE.MathUtils.smoothstep(progress, 0, 1);
       const dx = Math.sin(yaw), dz = Math.cos(yaw);
-      eye.set(anchor.x - dx * 21, anchor.y + 8.3, anchor.z - dz * 21);
+      eye.set(anchor.x - dx * 24, anchor.y + 8.3, anchor.z - dz * 24);
       aim.set(eye.x + dx * 65, eye.y + Math.tan(elevation) * 65, eye.z + dz * 65);
       target.position.copy(eye);
       target.lookAt(aim);
       camera.position.lerp(eye, blend);
       camera.quaternion.slerp(target.quaternion, blend);
-      const fov = THREE.MathUtils.clamp(66 / Math.sqrt(camera.aspect), 62, 97);
+      const fov = THREE.MathUtils.clamp(70 / Math.sqrt(camera.aspect), 70, 97);
       camera.fov = THREE.MathUtils.lerp(camera.fov, fov, blend);
       camera.updateProjectionMatrix();
     },
