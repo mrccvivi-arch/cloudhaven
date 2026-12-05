@@ -1,0 +1,219 @@
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+const view = document.querySelector('#view');
+const status = document.querySelector('#status');
+const lighting = document.querySelectorAll('[data-light]');
+const actions = document.querySelectorAll('[data-action]');
+const glow = document.querySelector('#glow');
+const fps = document.querySelector('#fps');
+
+async function start() {
+  let renderer;
+  try {
+    renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
+  } catch (error) {
+    console.error(error);
+    status.textContent = '当前浏览器无法启动 WebGL 2。';
+    return;
+  }
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+  view.append(renderer.domElement);
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(36, 1, 0.05, 30);
+  const controls = new OrbitControls(camera, renderer.domElement);
+  controls.target.set(0, 0.56, 0);
+  controls.enableDamping = true;
+  controls.enablePan = false;
+  controls.minDistance = 1.1;
+  controls.maxDistance = 6;
+  controls.maxPolarAngle = Math.PI * 0.67;
+
+  const fill = new THREE.HemisphereLight();
+  const key = new THREE.DirectionalLight();
+  key.position.set(-4, 4, -3);
+  const rim = new THREE.DirectionalLight();
+  rim.position.set(3, 2, 2);
+  const touchLight = new THREE.PointLight('#ffdbf0', 0, 4, 2);
+  scene.add(fill, key, rim, touchLight);
+
+  const setups = {
+    day: { sky: 0xffffff, ground: 0xd6c4e7, fill: 1.25, keyColor: 0xfff5ef, key: 1.4, rim: 0.55 },
+    night: { sky: 0xaebdff, ground: 0x957cae, fill: 0.8, keyColor: 0xc4d4ff, key: 1.1, rim: 1.1 },
+  };
+  function setLight(mode) {
+    const setup = setups[mode];
+    document.documentElement.dataset.light = mode;
+    fill.color.setHex(setup.sky);
+    fill.groundColor.setHex(setup.ground);
+    fill.intensity = setup.fill;
+    key.color.setHex(setup.keyColor);
+    key.intensity = setup.key;
+    rim.color.setHex(0xc5bbff);
+    rim.intensity = setup.rim;
+    lighting.forEach(button => button.setAttribute('aria-pressed', button.dataset.light === mode));
+  }
+  for (const button of lighting) {
+    button.addEventListener('click', () => setLight(button.dataset.light));
+  }
+  setLight('day');
+
+  const shadowCanvas = document.createElement('canvas');
+  shadowCanvas.width = shadowCanvas.height = 128;
+  const context = shadowCanvas.getContext('2d');
+  const gradient = context.createRadialGradient(64, 64, 6, 64, 64, 64);
+  gradient.addColorStop(0, 'rgba(57, 38, 76, 0.52)');
+  gradient.addColorStop(1, 'rgba(57, 38, 76, 0)');
+  context.fillStyle = gradient;
+  context.fillRect(0, 0, 128, 128);
+  const shadow = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 1.25), new THREE.MeshBasicMaterial({
+    map: new THREE.CanvasTexture(shadowCanvas),
+    transparent: true,
+    depthWrite: false,
+    opacity: 0.65,
+  }));
+  shadow.rotation.x = -Math.PI / 2;
+  shadow.position.y = -0.003;
+  scene.add(shadow);
+
+  const response = await fetch(`${import.meta.env.BASE_URL}assets/moon-lab/mooncurl-puff.glb`);
+  if (!response.ok) throw new Error(`GLB HTTP ${response.status}`);
+  const bytes = await response.arrayBuffer();
+  const { scene: model } = await new GLTFLoader().parseAsync(bytes, '');
+  let triangles = 0;
+  model.traverse(object => {
+    if (object.isMesh) {
+      const { index, attributes } = object.geometry;
+      triangles += (index?.count ?? attributes.position.count) / 3;
+    }
+  });
+  document.querySelector('#faces').textContent = triangles.toLocaleString('zh-CN');
+  document.querySelector('#size').textContent = `${(bytes.byteLength / 1048576).toFixed(2)} MiB`;
+
+  const bounds = new THREE.Box3().setFromObject(model);
+  const center = bounds.getCenter(new THREE.Vector3());
+  const normalization = 1 / (bounds.max.y - bounds.min.y);
+  const body = new THREE.Group();
+  model.scale.multiplyScalar(normalization);
+  model.position.set(-center.x, -bounds.min.y, -center.z).multiplyScalar(normalization);
+  body.add(model);
+  scene.add(body);
+
+  function resize() {
+    const { clientWidth: width, clientHeight: height } = view;
+    if (width === 0 || height === 0) return;
+    camera.aspect = width / height;
+    camera.updateProjectionMatrix();
+    renderer.setSize(width, height, false);
+  }
+  new ResizeObserver(resize).observe(view);
+  resize();
+  camera.position.set(-2.65, 0.8, 0).sub(controls.target)
+    .multiplyScalar(Math.max(1, 0.8 / camera.aspect)).add(controls.target);
+  controls.update();
+
+  let action = 'idle';
+  let actionStart = 0;
+  let glowStart = -Infinity;
+  for (const button of actions) {
+    button.disabled = false;
+    button.addEventListener('click', () => {
+      action = button.dataset.action;
+      actionStart = performance.now();
+      actions.forEach(item => item.setAttribute('aria-pressed', item === button));
+    });
+  }
+
+  const raycaster = new THREE.Raycaster();
+  const pointer = new THREE.Vector2();
+  function triggerGlow(point, direction) {
+    touchLight.position.copy(point).addScaledVector(direction, 0.45);
+    glowStart = performance.now();
+  }
+  glow.disabled = false;
+  glow.addEventListener('click', () => {
+    const center = new THREE.Vector3(0, body.position.y + 0.58, 0);
+    const direction = camera.position.clone().sub(center).normalize();
+    triggerGlow(center, direction.multiplyScalar(2));
+  });
+
+  const canvas = renderer.domElement;
+  const activePointers = new Set();
+  let tap;
+  canvas.addEventListener('pointerdown', event => {
+    activePointers.add(event.pointerId);
+    tap = activePointers.size === 1 && event.button === 0
+      ? { id: event.pointerId, x: event.clientX, y: event.clientY }
+      : null;
+  });
+  canvas.addEventListener('pointermove', event => {
+    if (tap?.id === event.pointerId && Math.hypot(event.clientX - tap.x, event.clientY - tap.y) > 8) tap = null;
+  });
+  canvas.addEventListener('pointerup', event => {
+    activePointers.delete(event.pointerId);
+    if (tap?.id !== event.pointerId) return;
+    tap = null;
+    const rect = canvas.getBoundingClientRect();
+    pointer.set(2 * (event.clientX - rect.left) / rect.width - 1, 1 - 2 * (event.clientY - rect.top) / rect.height);
+    raycaster.setFromCamera(pointer, camera);
+    const hit = raycaster.intersectObject(body, true)[0];
+    if (hit) triggerGlow(hit.point, raycaster.ray.direction.clone().negate());
+  });
+  canvas.addEventListener('pointercancel', event => {
+    activePointers.delete(event.pointerId);
+    tap = null;
+  });
+
+  status.hidden = true;
+  let frames = 0;
+  let sampledAt = performance.now();
+  document.addEventListener('visibilitychange', () => {
+    sampledAt = performance.now();
+    frames = 0;
+    fps.textContent = '—';
+  });
+  renderer.setAnimationLoop(now => {
+    const t = Math.max(0, (now - actionStart) / 1000);
+    let stretch = 0;
+    let lift = 0;
+    let tilt = 0;
+    if (action === 'breath') {
+      stretch = 0.023 * (1 - Math.cos(t * Math.PI / 1.5)) / 2;
+    } else if (action === 'hop') {
+      const phase = t % 1.25;
+      const air = THREE.MathUtils.clamp((phase - 0.16) / 0.55, 0, 1);
+      lift = 0.28 * 4 * air * (1 - air);
+      stretch = 0.07 * Math.sin(Math.PI * air)
+        - 0.11 * Math.sin(Math.PI * Math.min(phase / 0.16, 1))
+        - 0.095 * Math.sin(Math.PI * THREE.MathUtils.clamp((phase - 0.71) / 0.17, 0, 1));
+    } else if (action === 'run') {
+      const stride = t * Math.PI * 6;
+      lift = 0.1 * Math.abs(Math.sin(stride));
+      stretch = 0.08 * Math.sin(stride * 2);
+      tilt = 0.065 * Math.sin(stride);
+    }
+    body.scale.set(1 - stretch * 0.55, 1 + stretch, 1 - stretch * 0.55);
+    body.position.y = lift;
+    body.rotation.z = tilt;
+    shadow.material.opacity = 0.65 - lift;
+    const elapsedGlow = Math.max(0, (now - glowStart) / 1000);
+    const glowPhase = Math.min(elapsedGlow / 1.1, 1);
+    touchLight.intensity = 2.7 * Math.sin(Math.PI * glowPhase) ** 1.5;
+
+    controls.update();
+    renderer.render(scene, camera);
+    frames++;
+    const elapsed = now - sampledAt;
+    if (elapsed >= 600) {
+      fps.textContent = (frames * 1000 / elapsed).toFixed(0);
+      sampledAt = now;
+      frames = 0;
+    }
+  });
+}
+
+start().catch(error => {
+  console.error(error);
+  status.textContent = '模型加载失败，请刷新页面重试。';
+});

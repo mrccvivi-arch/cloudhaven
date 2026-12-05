@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#eeebf2">
+  <title>月 · 角色实验室 | Cloudhaven</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./previews/moon-lab/style.css">
+</head>
+<body>
+  <main class="lab">
+    <header class="heading">
+      <div>
+        <p class="project">Cloudhaven</p>
+        <h1>月 <span>角色实验室</span></h1>
+      </div>
+      <div class="lighting" role="group" aria-label="光照">
+        <button type="button" data-light="day" aria-pressed="true">白天</button>
+        <button type="button" data-light="night" aria-pressed="false">夜晚</button>
+      </div>
+    </header>
+
+    <section class="stage" aria-label="三维模型">
+      <div id="view" aria-label="月的三维观察区"></div>
+      <p class="hint">拖动旋转 · 双指或滚轮缩放 · 轻点角色触发柔光</p>
+      <p id="status" role="status">正在加载模型…</p>
+    </section>
+
+    <div class="panel">
+      <section class="actions" aria-labelledby="actions-title">
+        <h2 id="actions-title">动作测试</h2>
+        <div class="buttons" role="group" aria-labelledby="actions-title">
+          <button type="button" data-action="idle" aria-pressed="true" disabled>静止</button>
+          <button type="button" data-action="breath" aria-pressed="false" disabled>呼吸</button>
+          <button type="button" data-action="hop" aria-pressed="false" disabled>蹦跳</button>
+          <button type="button" data-action="run" aria-pressed="false" disabled>奔跑弹性</button>
+          <button type="button" id="glow" disabled>触摸柔光</button>
+        </div>
+      </section>
+      <dl class="metrics" aria-label="模型与渲染指标">
+        <div><dt>三角面</dt><dd id="faces">—</dd></div>
+        <div><dt>GLB 大小</dt><dd id="size">—</dd></div>
+        <div><dt>实时 FPS</dt><dd id="fps">—</dd></div>
+      </dl>
+    </div>
+  </main>
+  <script type="module" src="./previews/moon-lab/main.js"></script>
+</body>
+</html>

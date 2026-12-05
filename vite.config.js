@@ -9,6 +9,7 @@ export default defineConfig({
       input: [
         fileURLToPath(new URL("./index.html", import.meta.url)),
         fileURLToPath(new URL("./peony-preview.html", import.meta.url)),
+        fileURLToPath(new URL("./moon-lab.html", import.meta.url)),
         fileURLToPath(new URL("./previews/snow-whale/index.html", import.meta.url)),
       ],
       output: {
