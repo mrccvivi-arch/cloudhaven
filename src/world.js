@@ -56,10 +56,10 @@ function batch(parent) {
 }
 
 const canopyColors = [
-  [0x4e815e, 0x64966b, 0x47765c, 0x658e6d],
-  [0x668e61, 0x93b777, 0x507b38, 0x83ae55],
-  [0x54877d, 0x75a89b, 0x507f74, 0x709d8a],
-  [0x7d9e59, 0xa0bd74, 0x6b893a, 0xa3ba60],
+  [0x4e815e, 0x64966b, 0x4e855c, 0x7eaa63],
+  [0x668e61, 0x93b777, 0x54883e, 0x8fba5a],
+  [0x54877d, 0x75a89b, 0x4c8475, 0x77a98c],
+  [0x7d9e59, 0xa0bd74, 0x628d46, 0xa0b963],
 ];
 
 function tree(parent, x, z, size, style, y = terrainHeight(x, z), forestMaterials) {
@@ -300,9 +300,9 @@ function createGround(parent) {
   const nightColors = new Float32Array(p.count * 3);
   const dayColors = new Float32Array(p.count * 3);
   const color = new THREE.Color();
-  const meadow = new THREE.Color(0xb8d88a);
-  const deepGrass = new THREE.Color(0xa8c979);
-  const sunlitGrass = new THREE.Color(0xc9da91);
+  const meadow = new THREE.Color(0xb3d68e);
+  const deepGrass = new THREE.Color(0x9ec782);
+  const sunlitGrass = new THREE.Color(0xc5de99);
   const springSun = new THREE.Color(0xe8e9a5);
   const springGrass = new THREE.Color(0xb7dc91);
   const springTrail = new THREE.Color(0xbab88b);
@@ -385,15 +385,22 @@ function createGround(parent) {
       part(parent, "ball", 0xbb6655, x, y + .39, z, .28, .12, .29);
     }
   }
+  const ridges = [];
   for (const { x, y, z, sx, sy, sz, yaw, color } of BORDER_ROCKS) {
     const rock = part(parent, "rock", color, x, y, z, sx, sy, sz);
     rock.rotation.y = yaw;
+    rock.material = rock.material.clone();
     if (retreatEffects.softenBackdrop && x > 0 && z >= 25) {
-      rock.material = rock.material.clone();
       rock.material.color.lerp(new THREE.Color(0x899fab), .55);
       rock.material.emissive.setHex(0x687c93);
       rock.material.emissiveIntensity = .19;
     }
+    const original = rock.material.color.clone();
+    const distance = THREE.MathUtils.smoothstep(Math.hypot(x, z), 83, 122);
+    const tint = new THREE.Color(0x82aeba).lerp(new THREE.Color(0xa6c8df), distance);
+    const daylight = original.clone().lerp(tint, .73);
+    rock.material.color.copy(daylight);
+    ridges.push({ material: rock.material, daylight, original });
   }
   if (LEGACY_FOREST_TRAILS_VISIBLE) ROUTE.slice(1).forEach(([x, z]) => {
     if (Math.abs(z - creekZ(x)) < 7) return;
@@ -457,6 +464,9 @@ function createGround(parent) {
     terrainColors.needsUpdate = true;
     retreat.update(blend);
     for (const { material, daylight, original } of foliage.values()) {
+      material.color.copy(daylight).lerp(original, blend);
+    }
+    for (const { material, daylight, original } of ridges) {
       material.color.copy(daylight).lerp(original, blend);
     }
   };

@@ -1,5 +1,5 @@
 import { WINTER } from "./winter-layout.js";
-import { CYCLE_LENGTH } from "./day-night.js";
+import { CYCLE_LENGTH, DAY_LENGTH } from "./day-night.js";
 import { createSummerLight } from "./summer-light.js";
 import { SUMMER } from "./summer-layout.js";
 import * as THREE from "three";
@@ -104,7 +104,9 @@ export function createMoonlight(scene) {
     warmAmbient: new THREE.Color(0xffded4),
   };
   const forestDay = {
-    ambient: new THREE.Color(0xebf5ff), bounce: new THREE.Color(0x91b29a), key: new THREE.Color(0xffedce),
+    ambient: new THREE.Color(0xe8f4ff), bounce: new THREE.Color(0xb1c5a6), key: new THREE.Color(0xfff3df),
+    background: new THREE.Color(0xb0daf0), fog: new THREE.Color(0xb3d5e8),
+    fill: 1.52, direct: 1.98, fogNear: 57, fogFar: 100,
   };
   const summerDay = {
     ambient: new THREE.Color(0xeaf6ff), bounce: new THREE.Color(0xb3cec8), key: new THREE.Color(0xfff7e6),
@@ -132,9 +134,13 @@ export function createMoonlight(scene) {
     objects: [hemisphere, key, sky],
     summerLook: summerLight.look,
     update(time, layer, camera, elapsed = 0, weather) {
+      const forest = layer === "ground";
       const phase = solarPhase(time);
       const blend = phase.night;
-      const forest = layer === "ground";
+      if (forest && time < DAY_LENGTH) {
+        const dayProgress = time / DAY_LENGTH;
+        phase.twilight = 1 - THREE.MathUtils.smoothstep(Math.min(dayProgress, 1 - dayProgress), 0, .10);
+      }
       const summer = layer === SUMMER;
       const winter = layer === WINTER;
       const light = winter ? winterDay : summer ? summerDay : forest ? forestDay : day;
@@ -143,15 +149,22 @@ export function createMoonlight(scene) {
       const look = summer ? summerLight.update(time) : undefined;
       const overcast = summer ? weather?.overcast ?? 0 : 0;
       atmosphere.update(phase, elapsed, forest, summer, look, overcast, winter);
-      scene.background.copy(day[layer]).lerp(night[layer], blend);
-      scene.fog.color.copy(scene.background);
-      scene.fog.near = winter ? 116 : summer ? 87 : THREE.MathUtils.lerp(forest ? 42 : 28, 28, blend);
-      scene.fog.far = winter ? 260 : summer ? 218 : THREE.MathUtils.lerp(forest ? 100 : 86, 86, blend);
+      scene.background.copy(forest ? forestDay.background : day[layer]).lerp(night[layer], blend);
+      scene.fog.color.copy(forest ? forestDay.fog : scene.background);
+      // Preserve the closer mist when the camera approaches the hidden retreat.
+      const retreatMist = forest
+        ? THREE.MathUtils.smoothstep(camera.position.x, 79, 103) *
+          (1 - THREE.MathUtils.smoothstep(Math.abs(camera.position.z - 49), 12, 25))
+        : 0;
+      if (forest) scene.fog.color.lerp(day.ground, retreatMist).lerp(night.ground, blend);
+      const dayFogNear = forest ? THREE.MathUtils.lerp(forestDay.fogNear, 42, retreatMist) : 28;
+      scene.fog.near = winter ? 116 : summer ? 87 : THREE.MathUtils.lerp(dayFogNear, 28, blend);
+      scene.fog.far = winter ? 260 : summer ? 218 : THREE.MathUtils.lerp(forest ? forestDay.fogFar : 86, 86, blend);
       hemisphere.color.copy(light.ambient).lerp(day.warmAmbient, warmth * .46).lerp(darkLight.ambient, blend);
       hemisphere.groundColor.copy(light.bounce).lerp(darkLight.bounce, blend);
-      hemisphere.intensity = THREE.MathUtils.lerp(forest ? 1.34 : summer ? 1.55 : 1.77, summer ? 1.45 : 1.03, blend);
+      hemisphere.intensity = THREE.MathUtils.lerp(forest ? forestDay.fill : summer ? 1.55 : 1.77, summer ? 1.45 : 1.03, blend);
       key.color.copy(light.key).lerp(day.warmKey, warmth * .7).lerp(darkLight.key, blend);
-      key.intensity = THREE.MathUtils.lerp((forest ? 1.88 : summer ? 1.62 : 1.99) - warmth * .44, summer ? .79 : .58, blend);
+      key.intensity = THREE.MathUtils.lerp((forest ? forestDay.direct : summer ? 1.62 : 1.99) - warmth * .44, summer ? .79 : .58, blend);
       const moonDirectionBlend = THREE.MathUtils.smoothstep(blend, .64, 1);
       if (summer) key.position.set(atmosphere.direction.x * 15 - 10, 20, 12);
       else key.position.copy(atmosphere.direction).multiplyScalar(25);

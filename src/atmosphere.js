@@ -83,7 +83,9 @@ const colors = {
   noon: { top: 0x337fbf, horizon: 0xbdddf0, haze: 0xe9f4f6, cloud: 0xffffff },
   summer: { top: 0x3e94d6, horizon: 0xbce5fa, haze: 0xe1f5ff, cloud: 0xffffff },
   summerNight: { top: 0x173664, horizon: 0x365b86, haze: 0x365b86, cloud: 0x799aca },
-  forest: { top: 0x79b9ec, horizon: 0xc6e5f5, haze: 0xb7d9ef, cloud: 0xffffff },
+  forest: { top: 0x6cb7e9, horizon: 0xc4e7f5, haze: 0xc1e1f0, cloud: 0xffffff },
+  forestDawn: { top: 0x8cbbe9, horizon: 0xf2dce7, haze: 0xf8dce1 },
+  forestDusk: { top: 0x83a7d6, horizon: 0xf5cfb8, haze: 0xffd0a4 },
   dawn: { top: 0x6d9bd0, horizon: 0xc6dceb, haze: 0xffd5a1, cloud: 0xffe2bf },
   dusk: { top: 0x8d86bd, horizon: 0xf4c4cc, haze: 0xffb27d, cloud: 0xffcbb4 },
   night: { top: 0x101a34, horizon: 0x142545, haze: 0x142545, cloud: 0x7386b4 },
@@ -218,8 +220,9 @@ export function createAtmosphere(sky) {
       uniforms.winterSky.value = Number(winter);
       const noon = winter ? palette.winter : summer ? palette.summer : forest ? palette.forest : palette.noon;
       const darkness = winter ? palette.winterNight : summer ? palette.summerNight : palette.night;
+      const skyWarm = forest ? (morning ? palette.forestDawn : palette.forestDusk) : warm;
       for (const [key, color] of skyColors) {
-        color.copy(noon[key]).lerp(warm[key], winter ? twilight * .12 : summer ? twilight * .20 : twilight).lerp(darkness[key], night);
+        color.copy(noon[key]).lerp(skyWarm[key], winter ? twilight * .12 : summer ? twilight * .20 : twilight).lerp(darkness[key], night);
       }
       cloudColor.copy(palette.noon.cloud).lerp(warm.cloud, twilight * .79).lerp(palette.night.cloud, night);
       drift += dt;
