@@ -20,19 +20,30 @@
         <button type="button" data-light="night" aria-pressed="false">夜晚</button>
       </div>
     </header>
-    <div class="materials" role="group" aria-label="材质">
+    <div class="materials" role="group" aria-label="角色形态">
+      <button type="button" data-model="human" aria-pressed="true">人形候选</button>
+      <button type="button" data-model="puff" aria-pressed="false">原有形态</button>
+    </div>
+    <div class="materials" id="view-controls" role="group" aria-label="观察视角">
+      <button type="button" data-view="front">正面</button>
+      <button type="button" data-view="side">侧面</button>
+      <button type="button" data-view="back">背面</button>
+      <button type="button" data-view="full">全身</button>
+      <button type="button" data-view="face">面部近景</button>
+    </div>
+    <div class="materials" id="materials" hidden role="group" aria-label="材质">
       <button type="button" data-material="soft" aria-pressed="true">优化材质</button>
       <button type="button" data-material="original" aria-pressed="false">原始材质</button>
     </div>
 
     <section class="stage" aria-label="三维模型">
       <div id="view" aria-label="月的三维观察区"></div>
-      <p class="hint">拖动旋转 · 双指或滚轮缩放 · 轻点角色触发柔光</p>
+      <p class="hint">拖动旋转 · 双指或滚轮缩放</p>
       <p id="status" role="status">正在加载模型…</p>
     </section>
 
     <div class="panel">
-      <section class="actions" aria-labelledby="actions-title">
+      <section class="actions" hidden aria-labelledby="actions-title">
         <h2 id="actions-title">动作测试</h2>
         <div class="buttons" role="group" aria-labelledby="actions-title">
           <button type="button" data-action="idle" aria-pressed="true" disabled>静止</button>

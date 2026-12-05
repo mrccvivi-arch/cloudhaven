@@ -1,11 +1,13 @@
-import { addLocalMotion, localMotion } from './local-motion.js';
+import { localMotion } from './local-motion.js';
+import { loadModel } from './models.js';
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
 const view = document.querySelector('#view');
 const status = document.querySelector('#status');
 const materialButtons = document.querySelectorAll('[data-material]');
+const modelButtons = document.querySelectorAll('[data-model]');
+const viewButtons = document.querySelectorAll('[data-view]');
 const lighting = document.querySelectorAll('[data-light]');
 const actions = document.querySelectorAll('[data-action]');
 const glow = document.querySelector('#glow');
@@ -48,16 +50,21 @@ async function start() {
     day: { sky: 0xfffbf2, ground: 0xeee7df, fill: 2.45, keyColor: 0xffefd8, key: 0.38, rim: 0.14 },
     night: { sky: 0xf2f5ff, ground: 0xe2e0e3, fill: 2.05, keyColor: 0xf0f5ff, key: 0.26, rim: 0.24 },
   };
+  const humanSetups = {
+    day: { sky: 0xffffff, ground: 0xf0edf0, fill: 1.72, keyColor: 0xfffaf4, key: 0.77, rim: 0.30 },
+    night: { sky: 0xf6f8ff, ground: 0xe2e0e6, fill: 1.36, keyColor: 0xf7f9ff, key: 0.56, rim: 0.39 },
+  };
+  let kind = 'human';
   let materialMode = 'soft';
   function setLight(mode) {
-    const setup = (materialMode === 'soft' ? softSetups : setups)[mode];
+    const setup = (kind === 'human' ? humanSetups : materialMode === 'soft' ? softSetups : setups)[mode];
     document.documentElement.dataset.light = mode;
     fill.color.setHex(setup.sky);
     fill.groundColor.setHex(setup.ground);
     fill.intensity = setup.fill;
     key.color.setHex(setup.keyColor);
     key.intensity = setup.key;
-    rim.color.setHex(materialMode === 'soft' ? 0xf4f6ff : 0xc5bbff);
+    rim.color.setHex(kind === 'human' ? 0xffffff : materialMode === 'soft' ? 0xf4f6ff : 0xc5bbff);
     rim.intensity = setup.rim;
     lighting.forEach(button => button.setAttribute('aria-pressed', button.dataset.light === mode));
   }
@@ -84,67 +91,120 @@ async function start() {
   shadow.position.y = -0.003;
   scene.add(shadow);
 
-  const response = await fetch(`${import.meta.env.BASE_URL}assets/moon-lab/mooncurl-puff.glb`);
-  if (!response.ok) throw new Error(`GLB HTTP ${response.status}`);
-  const bytes = await response.arrayBuffer();
-  const { scene: model } = await new GLTFLoader().parseAsync(bytes, '');
-  let triangles = 0;
-  model.traverse(object => {
-    if (object.isMesh) {
-      const { index, attributes } = object.geometry;
-      triangles += (index?.count ?? attributes.position.count) / 3;
-    }
-  });
-  document.querySelector('#faces').textContent = triangles.toLocaleString('zh-CN');
-  document.querySelector('#size').textContent = `${(bytes.byteLength / 1048576).toFixed(2)} MiB`;
+  const models = new Map();
+  let current;
+  let angle = 0;
+  let closeup = false;
+  let action = 'idle';
+  let actionStart = performance.now();
+  let glowStart = -Infinity;
 
-  const bounds = new THREE.Box3().setFromObject(model);
-  const center = bounds.getCenter(new THREE.Vector3());
-  const normalization = 1 / (bounds.max.y - bounds.min.y);
-  const body = new THREE.Group();
-  model.scale.multiplyScalar(normalization);
-  model.position.set(-center.x, -bounds.min.y, -center.z).multiplyScalar(normalization);
-  body.add(model);
-  scene.add(body);
-  body.updateMatrixWorld(true);
-  const rig = [];
-  model.traverse(mesh => {
-    if (!mesh.isMesh) return;
-    const original = mesh.material;
-    const soft = original.clone();
-    soft.metalness = 0;
-    soft.roughness = 1;
-    soft.roughnessMap = null;
-    soft.normalScale.multiplyScalar(0.45);
-    soft.color.multiply(new THREE.Color(1.19, 1.32, 1.28));
-    mesh.material = soft;
-    rig.push({ mesh, original, soft, weights: addLocalMotion(mesh) });
-  });
+  function frameModel() {
+    if (!current) return;
+    const damping = controls.enableDamping;
+    controls.enableDamping = false;
+    controls.update();
+    const halfFov = THREE.MathUtils.degToRad(camera.fov / 2);
+    const azimuth = angle + (kind === 'human' ? 0 : -Math.PI / 2);
+    const width = Math.abs(Math.cos(azimuth)) * current.size.x + Math.abs(Math.sin(azimuth)) * current.size.z;
+    const depth = Math.abs(Math.sin(azimuth)) * current.size.x + Math.abs(Math.cos(azimuth)) * current.size.z;
+    const height = closeup ? 0.33 : 1.12;
+    const distance = Math.max(height, (closeup ? 0.25 : width * 1.12) / camera.aspect)
+      / (2 * Math.tan(halfFov)) + depth * 0.5;
+    controls.target.set(0, closeup ? 0.825 : 0.51, 0);
+    controls.minDistance = closeup ? 0.24 : 0.65;
+    camera.position.set(Math.sin(azimuth) * distance, controls.target.y + (closeup ? 0 : 0.04), Math.cos(azimuth) * distance);
+    controls.update();
+    controls.enableDamping = damping;
+  }
+
+  for (const button of viewButtons) {
+    button.addEventListener('click', () => {
+      const preset = button.dataset.view;
+      if (preset === 'face' || preset === 'full') {
+        closeup = preset === 'face';
+        if (closeup) angle = 0;
+      } else {
+        angle = { front: 0, side: Math.PI / 2, back: Math.PI }[preset];
+      }
+      frameModel();
+    });
+  }
+
+  async function selectModel(next) {
+    if (next === kind && current) {
+      status.hidden = true;
+      return;
+    }
+    modelButtons.forEach(button => { button.disabled = true; });
+    status.hidden = false;
+    status.textContent = '正在加载模型…';
+    try {
+      if (!models.has(next)) {
+        const loaded = await loadModel(next, event => {
+          status.textContent = event.lengthComputable
+            ? `正在加载模型… ${Math.floor(100 * event.loaded / event.total)}%`
+            : `正在加载模型… ${(event.loaded / 1e6).toFixed(1)} MB`;
+        });
+        models.set(next, loaded);
+      }
+      if (current) scene.remove(current.body);
+      current = models.get(next);
+      kind = next;
+      scene.add(current.body);
+      action = 'idle';
+      actionStart = performance.now();
+      glowStart = -Infinity;
+      angle = 0;
+      closeup = false;
+      document.querySelector('#faces').textContent = current.triangles.toLocaleString('zh-CN');
+      document.querySelector('#size').textContent = `${(current.byteLength / 1e6).toFixed(2)} MB`;
+      document.querySelector('#materials').hidden = kind === 'human';
+      document.querySelector('.actions').hidden = kind === 'human';
+      document.querySelector('.hint').textContent = kind === 'human'
+        ? '拖动旋转 · 双指或滚轮缩放'
+        : '拖动旋转 · 双指或滚轮缩放 · 轻点角色触发柔光';
+      modelButtons.forEach(button => button.setAttribute('aria-pressed', button.dataset.model === kind));
+      actions.forEach(button => button.setAttribute('aria-pressed', button.dataset.action === 'idle'));
+      applyMaterial();
+      shadow.material.opacity = 0.65;
+      shadow.scale.setScalar(kind === 'human' ? 0.70 : 1);
+      frameModel();
+      status.hidden = true;
+    } catch (error) {
+      console.error(error);
+      status.textContent = '模型加载失败，请点选形态重试。';
+    } finally {
+      modelButtons.forEach(button => { button.disabled = false; });
+    }
+  }
+
+  function applyMaterial() {
+    for (const part of current.rig) part.mesh.material = part[materialMode];
+    setLight(document.documentElement.dataset.light);
+  }
+  for (const button of modelButtons) {
+    button.addEventListener('click', () => selectModel(button.dataset.model));
+  }
   for (const button of materialButtons) {
     button.addEventListener('click', () => {
       materialMode = button.dataset.material;
-      for (const part of rig) part.mesh.material = part[materialMode];
       materialButtons.forEach(item => item.setAttribute('aria-pressed', item === button));
-      setLight(document.documentElement.dataset.light);
+      applyMaterial();
     });
   }
 
   function resize() {
     const { clientWidth: width, clientHeight: height } = view;
     if (width === 0 || height === 0) return;
+    const previousAspect = camera.aspect;
     camera.aspect = width / height;
     camera.updateProjectionMatrix();
     renderer.setSize(width, height, false);
+    if (Math.abs(camera.aspect - previousAspect) > 0.01) frameModel();
   }
   new ResizeObserver(resize).observe(view);
   resize();
-  camera.position.set(-2.65, 0.8, 0).sub(controls.target)
-    .multiplyScalar(Math.max(1, 0.8 / camera.aspect)).add(controls.target);
-  controls.update();
-
-  let action = 'idle';
-  let actionStart = performance.now();
-  let glowStart = -Infinity;
   for (const button of actions) {
     button.disabled = false;
     button.addEventListener('click', () => {
@@ -162,7 +222,7 @@ async function start() {
   }
   glow.disabled = false;
   glow.addEventListener('click', () => {
-    const center = new THREE.Vector3(0, body.position.y + 0.58, 0);
+    const center = new THREE.Vector3(0, current.body.position.y + 0.58, 0);
     const direction = camera.position.clone().sub(center).normalize();
     triggerGlow(center, direction.multiplyScalar(2));
   });
@@ -181,12 +241,12 @@ async function start() {
   });
   canvas.addEventListener('pointerup', event => {
     activePointers.delete(event.pointerId);
-    if (tap?.id !== event.pointerId) return;
+    if (tap?.id !== event.pointerId || kind === 'human' || !current) return;
     tap = null;
     const rect = canvas.getBoundingClientRect();
     pointer.set(2 * (event.clientX - rect.left) / rect.width - 1, 1 - 2 * (event.clientY - rect.top) / rect.height);
     raycaster.setFromCamera(pointer, camera);
-    const hit = raycaster.intersectObject(body, true)[0];
+    const hit = raycaster.intersectObject(current.body, true)[0];
     if (hit) triggerGlow(hit.point, raycaster.ray.direction.clone().negate());
   });
   canvas.addEventListener('pointercancel', event => {
@@ -194,7 +254,7 @@ async function start() {
     tap = null;
   });
 
-  status.hidden = true;
+  await selectModel(kind);
   let frames = 0;
   let sampledAt = performance.now();
   document.addEventListener('visibilitychange', () => {
@@ -222,11 +282,14 @@ async function start() {
       stretch = 0.08 * Math.sin(stride * 2);
       tilt = 0.065 * Math.sin(stride);
     }
-    body.scale.set(1 - stretch * 0.55, 1 + stretch, 1 - stretch * 0.55);
-    body.position.y = lift;
-    body.rotation.z = tilt;
-    shadow.material.opacity = 0.65 - lift;
-    for (const part of rig) localMotion(part.weights, action, t);
+    if (kind === 'puff' && current) {
+      const { body, rig } = current;
+      body.scale.set(1 - stretch * 0.55, 1 + stretch, 1 - stretch * 0.55);
+      body.position.y = lift;
+      body.rotation.z = tilt;
+      shadow.material.opacity = 0.65 - lift;
+      for (const part of rig) localMotion(part.weights, action, t);
+    }
     const elapsedGlow = Math.max(0, (now - glowStart) / 1000);
     const glowPhase = Math.min(elapsedGlow / 2.8, 1);
     touchLight.distance = 0.85 + 1.2 * glowPhase;
