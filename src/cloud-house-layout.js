@@ -3,11 +3,13 @@ import { RETREAT_HABITAT, RETREAT_HABITAT_BASE } from "./moon-retreat-layout.js"
 export const LEGACY_HABITAT = { x: -43, z: 25.85 };
 export const LEGACY_MOON_STORAGE = { x: -46.15, z: 25.21 };
 export const HABITAT_BASE = RETREAT_HABITAT_BASE;
+export const HABITAT_SCALE = .60;
+export const HABITAT_LIFT = 1.07;
 export const HABITAT_YAW = -Math.PI / 2;
 export const HABITAT = { id: "habitat-cloud", ...RETREAT_HABITAT, rx: 5.68, rz: 3.66 };
 export const MOON_STORAGE = {
-  id: "chest", layer: "ground", x: HABITAT.x + .64, z: HABITAT.z - 3.15,
-  label: "打开月牙储物舱", range: 2.15,
+  id: "chest", layer: "ground", x: HABITAT.x + .64 * HABITAT_SCALE, z: HABITAT.z - 3.15 * HABITAT_SCALE,
+  label: "打开月牙储物舱", range: 2.65,
 };
 
 export function cloudRadius(angle) {
@@ -16,7 +18,7 @@ export function cloudRadius(angle) {
 }
 
 export function cloudFloat(seconds) {
-  return .075 * Math.sin(seconds * .9);
+  return .047 * Math.sin(seconds * .39);
 }
 
 function lobe(angle, center, width) {
@@ -33,17 +35,17 @@ export function cloudRimHeight(radius, angle = 0) {
 }
 
 export function cloudFootprint(x, z) {
-  const dx = (z - HABITAT.z) / HABITAT.rx, dz = (HABITAT.x - x) / HABITAT.rz;
+  const dx = (z - HABITAT.z) / (HABITAT.rx * HABITAT_SCALE), dz = (HABITAT.x - x) / (HABITAT.rz * HABITAT_SCALE);
   return Math.hypot(dx, dz) / cloudRadius(Math.atan2(dz, dx));
 }
 
 export function cloudFloor(x, z, offset = 0) {
   const radius = cloudFootprint(x, z);
-  const angle = Math.atan2((HABITAT.x - x) / HABITAT.rz, (z - HABITAT.z) / HABITAT.rx);
-  return radius <= .91 ? HABITAT_BASE + cloudRimHeight(radius, angle) + offset : -Infinity;
+  const angle = Math.atan2((HABITAT.x - x) / (HABITAT.rz * HABITAT_SCALE), (z - HABITAT.z) / (HABITAT.rx * HABITAT_SCALE));
+  return radius <= .91 ? HABITAT_BASE + HABITAT_LIFT + cloudRimHeight(radius, angle) * HABITAT_SCALE + offset : -Infinity;
 }
 
 export function canReachMoon(player) {
-  return player.layer === "ground" && player.y >= HABITAT_BASE + 1.12 &&
+  return player.layer === "ground" && player.y >= HABITAT_BASE - .32 &&
     Math.hypot(player.x - MOON_STORAGE.x, player.z - MOON_STORAGE.z) < MOON_STORAGE.range;
 }

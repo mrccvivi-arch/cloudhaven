@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { HABITAT, HABITAT_BASE, HABITAT_YAW, MOON_STORAGE, cloudFloor, cloudRadius, cloudRimHeight } from "./cloud-house-layout.js";
+import { HABITAT, HABITAT_BASE, HABITAT_LIFT, HABITAT_SCALE, HABITAT_YAW, MOON_STORAGE, cloudFloor, cloudRadius, cloudRimHeight } from "./cloud-house-layout.js";
 
 function cloudGeometry() {
   const geometry = new THREE.BufferGeometry();
@@ -65,19 +65,21 @@ export function createCloudHabitat(parent) {
   const cloud = new THREE.Mesh(cloudGeometry(), new THREE.MeshLambertMaterial({
     vertexColors: true, emissive: 0xffefd3, emissiveIntensity: .15,
   }));
-  cloud.position.set(HABITAT.x, HABITAT_BASE, HABITAT.z);
+  cloud.position.set(HABITAT.x, HABITAT_BASE + HABITAT_LIFT, HABITAT.z);
+  cloud.scale.setScalar(HABITAT_SCALE);
   cloud.rotation.y = HABITAT_YAW;
   parent.add(cloud);
-  const shadow = softOval(15, 10, 0x45575e);
+  const shadow = softOval(10, 7, 0x45575e);
   shadow.position.set(HABITAT.x - .06, HABITAT_BASE + .012, HABITAT.z + .18);
   shadow.rotateZ(HABITAT_YAW);
   parent.add(shadow);
-  const glow = softOval(7, 4, 0xfff5d8);
-  glow.position.set(HABITAT.x, HABITAT_BASE + 1.515, HABITAT.z);
+  const glow = softOval(4.2, 2.4, 0xfff5d8);
+  glow.position.set(HABITAT.x, HABITAT_BASE + HABITAT_LIFT + 1.515 * HABITAT_SCALE, HABITAT.z);
   glow.rotateZ(HABITAT_YAW);
   parent.add(glow);
 
   const chest = new THREE.Group();
+  chest.scale.setScalar(HABITAT_SCALE);
   chest.rotation.y = HABITAT_YAW;
   parent.add(chest);
   const crescent = new THREE.Shape();
@@ -95,10 +97,10 @@ export function createCloudHabitat(parent) {
     chest, cloud,
     setOpen(progress) { open = THREE.MathUtils.smoothstep(progress, 0, 1); },
     update(night, offset) {
-      cloud.position.y = HABITAT_BASE + offset;
+      cloud.position.y = HABITAT_BASE + HABITAT_LIFT + offset;
       cloud.material.emissiveIntensity = .15 + night * .15;
-      shadow.material.uniforms.opacity.value = .35 - offset * .45;
-      glow.position.y = HABITAT_BASE + 1.515 + offset;
+      shadow.material.uniforms.opacity.value = .24 - offset * .28;
+      glow.position.y = HABITAT_BASE + HABITAT_LIFT + 1.515 * HABITAT_SCALE + offset;
       glow.visible = night > .01;
       glow.material.uniforms.opacity.value = night * .145;
       chest.position.set(MOON_STORAGE.x, cloudFloor(MOON_STORAGE.x, MOON_STORAGE.z, offset), MOON_STORAGE.z);

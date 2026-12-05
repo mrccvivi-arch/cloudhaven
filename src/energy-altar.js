@@ -282,6 +282,8 @@ function crescentStars(texture, z) {
     mesh,
     update(time, night, nearby) {
       mesh.visible = nearby;
+      geometry.setDrawRange(0, Math.floor(3 + night * (positions.length - 3)));
+      material.opacity = .44 + night * .56;
       if (!nearby) return;
       for (const [i, [x, y, scale]] of positions.entries()) {
         const phase = time * (.41 + i * .022) + i * 1.73;
@@ -408,8 +410,14 @@ export function createEnergyAltar(parent, moonStyle = ALTAR_MOON_STYLE) {
     group.add(solidMoon.moon);
   }
   const stars = crescentStars(texture, ALTAR_SCULPTURE.localZ + .39);
-  group.add(stars.mesh);
-  const updateLights = createAltarLights(group, shape, moonStyle !== "solid");
+  const floating = new THREE.Group();
+  floating.name = "Suspended altar crescent";
+  floating.position.y = 4.45;
+  floating.add(stars.mesh);
+  group.add(floating);
+  const framework = new THREE.Group();
+  floating.add(framework);
+  const updateLights = createAltarLights(framework, shape, moonStyle !== "solid");
 
   const seatOutline = (angle) => 1 + .065 * Math.cos(angle * 3 + .6) + .055 * Math.sin(angle * 2);
   const seat = sculptedStone([
@@ -437,12 +445,12 @@ export function createEnergyAltar(parent, moonStyle = ALTAR_MOON_STYLE) {
   group.add(plaque);
 
   const haloMaterial = new THREE.MeshBasicMaterial({ map: texture, transparent: true, depthWrite: false, toneMapped: false });
-  const halo = new THREE.Mesh(new THREE.PlaneGeometry(5, 5), haloMaterial);
+  const halo = new THREE.Mesh(new THREE.PlaneGeometry(3.25, 3.25), haloMaterial);
   halo.rotation.x = -Math.PI / 2;
   halo.position.set(seat.position.x, ALTAR_FLOOR + .012, seat.position.z);
   halo.raycast = () => {};
   group.add(halo);
-  const moonPool = new THREE.Mesh(new THREE.PlaneGeometry(13, 12), haloMaterial.clone());
+  const moonPool = new THREE.Mesh(new THREE.PlaneGeometry(8.45, 7.8), haloMaterial.clone());
   moonPool.rotation.x = -Math.PI / 2;
   moonPool.position.set(-.35, ALTAR_FLOOR + .009, -.6);
   moonPool.raycast = () => {};
@@ -473,7 +481,9 @@ export function createEnergyAltar(parent, moonStyle = ALTAR_MOON_STYLE) {
     update(time, night, memorial, nearby, form = night) {
       const phase = time * .001;
       const wingForm = THREE.MathUtils.smoothstep(form, .14, 1);
-      const starForm = adaptive ? wingForm : 1;
+      const starForm = THREE.MathUtils.smoothstep(form, .035, .89);
+      floating.position.y = 4.45 + .077 * Math.sin(phase * .53);
+      framework.visible = starForm > .003;
       ivory.emissive.copy(warm).lerp(silver, night * .65);
       ivory.emissiveIntensity = .22 + night * .19;
       pearlEdge.emissive.copy(ivory.emissive);
@@ -490,7 +500,7 @@ export function createEnergyAltar(parent, moonStyle = ALTAR_MOON_STYLE) {
       gold.emissiveIntensity = .13 + night * .23;
       if (solidMoon) solidMoon.glow.material.opacity = .055 + night * .095;
       stars.update(phase, night, nearby);
-      updateLights(phase, night, starForm, wingForm);
+      if (framework.visible) updateLights(phase, night, starForm, wingForm);
       underglow.visible = night > .015;
       underglow.material.opacity = night * .47;
       stone.emissive.copy(silver);
@@ -505,7 +515,7 @@ export function createEnergyAltar(parent, moonStyle = ALTAR_MOON_STYLE) {
       moonPool.material.opacity = night * .40;
       moonPool.scale.setScalar(.98 + .035 * Math.sin(phase * .68));
       haloMaterial.color.copy(plinthStone.emissive);
-      haloMaterial.opacity = .06 + night * .26 + memorial * .52;
+      haloMaterial.opacity = night * .27 + memorial * .52;
       halo.scale.setScalar(.94 + .08 * Math.sin(phase * 1.04) + memorial * .12);
       dust.visible = nearby && (night > .04 || memorial > 0);
       if (!dust.visible) return;

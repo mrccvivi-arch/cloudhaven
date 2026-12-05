@@ -34,7 +34,7 @@ test("storage remains available at the new cloud and preserves inventory and a s
   const position = { ...MOON_STORAGE, y: cloudFloor(MOON_STORAGE.x, MOON_STORAGE.z) };
   assert.equal(availableSpot(position)?.id, "chest");
   assert.equal(availableSpot({ ...position, ...LEGACY_MOON_STORAGE }), undefined);
-  assert.equal(availableSpot({ ...position, y: terrainHeight(position.x, position.z) }), undefined);
+  assert.equal(availableSpot({ ...position, y: terrainHeight(position.x, position.z) })?.id, "chest");
   assert.ok(canReadDailyWorld(DAILY_WORLD));
   const migrated = readSave({ pose: position, storedMaterials: { branch: 4 } });
   assert.equal(migrated.pose.x, position.x);
