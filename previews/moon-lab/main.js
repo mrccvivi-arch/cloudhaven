@@ -22,6 +22,8 @@ async function start() {
     status.textContent = '当前浏览器无法启动 WebGL 2。';
     return;
   }
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMappingExposure = 1;
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
   view.append(renderer.domElement);
   const scene = new THREE.Scene();
@@ -37,9 +39,10 @@ async function start() {
   const fill = new THREE.HemisphereLight();
   const key = new THREE.DirectionalLight();
   const rim = new THREE.DirectionalLight();
-  rim.position.set(3, 2, 2);
+  const side = new THREE.DirectionalLight(0xffffff, 0);
+  side.position.set(5, 2, 1);
   const touchLight = new THREE.PointLight('#fff0df', 0, 2, 2);
-  scene.add(fill, key, rim, touchLight);
+  scene.add(fill, key, side, rim, touchLight);
 
   const setups = {
     day: { sky: 0xffffff, ground: 0xd6c4e7, fill: 1.25, keyColor: 0xfff5ef, key: 1.4, rim: 0.55 },
@@ -53,14 +56,17 @@ async function start() {
     day: { sky: 0xffffff, ground: 0xf0edf0, fill: 1.72, keyColor: 0xfffaf4, key: 0.77, rim: 0.30 },
     night: { sky: 0xf6f8ff, ground: 0xe2e0e6, fill: 1.36, keyColor: 0xf7f9ff, key: 0.56, rim: 0.39 },
   };
-  const neutral = { sky: 0xfffdf9, ground: 0xf1edeb, fill: 1.35, keyColor: 0xfff8f0, key: 1.0, rim: 0.24 };
+  const neutral = { sky: 0xffffff, ground: 0xf3f2f1, fill: 1.48, keyColor: 0xfffcf8, key: 1.40, rim: 0.92 };
   const forestDay = { sky: 0xfff7e9, ground: 0xe2e8d8, fill: 1.36, keyColor: 0xffedcf, key: 1.13, rim: 0.23 };
   const forestNight = { sky: 0xf0f5ff, ground: 0xd9dfde, fill: 1.06, keyColor: 0xe6eeff, key: 0.84, rim: 0.31 };
   const stars = { sky: 0xeaf0ff, ground: 0xdbd9e4, fill: 0.96, keyColor: 0xe1ebff, key: 0.86, rim: 0.45 };
   const v2Setups = { neutral, day: forestDay, night: forestNight, stars };
   let kind = 'v2';
-  let materialMode = 'soft';
+  const materialModes = { puff: 'soft', v2: 'soft' };
   function setLight(mode) {
+    const materialMode = materialModes[kind];
+    const calibrated = kind === 'v2' && mode === 'neutral';
+    renderer.toneMapping = kind === 'v2' ? THREE.NeutralToneMapping : THREE.NoToneMapping;
     const legacy = kind === 'human' ? humanSetups : materialMode === 'soft' ? softSetups : setups;
     const setup = (kind === 'v2' ? v2Setups[mode] : legacy[mode]) ?? v2Setups[mode];
     document.documentElement.dataset.light = mode;
@@ -70,6 +76,8 @@ async function start() {
     key.position.set(-4, 4, kind === 'v2' ? 5 : -3);
     key.color.setHex(setup.keyColor);
     key.intensity = setup.key;
+    side.intensity = calibrated ? 0.62 : 0;
+    rim.position.set(3, 2, calibrated ? -4 : 2);
     rim.color.setHex(kind !== 'puff' ? 0xffffff : materialMode === 'soft' ? 0xf4f6ff : 0xc5bbff);
     rim.intensity = setup.rim;
     lighting.forEach(button => button.setAttribute('aria-pressed', button.dataset.light === mode));
@@ -165,7 +173,7 @@ async function start() {
       closeup = false;
       document.querySelector('#faces').textContent = current.triangles.toLocaleString('zh-CN');
       document.querySelector('#size').textContent = `${(current.byteLength / 1e6).toFixed(2)} MB`;
-      document.querySelector('#materials').hidden = kind !== 'puff';
+      document.querySelector('#materials').hidden = kind === 'human';
       document.querySelector('.actions').hidden = kind !== 'puff';
       document.querySelector('.hint').textContent = kind !== 'puff'
         ? '拖动旋转 · 双指或滚轮缩放'
@@ -186,7 +194,9 @@ async function start() {
   }
 
   function applyMaterial() {
-    for (const part of current.rig) part.mesh.material = part[materialMode];
+    const mode = materialModes[kind];
+    for (const part of current.rig) part.mesh.material = part[mode];
+    materialButtons.forEach(button => button.setAttribute('aria-pressed', button.dataset.material === mode));
     setLight(document.documentElement.dataset.light);
   }
   for (const button of modelButtons) {
@@ -194,8 +204,7 @@ async function start() {
   }
   for (const button of materialButtons) {
     button.addEventListener('click', () => {
-      materialMode = button.dataset.material;
-      materialButtons.forEach(item => item.setAttribute('aria-pressed', item === button));
+      materialModes[kind] = button.dataset.material;
       applyMaterial();
     });
   }

@@ -25,9 +25,11 @@ export async function loadModel(kind, onProgress) {
     const { index, attributes } = mesh.geometry;
     triangles += (index?.count ?? attributes.position.count) / 3;
     if (kind === 'v2') {
-      // Keep the packed maps and curb glossy peaks in the viewer only.
-      mesh.material.metalness *= 0.30;
-      mesh.material.onBeforeCompile = shader => {
+      const original = mesh.material;
+      const soft = original.clone();
+      // Share the GLTFLoader textures with the original material.
+      soft.metalness *= 0.30;
+      soft.onBeforeCompile = shader => {
         // The bends sit above the hair and to either side of the cowlick
         // in this asset's mesh coordinates. Feather the normal-map strength only.
         shader.vertexShader = 'varying vec3 vMoonPosition;\n' + shader.vertexShader.replace(
@@ -43,10 +45,12 @@ export async function loadModel(kind, onProgress) {
             'mapN.xy *= normalScale;',
             `float earBend = smoothstep(0.105, 0.155, abs(vMoonPosition.x))
               * smoothstep(0.755, 0.835, vMoonPosition.y);
-            mapN.xy *= normalScale * mix(1.0, 0.28, earBend);`,
+            mapN.xy *= normalScale * mix(0.65, 0.28, earBend);`,
           ),
         );
       };
+      rig.push({ mesh, original, soft });
+      return;
     }
     if (kind !== 'puff') return;
     const original = mesh.material;

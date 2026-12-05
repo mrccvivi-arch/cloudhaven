@@ -104,3 +104,7 @@ dd { margin: 0; font-size: 0.95rem; font-variant-numeric: tabular-nums; }
     radial-gradient(circle at 92% 29%, #aabfe4 0 1px, transparent 2px),
     radial-gradient(ellipse at 50% 44%, #30446e, #101c39 70%, #0b142b);
 }
+
+:root[data-light="neutral"] .stage {
+  background: radial-gradient(ellipse at 50% 44%, #ececec, #d6d6d6 72%, #cbcbcb);
+}
