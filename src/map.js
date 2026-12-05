@@ -137,6 +137,14 @@ export const BRIDGE_RAMPS = [-1, 1].map((side) => {
     xs, heights: xs.map((px) => terrainHeight(px, landZ)) };
 });
 
+// Keep the original route for placement and saved pickup keys.
+export const LEGACY_FOREST_TRAILS_VISIBLE = false;
+export const FOREST_BRIDGE_TRAILS = BRIDGE_RAMPS.map(({ id, x, bridgeZ, landZ }) => {
+  const direction = Math.sign(landZ - bridgeZ);
+  return { id, points: [[x, bridgeZ], [x, landZ], [x - .4, landZ + direction * 3],
+    [x - 1.05, landZ + direction * 5.5]] };
+});
+
 // Use the same diagonal as the rendered ramp triangles.
 export function rampHeight(ramp, x, z) {
   const { xs, heights, y, bridgeZ, landZ } = ramp;

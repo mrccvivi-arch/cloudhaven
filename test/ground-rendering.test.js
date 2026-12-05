@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Color, Scene } from "three";
-import { GROUND_DECKS, terrainHeight } from "../src/map.js";
+import { BRIDGE_RAMPS, FOREST_BRIDGE_TRAILS, GROUND_DECKS, rampHeight, terrainHeight } from "../src/map.js";
 import { createWorld } from "../src/world.js";
 
 const scene = new Scene();
@@ -15,8 +15,11 @@ test("unused forest ledges have neither visible tops nor walkable decks", () => 
 test("forest paths stay above grass between vertices and feather into it", () => {
   assert.equal(ground.getObjectByName("Forest rainbow trail"), undefined);
   assert.equal(ground.getObjectByName("Forest altar trail"), undefined);
-  for (const name of ["Forest main trail", "Forest grove trail"]) {
-    const mesh = ground.getObjectByName(name);
+  assert.equal(ground.getObjectByName("Forest main trail"), undefined);
+  assert.equal(ground.getObjectByName("Forest grove trail"), undefined);
+  for (const { id } of FOREST_BRIDGE_TRAILS) {
+    const ramp = BRIDGE_RAMPS.find((entry) => entry.id === id);
+    const mesh = ground.getObjectByName("Forest bridge trail " + id);
     assert.equal(mesh.material.polygonOffset, true);
     assert.ok(mesh.material.polygonOffsetUnits < 0);
     const vertices = mesh.geometry.attributes.position;
@@ -32,7 +35,10 @@ test("forest paths stay above grass between vertices and feather into it", () =>
           const coord = (axis) => (a * vertices.getComponent(indices[i], axis) +
             b * vertices.getComponent(indices[i + 1], axis) +
             (divisions - a - b) * vertices.getComponent(indices[i + 2], axis)) / divisions;
-          assert.ok(coord(1) > terrainHeight(coord(0), coord(2)), "A path triangle cuts through the grass");
+          const x = coord(0), z = coord(2);
+          const groundY = (z - ramp.bridgeZ) * (z - ramp.landZ) <= .001
+            ? rampHeight(ramp, x, z) : terrainHeight(x, z);
+          assert.ok(coord(1) > groundY, "A path triangle cuts through its surface");
         }
       }
     }

@@ -7,7 +7,7 @@ import { addTutorialGlow } from "./object-touch.js";
 import { FOREST_CREEK_LEVEL, SPRING_RIVER_COLUMNS, forestCreekX, forestCreekHalfWidth, springGrassBlend, springLightBlend, springPathBlend } from "./spring-layout.js";
 import { createSpringGrove } from "./spring-grove.js";
 import * as THREE from "three";
-import { BORDER_ROCKS, BRIDGE_RAMPS, SPRING_TERRAIN_PATCH, springTerrainVertex, DAILY_WORLD, FOREST_DECOR, GROVE_PATH, GROUND_DECKS, PLATFORMS, ROCK_SCALE, ROUTE, SKY_TREES, TREES, creekZ, railPositions, rawHeight, seeded, terrainHeight } from "./map.js";
+import { BORDER_ROCKS, BRIDGE_RAMPS, SPRING_TERRAIN_PATCH, springTerrainVertex, DAILY_WORLD, FOREST_BRIDGE_TRAILS, FOREST_DECOR, GROVE_PATH, GROUND_DECKS, LEGACY_FOREST_TRAILS_VISIBLE, PLATFORMS, ROCK_SCALE, ROUTE, SKY_TREES, TREES, creekZ, railPositions, rampHeight, rawHeight, seeded, terrainHeight } from "./map.js";
 import { createGinkgo } from "./ginkgo.js";
 import { createPianoModel } from "./piano-model.js";
 import { createCloudHabitat } from "./cloud-house.js";
@@ -209,7 +209,7 @@ function deck(parent, platform, rail = false) {
   }
 }
 
-function drawBridgeRamp(parent, { xs, heights, y, bridgeZ, landZ }) {
+function drawBridgeRamp(parent, { xs, heights, y, bridgeZ, landZ }, surfaceColor) {
   const surface = [];
   const sides = [];
   for (let i = 0; i < xs.length - 1; i++) {
@@ -226,7 +226,7 @@ function drawBridgeRamp(parent, { xs, heights, y, bridgeZ, landZ }) {
     const toe = [x, heights[index] - .08, landZ];
     sides.push(...high, ...footer, ...low, ...footer, ...toe, ...low);
   }
-  for (const [positions, color] of [[surface, 0xc9b88a], [sides, soil]]) {
+  for (const [positions, color] of [[surface, surfaceColor], [sides, soil]]) {
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
     geometry.computeVertexNormals();
@@ -339,10 +339,22 @@ function createGround(parent) {
   const trailTone = 0xc9b88a;
   const grassTone = meadow.getHex();
   const feather = { feather: true, color: grassTone };
-  trail(parent, ROUTE, 2.5, terrainHeight, trailTone, .065, {
-    ...feather, length: 1.6, end: 1.2,
-  }).name = "Forest main trail";
-  trail(parent, GROVE_PATH, 1.05, terrainHeight, trailTone, .065, { ...feather, length: .6, end: 2.6 }).name = "Forest grove trail";
+  if (LEGACY_FOREST_TRAILS_VISIBLE) {
+    trail(parent, ROUTE, 2.5, terrainHeight, trailTone, .065, {
+      ...feather, length: 1.6, end: 1.2,
+    }).name = "Forest main trail";
+    trail(parent, GROVE_PATH, 1.05, terrainHeight, trailTone, .065, { ...feather, length: .6, end: 2.6 }).name = "Forest grove trail";
+  } else {
+    const subduedDirt = new THREE.Color(trailTone).lerp(meadow, .56);
+    for (const [index, { id, points }] of FOREST_BRIDGE_TRAILS.entries()) {
+      const ramp = BRIDGE_RAMPS[index];
+      const height = (x, z) => (z - ramp.bridgeZ) * (z - ramp.landZ) <= .001
+        ? rampHeight(ramp, x, z) : terrainHeight(x, z);
+      trail(parent, points, 1.25, height, subduedDirt, .065, {
+        ...feather, length: 1.35, end: 3.4,
+      }).name = "Forest bridge trail " + id;
+    }
+  }
   addForestCreek(parent);
   const edgeIndices = new Map();
   for (let i = 0; i < p.count; i++) if (p.getX(i) === RETREAT_SEAM_X) edgeIndices.set(p.getZ(i), i);
@@ -383,14 +395,14 @@ function createGround(parent) {
       rock.material.emissiveIntensity = .19;
     }
   }
-  ROUTE.slice(1).forEach(([x, z]) => {
+  if (LEGACY_FOREST_TRAILS_VISIBLE) ROUTE.slice(1).forEach(([x, z]) => {
     if (Math.abs(z - creekZ(x)) < 7) return;
     const y = terrainHeight(x + 1.8, z);
     part(parent, "log", wood, x + 1.8, y + .6, z, .11, 1.2, .11);
     part(parent, "rock", 0xffd98d, x + 1.8, y + 1.22, z, .24, .24, .24);
   });
   for (const platform of GROUND_DECKS) deck(parent, platform, true);
-  for (const ramp of BRIDGE_RAMPS) drawBridgeRamp(parent, ramp);
+  for (const ramp of BRIDGE_RAMPS) drawBridgeRamp(parent, ramp, LEGACY_FOREST_TRAILS_VISIBLE ? trailTone : grassTone);
   for (const x of [-50.5, -36]) flowers(parent, x, 0, 28.8);
   const gate = gateOpenings.ground;
   arch(parent, gate.x, gate.y, gate.z, 0xc3b5f0);

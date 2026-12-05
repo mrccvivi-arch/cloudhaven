@@ -3,7 +3,7 @@ import { WINTER, WINTER_BOUNDS, WINTER_LAKE_OUTLINE, WINTER_LOOP, WINTER_NAME, W
 import { FOREST_BRIDGE, ISLAND_BRIDGE, PIER, PIER_PATH, SUMMER, SUMMER_BOUNDS, SUMMER_NAME, SUMMER_PATH,
   bridgeCenter, coastPoint, inlandCoastPoint, pierPoint, pondPoint, wadePoint } from "./summer-layout.js";
 import { CONSTRUCTION_SITES, fixedBuilt } from "./construction-sites.js";
-import { GROUND_DECKS, HOME, MAP_FACILITIES, PLATFORMS, ROUTE, SKY_GATE, TREES, WORLD_LIMIT, creekZ } from "./map.js";
+import { FOREST_BRIDGE_TRAILS, GROUND_DECKS, HOME, LEGACY_FOREST_TRAILS_VISIBLE, MAP_FACILITIES, PLATFORMS, ROUTE, SKY_GATE, TREES, WORLD_LIMIT, creekZ } from "./map.js";
 import { SPRING_REST_ROCK, insideSpringClearing } from "./spring-layout.js";
 
 const SIZE = 240;
@@ -248,7 +248,8 @@ export function createMinimap(container, practiceHalfWidth, collapsed = false, o
         return [x, creekZ(x)];
       });
       line(river, 6, "#83bfc4");
-      line(ROUTE, 4.5, "#f7ebc5");
+      if (LEGACY_FOREST_TRAILS_VISIBLE) line(ROUTE, 4.5, "#f7ebc5");
+      else for (const { points } of FOREST_BRIDGE_TRAILS) line(points, 2, "#c9c494");
       for (const { x, z, w, d } of GROUND_DECKS) rectangle(x, z, w, d, "#a78666");
       line([[FOREST_BRIDGE.x, FOREST_BRIDGE.start], [FOREST_BRIDGE.x, FOREST_BRIDGE.end]], 4, "#e7bbdd");
     }
