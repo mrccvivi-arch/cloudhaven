@@ -171,12 +171,19 @@ for (let i = 0; i < 320; i++) {
   forestTrees.push({ x, z, size, style: i % 4, radius: .24 * size });
 }
 
-const originalForestTrees = forestTrees.filter(({ x, z }) => !insideSpringClearing(x, z) && !insideSpringWestRidge(x, z)).map((tree) =>
-  Math.abs(tree.x + 70.7344) < .001 && Math.abs(tree.z - 37.1520) < .001
-    ? { ...tree, x: -73.2, z: 27.6 }
-    : Math.abs(tree.x + 58.1721) < .001 && Math.abs(tree.z - 45.8638) < .001
-      ? { ...tree, x: -62.6, z: 52.8 }
-      : tree);
+const ginkgoViewTrees = [
+  [55.5723, 30.6590, 55.1, 26.9, 1],
+  [57.2327, 41.2493, 56.1, 43.1, 1],
+  [69.1154, 39.7441, 72.2, 39.3, .88],
+];
+const originalForestTrees = forestTrees.filter(({ x, z }) => !insideSpringClearing(x, z) && !insideSpringWestRidge(x, z)).map((tree) => {
+  if (Math.abs(tree.x + 70.7344) < .001 && Math.abs(tree.z - 37.1520) < .001) return { ...tree, x: -73.2, z: 27.6 };
+  if (Math.abs(tree.x + 58.1721) < .001 && Math.abs(tree.z - 45.8638) < .001) return { ...tree, x: -62.6, z: 52.8 };
+  const placement = ginkgoViewTrees.find(([x, z]) => Math.hypot(tree.x - x, tree.z - z) < .001);
+  if (!placement) return tree;
+  const [, , x, z, scale] = placement;
+  return { ...tree, x, z, size: tree.size * scale, radius: tree.radius * scale };
+});
 
 export const TREES = [...originalForestTrees, ...RETREAT_TREES];
 

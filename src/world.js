@@ -255,6 +255,9 @@ function forestFloor() {
   }
   grid(-80, -80, 80, 80, 2, true, rawHeight);
   grid(left, back, right, front, 1, false, springTerrainVertex);
+  // Continue the forest's east edge under the ginkgo ridge, short of the retreat cliffs.
+  // The skirt is scenery outside WORLD_LIMIT; the walkable boundary stays on solid ground.
+  grid(80, 18, 98, 38, 2, false, rawHeight);
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
   geometry.setIndex(indices);
