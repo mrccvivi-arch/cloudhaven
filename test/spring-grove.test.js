@@ -303,7 +303,7 @@ test("a random breeze eases the bounded petal pool in and out", () => {
     const grove = createSpringGrove(scene, reduced, () => .5);
     const petals = scene.getObjectByName("Drifting cherry petals");
     const calm = reduced ? 51 : 84;
-    const cap = reduced ? 96 : 155;
+    const cap = reduced ? 145 : 238;
     let time = 0;
     function countAt(end) {
       while (time + .001 < end) {
@@ -316,18 +316,23 @@ test("a random breeze eases the bounded petal pool in and out", () => {
     const layers = scene.getObjectByName("Spring wind · river, eddies and water");
     assert.equal(countAt(19.5), calm);
     assert.equal(layers.visible, false);
-    const rising = countAt(25);
-    assert.ok(rising > calm && rising < cap);
-    assert.equal(countAt(33), cap);
+    assert.equal(countAt(24), calm);
+    const rising = layers.count;
+    assert.ok(rising > 0 && rising < cap);
+    assert.equal(countAt(29), calm);
     assert.equal(layers.visible, true);
-    assert.ok(layers.count + cap < calm * 4.1);
-    countAt(46);
+    assert.equal(layers.count, cap);
+    assert.ok(layers.count + calm > calm * 3 && layers.count + calm < calm * 4);
+    countAt(35);
+    assert.ok(layers.count > 0 && layers.count < cap);
+    countAt(38.5);
     assert.equal(layers.visible, false);
-    assert.equal(countAt(88), calm);
+    assert.equal(layers.count, 0);
     grove.leave();
     assert.equal(layers.visible, false);
     assert.equal(petals.visible, false);
-    assert.equal(petals.instanceMatrix.count, cap);
+    assert.equal(petals.instanceMatrix.count, calm);
+    assert.equal(layers.instanceMatrix.count, cap);
   }
 });
 

@@ -2,7 +2,7 @@ import { addTutorialGlow } from "./object-touch.js";
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { insideSpring } from "./spring-interaction.js";
-import { createSpringWindPetals } from "./spring-wind-petals.js";
+import { SPRING_GUST, createSpringWindPetals, springGustStrength } from "./spring-wind-petals.js";
 import { createFallingFoliage } from "./falling-foliage.js";
 import { seeded, terrainHeight } from "./map.js";
 import { CHERRY_FORK_HEIGHT, CHERRY_TRUNK_RADIUS, SPRING_BOULDERS, SPRING_FALLS, SPRING_MEADOW, SPRING_OUTLET_RANGE, SPRING_POOL, SPRING_RIVER_COLUMNS, SPRING_REST_ROCK, SPRING_TREES, forestCreekX, poolEdgeScale, springOutlet, springPoint, springWaterDepth, springWaterSample } from "./spring-layout.js";
@@ -536,7 +536,10 @@ function springWaterSurface(parent, ripples) {
           float wake = 1.0 - smoothstep(.01, .05, abs(wave + .14));
           footsteps += (crest + wake * .36) * (1.0 - age) * smoothstep(0.0, .13, age);
         }
-        vec3 localWater = mix(day, dusk, streamNight) + light * (details * (1.0 + streamWind * .48) + rings * (1.0 + streamWind * .15) + foam + footsteps * .16);
+        float driftingCrests = pow(max(0.0, sin(dot(p, vec2(.985, .174)) * 5.1
+          + sin(p.y * 2.9) * .7 - streamClock * 5.6)), 12.0)
+          * smoothstep(.0, .17, depth) * streamWind * .028;
+        vec3 localWater = mix(day, dusk, streamNight) + light * (driftingCrests + details * (1.0 + streamWind * .32) + rings * (1.0 + streamWind * .15) + foam + footsteps * .16);
         outgoingLight = mix(outgoingLight, localWater, valley);
         #include <opaque_fragment>`);
   };
@@ -668,7 +671,7 @@ function grovePetals(parent, random, reduced) {
   const geometry = petalGeometry(reduced ? 2 : 3);
   const material = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, emissive: 0xdca1c0, emissiveIntensity: .16 });
   const falling = createFallingFoliage(root, geometry, material, {
-    name: "Drifting cherry petals", colors: blossomColors, count: reduced ? 96 : 155, calmCount: reduced ? 51 : 84,
+    name: "Drifting cherry petals", colors: blossomColors, count: reduced ? 51 : 84,
     interval: reduced ? .048 : .032, nearFade: .85, range: 36, restScale: 1.65,
     surface(x, z) {
       const y = terrainHeight(x, z);
@@ -713,8 +716,8 @@ function grovePetals(parent, random, reduced) {
       driftX = driftZ = 0;
     },
     update(player, camera, elapsed, night, time, wind) {
-      falling.update(player, camera, elapsed, night, wind);
-      spectacle.update(camera, time, wind);
+      falling.update(player, camera, elapsed, night);
+      spectacle.update(player, camera, time, wind);
       material.emissiveIntensity = .16 + night * .20;
       const follow = 1 - Math.exp(-elapsed * .65);
       driftX += (wind.x * 1.05 - driftX) * follow;
@@ -903,7 +906,7 @@ export function createGroveBreeze(random = Math.random) {
       next = 15 + random() * 10;
     }
     clock += elapsed;
-    if (start !== undefined && clock >= start + 25) {
+    if (start !== undefined && clock >= start + SPRING_GUST.end) {
       start = undefined;
       lastEnd = clock;
       next = clock + 45 + random() * 30;
@@ -921,10 +924,10 @@ export function createGroveBreeze(random = Math.random) {
     }
     const age = start === undefined ? -1 : clock - start;
     wind.age = age;
-    wind.phase = age < 0 ? "calm" : age < 4 ? "rising" : age < 10 ? "passing" : age < 18 ? "peak" : "falling";
-    wind.strength = THREE.MathUtils.smoothstep(age, 0, 10) * (1 - THREE.MathUtils.smoothstep(age, 18, 25));
-    wind.x = wind.strength * 1.13;
-    wind.z = wind.strength * .20;
+    wind.phase = age < 0 ? "calm" : age < 3 ? "rising" : age < SPRING_GUST.rise ? "passing" : age < SPRING_GUST.ease ? "peak" : "falling";
+    wind.strength = springGustStrength(age);
+    wind.x = wind.strength * SPRING_GUST.x * 1.15;
+    wind.z = wind.strength * SPRING_GUST.z * 1.15;
     return wind;
   }
   update.reset = reset;
@@ -1024,7 +1027,7 @@ ${shader.vertexShader}`.replace("#include <project_vertex>", `
               float response = smoothstep(delay, .74 + delay, length(groveWind.xy));
               float arrival = mix(.25, 3.8, smoothstep(-65.0, -29.0, tip.x));
               float gustFront = smoothstep(arrival, arrival + 1.4, groveWind.w);
-              float sway = gustFront * response * (.076 + .031 * sin(groveWind.z * 1.9 + tip.x * .44 + tip.z * .37));
+              float sway = gustFront * response * (.098 + .036 * sin(groveWind.z * 1.9 + tip.x * .44 + tip.z * .37));
               mvPosition += modelViewMatrix * vec4(groveWind.x * shelter * sway, 0.0,
                 groveWind.y * shelter * sway, 0.0);
               gl_Position = projectionMatrix * mvPosition;

@@ -87,14 +87,14 @@ test("seating eases onto the petal-covered rock and returns to a saveable safe b
   assert.equal(seat.active, false);
 });
 
-test("spring wind lasts 25 seconds, survives standing, repeats and resets on leaving", () => {
+test("spring wind lasts 18 seconds, survives standing, repeats and resets on leaving", () => {
   const breeze = createGroveBreeze(() => .5);
   assert.equal(breeze(19.9).event, 0);
   assert.equal(breeze(.1).phase, "rising");
   assert.equal(breeze(4, true).phase, "passing");
   assert.equal(breeze(6, false).phase, "peak");
-  assert.equal(breeze(8).phase, "falling");
-  assert.equal(breeze(7).phase, "calm");
+  assert.equal(breeze(4).phase, "falling");
+  assert.equal(breeze(4).phase, "calm");
   assert.equal(breeze(59.9).event, 1);
   assert.equal(breeze(.1).event, 2);
   assert.equal(breeze(0, false, false).age, -1);
@@ -108,7 +108,7 @@ test("sitting can bring the spring wind forward after the cooldown, without star
   assert.equal(breeze(0, true).event, 0);
   assert.equal(breeze(2.3, true).phase, "rising");
   assert.equal(breeze(10, false).strength, 1);
-  assert.equal(breeze(15.01).phase, "calm");
+  assert.equal(breeze(8.01).phase, "calm");
   assert.equal(breeze(20, true).event, 1);
   breeze(13, false);
   breeze(0, true);
