@@ -1,5 +1,8 @@
 export const retreatEffects = {
-  cliffClouds: { enabled: true, drift: 1.15 },
-  crescent: { enabled: true, seedScale: .15, seedLift: 1.55, nightLift: 3.20, transitionSeconds: 10 },
-  bed: { enabled: true, extraLift: .26, approachJumpBoost: .57, amplitude: .062, period: 8, sparks: true },
+  crescent: { enabled: true, seedScale: .15, seedLift: 1.18, nightLift: .78, nightScale: .64, transitionSeconds: 10 },
+  bed: { visible: true, lift: .48, amplitude: .043, period: 8 },
+  groundLight: true,
+  woodlandStars: true,
+  moonFlowers: true,
+  softenBackdrop: true,
 };

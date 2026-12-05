@@ -40,11 +40,11 @@ export function retreatLocalWalkable(x, z, margin = .78) {
 
 export const retreatPoint = (x, z) => ({ x: x + RETREAT_ORIGIN.x, z: z + RETREAT_ORIGIN.z });
 
-export const RETREAT_ALTAR = retreatPoint(-4, -2.65);
+export const RETREAT_ALTAR = retreatPoint(18.6, -2.5);
 export const RETREAT_DIARY = retreatPoint(2.45, 6.1);
-export const RETREAT_HABITAT = retreatPoint(18.6, -2.5);
-export const RETREAT_ALTAR_BASE = RETREAT_ORIGIN.y + retreatHeight(-4, -2.65);
-export const RETREAT_HABITAT_BASE = RETREAT_ORIGIN.y + retreatHeight(18.6, -2.5);
+export const RETREAT_HABITAT = retreatPoint(-7.3, -2.9);
+export const RETREAT_ALTAR_BASE = RETREAT_ORIGIN.y + retreatHeight(18.6, -2.5);
+export const RETREAT_HABITAT_BASE = RETREAT_ORIGIN.y + retreatHeight(-7.3, -2.9);
 
 export const RETREAT_TREES = [
   [-27,-6,1.50,2], [-27,3.8,1.72,1], [-24,-1.9,1.55,0], [-23,5.55,1.45,3],

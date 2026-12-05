@@ -4,8 +4,9 @@ import { retreatEffects } from "./moon-retreat-effects.js";
 import { nightBlend } from "./day-night.js";
 import { createAltarLights } from "./energy-altar-lights.js";
 import { createObjectTutorial } from "./object-touch.js";
+import { terrainHeight } from "./map.js";
 import { moonlightMask } from "./moonlight.js";
-import { ALTAR_BASE, ALTAR_FLOOR, ALTAR_MOON_STYLE, ALTAR_PLINTH, ALTAR_SCULPTURE, ALTAR_STAIRS, ALTAR_STELE, ALTAR_YAW, ENERGY_ALTAR, altarEdge, altarTreadReach, nearAltar } from "./energy-altar-layout.js";
+import { ALTAR_BASE, ALTAR_BOOK_LIFT, ALTAR_FLOOR, ALTAR_MOON_STYLE, ALTAR_PLINTH, ALTAR_SCULPTURE, ALTAR_STELE, ALTAR_YAW, ENERGY_ALTAR, nearAltar } from "./energy-altar-layout.js";
 
 const entryLine = "这里以前住着一颗石头。";
 const memorialLine = "谢谢你曾经给我的光。";
@@ -42,18 +43,6 @@ const idleLines = [
   "我现在有自己的光，也有想念的自由。",
   "今天的我，也有好好生活。",
 ];
-
-function sculptedStone(profile, material, outline, segments = 48) {
-  const geometry = new THREE.LatheGeometry(profile.map(([radius, y]) => new THREE.Vector2(radius, y)), segments);
-  const vertices = geometry.attributes.position;
-  for (let i = 0; i < vertices.count; i++) {
-    const x = vertices.getX(i), z = vertices.getZ(i);
-    const scale = outline(Math.atan2(z, x));
-    vertices.setXYZ(i, x * scale, vertices.getY(i), z * scale);
-  }
-  geometry.computeVertexNormals();
-  return new THREE.Mesh(geometry, material);
-}
 
 function roundedSlab(shape, depth, bevel, material) {
   return new THREE.Mesh(new THREE.ExtrudeGeometry(shape, {
@@ -162,27 +151,6 @@ function etchedLines(paths, material) {
   return mesh;
 }
 
-function platformInlay(material) {
-  const paths = [[.925, .49, 5.66], [.884, 1.16, 4.87]].map(([scale, start, end]) => ({
-    width: scale > .9 ? .046 : .026,
-    points: Array.from({ length: 90 }, (_, i) => {
-      const angle = THREE.MathUtils.lerp(start, end, i / 89);
-      const radius = altarEdge(-angle) * scale;
-      return [Math.cos(angle) * radius, Math.sin(angle) * radius];
-    }),
-  }));
-  for (const [x, y, size] of [[-1.24, 1.24, .22], [.96, .43, .17], [-3.22, -.13, .15], [-2.44, .79, .1],
-    [.61, 2.71, .13], [1.35, 2.55, .085], [-2.45, -1.73, .115], [3.42, .96, .12]]) {
-    const points = [[0, 1], [.23, .23], [1, 0], [.23, -.23], [0, -1], [-.23, -.23], [-1, 0], [-.23, .23], [0, 1]]
-      .map(([dx, dy]) => [x + dx * size * .76, y + dy * size]);
-    paths.push({ points, width: .019 });
-  }
-  const mesh = etchedLines(paths, material);
-  mesh.rotation.x = -Math.PI / 2;
-  mesh.position.y = ALTAR_FLOOR + .004;
-  return mesh;
-}
-
 function moonShape() {
   const shape = new THREE.Shape();
   shape.moveTo(2.24, 6.62);
@@ -225,12 +193,8 @@ function sculptedMoon(shape, face, rim, gold, glowMap) {
   return { moon, glow };
 }
 
-function readingStone(stone, pageMaterial, gold) {
+function floatingBook(stone, pageMaterial, gold) {
   const book = new THREE.Group();
-  book.add(sculptedStone([
-    [.68, 0], [.82, .06], [.81, .20], [.67, .36], [.39, .46], [0, .46],
-  ], stone, (angle) => .84 + .1 * Math.cos(angle * 2 + .5), 32));
-
   const page = new THREE.Shape();
   page.moveTo(.005, -.42);
   page.bezierCurveTo(.23, -.24, .58, -.39, .79, -.45);
@@ -246,14 +210,14 @@ function readingStone(stone, pageMaterial, gold) {
     })), gold);
     marks.position.z = .127;
     leaf.add(marks);
-    leaf.position.set(side * .033, .53, 0);
+    leaf.position.set(side * .033, 0, 0);
     leaf.rotation.set(-1.16, 0, side * .055);
     leaf.scale.x = side;
     book.add(leaf);
   }
   const binding = new THREE.Mesh(new THREE.CylinderGeometry(.045, .065, .82, 8), stone);
   binding.rotation.x = -1.16;
-  binding.position.set(0, .58, -.027);
+  binding.position.set(0, .05, -.027);
   book.add(binding);
   return book;
 }
@@ -298,68 +262,6 @@ function crescentStars(texture, z) {
   };
 }
 
-function altarTread(level, material) {
-  const { angle } = ALTAR_STAIRS;
-  const { offset, y, halfWidth } = level;
-  const profile = [[-.16, -.16], [offset - .07, -.16], [offset, -.03],
-    [offset, y - .067], [offset - .035, y - .017], [offset - .10, y], [-.16, y]];
-  const vertices = [], indices = [];
-  const segments = 48;
-  const count = profile.length;
-  for (let i = 0; i <= segments; i++) {
-    const local = halfWidth * (2 * i / segments - 1);
-    const a = angle + local;
-    const edge = altarEdge(a);
-    const scale = altarTreadReach(level, local) / offset;
-    profile.forEach(([r, height]) => {
-      const radius = edge + (r > 0 ? r * scale : r);
-      vertices.push(Math.cos(a) * radius, height, Math.sin(a) * radius);
-    });
-    if (i === 0) continue;
-    for (let j = 1; j < count; j++) {
-      const previous = (i - 1) * count + j - 1;
-      const next = i * count + j - 1;
-      indices.push(previous, previous + 1, next, previous + 1, next + 1, next);
-    }
-  }
-  for (const [a, b, c] of THREE.ShapeUtils.triangulateShape(profile.map(([r, y]) => new THREE.Vector2(r, y)), [])) {
-    const end = segments * count;
-    indices.push(c, b, a, end + a, end + b, end + c);
-  }
-  const geometry = new THREE.BufferGeometry()
-    .setAttribute("position", new THREE.Float32BufferAttribute(vertices, 3)).setIndex(indices);
-  geometry.computeVertexNormals();
-  return new THREE.Mesh(geometry, material);
-}
-
-function pedestalGlow() {
-  const positions = [], colors = [], indices = [];
-  const segments = 84;
-  const tint = new THREE.Color(0xffb478);
-  const bands = [[-.55, 0], [.06, .37], [.50, .23], [1.08, 0]];
-  for (let i = 0; i <= segments; i++) {
-    const angle = i / segments * Math.PI * 2;
-    const edge = altarEdge(angle);
-    for (const [offset, alpha] of bands) {
-      positions.push(Math.cos(angle) * (edge + offset), .057, Math.sin(angle) * (edge + offset));
-      colors.push(tint.r, tint.g, tint.b, alpha);
-    }
-    if (!i) continue;
-    for (let ring = 0; ring < bands.length - 1; ring++) {
-      const a = (i - 1) * bands.length + ring, b = i * bands.length + ring;
-      indices.push(a, b, a + 1, a + 1, b, b + 1);
-    }
-  }
-  const geometry = new THREE.BufferGeometry()
-    .setAttribute("position", new THREE.Float32BufferAttribute(positions, 3))
-    .setAttribute("color", new THREE.Float32BufferAttribute(colors, 4)).setIndex(indices);
-  const mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({
-    transparent: true, depthWrite: false, vertexColors: true, toneMapped: false, blending: THREE.AdditiveBlending,
-  }));
-  mesh.raycast = () => {};
-  return mesh;
-}
-
 export function createEnergyAltar(parent, moonStyle = ALTAR_MOON_STYLE) {
   const group = new THREE.Group();
   group.name = ENERGY_ALTAR.id;
@@ -371,29 +273,12 @@ export function createEnergyAltar(parent, moonStyle = ALTAR_MOON_STYLE) {
   texture.magFilter = texture.minFilter = THREE.LinearFilter;
   texture.needsUpdate = true;
 
-  const stone = new THREE.MeshStandardMaterial({ color: 0xe4d7bc, roughness: .9 });
-  const plinthStone = stone.clone();
   const ivory = new THREE.MeshStandardMaterial({ color: 0xfff2df, roughness: .52, metalness: .02 });
   const pearlEdge = new THREE.MeshStandardMaterial({ color: 0xeee2cb, roughness: .53 });
   const rim = new THREE.MeshStandardMaterial({ color: 0xebdaba, roughness: .76 });
   const gold = new THREE.MeshStandardMaterial({ color: 0xb99a62, roughness: .72, side: THREE.DoubleSide });
   const pageMaterial = new THREE.MeshStandardMaterial({ color: 0xf9ebd1, roughness: .8 });
   const bookBase = new THREE.MeshStandardMaterial({ color: 0x9a8b71, roughness: .92 });
-  const footing = sculptedStone([
-    [.98, -.29], [.999, -.086], [1, .055], [.993, .121], [.981, .173],
-    [.969, .224], [.958, .264], [.951, .31],
-  ], rim, altarEdge, 84);
-  const platform = sculptedStone([
-    [.951, .31], [.954, .345], [.97, .402], [.988, .452], [.996, .512],
-    [.991, .57], [.972, .611], [.952, ALTAR_FLOOR], [0, ALTAR_FLOOR],
-  ], stone, altarEdge, 84);
-  const waist = sculptedStone([
-    [.959, .284], [.956, .298], [.956, .323], [.96, .339],
-  ], gold, altarEdge, 84);
-  const underglow = pedestalGlow();
-  group.add(footing, platform, waist, platformInlay(gold), underglow);
-  for (const level of ALTAR_STAIRS.levels) group.add(altarTread(level, stone));
-
   const shape = moonShape();
   const adaptive = moonStyle === "adaptive";
   const solidMoon = moonStyle === "hollow" ? undefined
@@ -428,50 +313,38 @@ export function createEnergyAltar(parent, moonStyle = ALTAR_MOON_STYLE) {
   if (seed) {
     seed.name = "Sleeping altar crescent";
     seed.position.z = ALTAR_SCULPTURE.localZ;
-    seed.raycast = () => {};
+    seed.userData.ignoreTouchOcclusion = true;
     floating.add(seed);
   }
   const updateLights = createAltarLights(framework, shape, moonStyle !== "solid");
 
-  const seatOutline = (angle) => 1 + .065 * Math.cos(angle * 3 + .6) + .055 * Math.sin(angle * 2);
-  const seat = sculptedStone([
-    [.64, 0], [.80, .055], [.86, .165], [.84, .30], [.75, .43], [.64, .55],
-    [.51, .618], [.43, .63], [.36, .61], [.32, .57], [.28, .48], [.20, .444], [0, .444],
-  ], plinthStone, seatOutline);
-  const lip = sculptedStone([[.402, .626], [.39, .624]], gold, seatOutline);
-  lip.raycast = () => {};
-  lip.userData.ignoreTouchOcclusion = true;
-  seat.add(lip);
-  const stoneVertices = seat.geometry.attributes.position;
-  const stoneTints = [];
-  for (let i = 0; i < stoneVertices.count; i++) {
-    const radius = Math.hypot(stoneVertices.getX(i), stoneVertices.getZ(i));
-    const recess = stoneVertices.getY(i) > .40 ? .32 * (1 - THREE.MathUtils.smoothstep(radius, .19, .39)) : 0;
-    stoneTints.push(1 - recess, 1 - recess * 1.12, 1 - recess * 1.24);
-  }
-  seat.geometry.setAttribute("color", new THREE.Float32BufferAttribute(stoneTints, 3));
-  plinthStone.vertexColors = true;
-  seat.position.set(ALTAR_PLINTH.localX, ALTAR_FLOOR, ALTAR_PLINTH.localZ);
-  group.add(seat);
+  // Memorial remains available from its usual prompt and a tap near the moon's projection.
+  const seat = new THREE.Mesh(new THREE.SphereGeometry(.72, 8, 6), new THREE.MeshBasicMaterial({ visible: false }));
+  seat.name = "Altar memorial touch area";
+  seat.position.set(ALTAR_PLINTH.localX, .51, ALTAR_PLINTH.localZ);
+  seat.userData.ignoreTouchOcclusion = true;
+  const plaque = floatingBook(bookBase, pageMaterial, gold);
+  plaque.name = "Floating altar book";
+  plaque.position.set(ALTAR_STELE.localX, ALTAR_BOOK_LIFT, ALTAR_STELE.localZ);
+  group.add(seat, plaque);
 
-  const plaque = readingStone(bookBase, pageMaterial, gold);
-  plaque.position.set(ALTAR_STELE.localX, ALTAR_FLOOR, ALTAR_STELE.localZ);
-  group.add(plaque);
-
-  const haloMaterial = new THREE.MeshBasicMaterial({ map: texture, transparent: true, depthWrite: false, toneMapped: false });
-  const halo = new THREE.Mesh(new THREE.PlaneGeometry(3.25, 3.25), haloMaterial);
-  halo.rotation.x = -Math.PI / 2;
-  halo.position.set(seat.position.x, ALTAR_FLOOR + .012, seat.position.z);
-  halo.raycast = () => {};
-  group.add(halo);
-  const moonPool = new THREE.Mesh(new THREE.PlaneGeometry(8.45, 7.8), haloMaterial.clone());
-  moonPool.rotation.x = -Math.PI / 2;
-  moonPool.position.set(-.35, ALTAR_FLOOR + .009, -.6);
+  const moonPool = new THREE.Mesh(new THREE.PlaneGeometry(8.1, 7.2, 22, 20), new THREE.MeshBasicMaterial({
+    map: texture, color: 0xffeacb, transparent: true, depthWrite: false, toneMapped: false,
+    blending: THREE.AdditiveBlending,
+  }));
+  moonPool.geometry.rotateX(-Math.PI / 2).translate(0, 0, ALTAR_SCULPTURE.localZ * retreatEffects.crescent.nightScale);
   moonPool.raycast = () => {};
-  group.add(moonPool);
-  const fill = new THREE.PointLight(0xe1ecff, 0, 10, 2);
-  fill.position.set(-.55, ALTAR_FLOOR + 3.18, -.8);
-  group.add(fill);
+  moonPool.name = "Warm moonlight on the grass";
+  if (retreatEffects.groundLight) {
+    group.updateWorldMatrix(true, false);
+    const positions = moonPool.geometry.attributes.position;
+    const world = new THREE.Vector3();
+    for (let i = 0; i < positions.count; i++) {
+      group.localToWorld(world.fromBufferAttribute(positions, i));
+      positions.setY(i, terrainHeight(world.x, world.z) - ALTAR_BASE + .03);
+    }
+    group.add(moonPool);
+  }
   const vertices = new THREE.BufferAttribute(new Float32Array(8 * 3), 3).setUsage(THREE.DynamicDrawUsage);
   const colors = new THREE.BufferAttribute(new Float32Array(8 * 4), 4).setUsage(THREE.DynamicDrawUsage);
   const dustGeometry = new THREE.BufferGeometry().setAttribute("position", vertices).setAttribute("color", colors);
@@ -486,12 +359,13 @@ export function createEnergyAltar(parent, moonStyle = ALTAR_MOON_STYLE) {
   const silverGold = new THREE.Color(0xefe2c9);
   group.updateWorldMatrix(true, true);
   const anchors = [
-    seat.localToWorld(new THREE.Vector3(0, ALTAR_PLINTH.height + .14, 0)),
-    plaque.localToWorld(new THREE.Vector3(0, .94, 0)),
+    seat.localToWorld(new THREE.Vector3(0, .28, 0)),
+    plaque.localToWorld(new THREE.Vector3(0, .45, 0)),
   ];
 
   return {
     seat, plaque, anchors,
+    get visibleSeed() { return seed?.visible ? seed : null; },
     update(time, night, memorial, nearby, form = night) {
       const phase = time * .001;
       const wingForm = THREE.MathUtils.smoothstep(form, .14, 1);
@@ -501,7 +375,7 @@ export function createEnergyAltar(parent, moonStyle = ALTAR_MOON_STYLE) {
         ? THREE.MathUtils.lerp(crescent.seedLift, crescent.nightLift, wake) : 4.45) +
         .077 * Math.sin(phase * .53);
       if (seed) {
-        floating.scale.setScalar(THREE.MathUtils.lerp(crescent.seedScale, 1, wake));
+        floating.scale.setScalar(THREE.MathUtils.lerp(crescent.seedScale, crescent.nightScale, wake));
         seedMaterial.opacity = 1 - THREE.MathUtils.smoothstep(form, .17, .72);
         seedMaterial.depthWrite = seedMaterial.opacity >= .999;
         seed.visible = seedMaterial.opacity > .003;
@@ -524,25 +398,15 @@ export function createEnergyAltar(parent, moonStyle = ALTAR_MOON_STYLE) {
       if (solidMoon) solidMoon.glow.material.opacity = .055 + night * .095;
       stars.update(phase, night, nearby, wakesAtDusk ? starForm : 1);
       if (framework.visible) updateLights(phase, night, starForm, wingForm, wakesAtDusk);
-      underglow.visible = night > .015;
-      underglow.material.opacity = night * .47;
-      stone.emissive.copy(silver);
-      stone.emissiveIntensity = .16 * night;
-      pageMaterial.emissive.copy(silver);
+      pageMaterial.emissive.copy(warm);
       pageMaterial.emissiveIntensity = .18 * night;
-      plinthStone.emissive.copy(warm).lerp(silverGold, night);
-      plinthStone.emissiveIntensity = .04 + night * .23 + memorial * .40;
-      fill.intensity = night * 22;
-      moonPool.visible = night > .015;
-      moonPool.material.color.copy(silver);
-      moonPool.material.opacity = night * .40;
-      moonPool.scale.setScalar(.98 + .035 * Math.sin(phase * .68));
-      haloMaterial.color.copy(plinthStone.emissive);
-      haloMaterial.opacity = night * .27 + memorial * .52;
-      halo.scale.setScalar(.94 + .08 * Math.sin(phase * 1.04) + memorial * .12);
+      plaque.position.y = ALTAR_BOOK_LIFT + .045 * Math.sin(phase * .62);
+      anchors[1].y = ALTAR_BASE + plaque.position.y + .45;
+      moonPool.visible = night > .015 || memorial > 0;
+      moonPool.material.opacity = night * .64 + memorial * .26;
       dust.visible = nearby && (night > .04 || memorial > 0);
       if (!dust.visible) return;
-      dust.material.color.copy(plinthStone.emissive);
+      dust.material.color.copy(silverGold);
       dust.material.opacity = Math.min(.88, night * .60 + memorial * .65);
       for (let i = 0; i < vertices.count; i++) {
         const rise = (phase * .23 + i / vertices.count) % 1;
@@ -657,7 +521,8 @@ export function bindAltarInteraction({ camera, occludes, dialogue, getState, cle
     tap(player, time, altar, hitTarget) {
       for (const [index, target] of [altar.plaque, altar.seat].entries()) {
         const action = 1 - index;
-        if (!reachable(player, action) || !hitTarget(target)) continue;
+        if (!reachable(player, action)) continue;
+        if (!hitTarget(target) && (action !== 0 || !altar.visibleSeed || !hitTarget(altar.visibleSeed))) continue;
         activate(action, time);
         return true;
       }

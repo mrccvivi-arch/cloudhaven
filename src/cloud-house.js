@@ -2,7 +2,6 @@ import * as THREE from "three";
 import { HABITAT, HABITAT_BASE, HABITAT_LIFT, HABITAT_SCALE, HABITAT_YAW, MOON_STORAGE, cloudFloor, cloudRadius, cloudRimHeight } from "./cloud-house-layout.js";
 
 import { retreatEffects } from "./moon-retreat-effects.js";
-import { moonlightMask } from "./moonlight.js";
 
 function cloudGeometry() {
   const geometry = new THREE.BufferGeometry();
@@ -71,54 +70,18 @@ export function createCloudHabitat(parent) {
   cloud.position.set(HABITAT.x, HABITAT_BASE + HABITAT_LIFT, HABITAT.z);
   cloud.scale.setScalar(HABITAT_SCALE);
   cloud.rotation.y = HABITAT_YAW;
-  parent.add(cloud);
-  // The clouds share the habitat's geometry and stay below the playable rim.
-  const cliffMaterial = new THREE.MeshLambertMaterial({
-    vertexColors: true, emissive: 0xe8e8ed, emissiveIntensity: .20,
-  });
-  const cliffClouds = retreatEffects.cliffClouds.enabled ? [
-    [101, -.35, 61, .79, .48, .6],
-    [116, .10, 59.2, .58, .53, -.4],
-    [132, .83, 55, 1.02, .56, 1.4],
-    [129.7, -1.8, 38.7, .69, .51, -.8],
-  ].map(([x, y, z, width, height, yaw], i) => {
-    const mesh = new THREE.Mesh(cloud.geometry, cliffMaterial);
-    mesh.name = "Retreat cliff cloud";
-    mesh.scale.set(width, height, width);
-    mesh.position.set(x, y, z);
-    mesh.rotation.y = yaw;
-    mesh.raycast = () => {};
-    parent.add(mesh);
-    return { mesh, x, y, z, phase: i * 1.83 };
-  }) : [];
-  const cloudDay = new THREE.Color(0xfff7e9), cloudNight = new THREE.Color(0xabc0d7);
-
-  const sparks = [];
-  if (retreatEffects.bed.enabled && retreatEffects.bed.sparks) {
-    const map = new THREE.DataTexture(moonlightMask("glow"), 64, 64);
-    map.minFilter = map.magFilter = THREE.LinearFilter;
-    map.needsUpdate = true;
-    for (const color of [0xffe1a5, 0xfff5dc]) {
-      const spark = new THREE.Sprite(new THREE.SpriteMaterial({
-        map, color, transparent: true, depthWrite: false,
-      }));
-      spark.visible = false;
-      spark.raycast = () => {};
-      parent.add(spark);
-      sparks.push(spark);
-    }
-  }
-  const shadow = softOval(10, 7, 0x45575e);
+  if (retreatEffects.bed.visible) parent.add(cloud);
+  const shadow = softOval(2.35, 2.08, 0x45575e);
   shadow.position.set(HABITAT.x - .06, HABITAT_BASE + .012, HABITAT.z + .18);
   shadow.rotateZ(HABITAT_YAW);
-  parent.add(shadow);
-  const glow = softOval(4.2, 2.4, 0xfff5d8);
+  if (retreatEffects.bed.visible) parent.add(shadow);
+  const glow = softOval(1.05, .68, 0xfff5d8);
   glow.position.set(HABITAT.x, HABITAT_BASE + HABITAT_LIFT + 1.515 * HABITAT_SCALE, HABITAT.z);
   glow.rotateZ(HABITAT_YAW);
-  parent.add(glow);
+  if (retreatEffects.bed.visible) parent.add(glow);
 
   const chest = new THREE.Group();
-  chest.scale.setScalar(HABITAT_SCALE);
+  chest.scale.setScalar(.29);
   chest.rotation.y = HABITAT_YAW;
   parent.add(chest);
   const crescent = new THREE.Shape();
@@ -135,33 +98,14 @@ export function createCloudHabitat(parent) {
   return {
     chest, cloud,
     setOpen(progress) { open = THREE.MathUtils.smoothstep(progress, 0, 1); },
-    update(night, offset, seconds = 0) {
-      cliffMaterial.color.copy(cloudDay).lerp(cloudNight, night);
-      cliffMaterial.emissive.copy(cliffMaterial.color);
-      cliffMaterial.emissiveIntensity = .16 + night * .16;
-      for (const { mesh, x, y, z, phase } of cliffClouds) {
-        const drift = seconds * .049 + phase;
-        mesh.position.set(x + Math.sin(drift) * retreatEffects.cliffClouds.drift,
-          y + .17 * Math.sin(drift * .79), z + .39 * Math.cos(drift));
-      }
-      for (const [i, spark] of sparks.entries()) {
-        const progress = ((seconds + i * .53) % (i ? 27 : 17)) / 2.65;
-        const strength = THREE.MathUtils.smoothstep(night, .55, .95);
-        spark.visible = strength > 0 && progress < 1;
-        if (!spark.visible) continue;
-        spark.position.set(HABITAT.x + (i ? .82 : -.66) + progress * .25,
-          HABITAT_BASE + HABITAT_LIFT + offset + .27 - progress * .94,
-          HABITAT.z + (i ? -.96 : .43) + progress * .16);
-        spark.scale.setScalar(.19 - .07 * progress);
-        spark.material.opacity = .74 * strength * Math.sin(Math.PI * progress);
-      }
+    update(night, offset) {
       cloud.position.y = HABITAT_BASE + HABITAT_LIFT + offset;
       cloud.material.emissiveIntensity = .15 + night * .15;
       shadow.material.uniforms.opacity.value = .24 - offset * .28;
       glow.position.y = HABITAT_BASE + HABITAT_LIFT + 1.515 * HABITAT_SCALE + offset;
       glow.visible = night > .01;
       glow.material.uniforms.opacity.value = night * .145;
-      chest.position.set(MOON_STORAGE.x, cloudFloor(MOON_STORAGE.x, MOON_STORAGE.z, offset), MOON_STORAGE.z);
+      chest.position.set(MOON_STORAGE.x, retreatEffects.bed.visible ? cloudFloor(MOON_STORAGE.x, MOON_STORAGE.z, offset) : HABITAT_BASE + .57, MOON_STORAGE.z);
       moon.position.y = .46 + open * .11;
       moon.rotation.y = -.17 - open * .48;
       moon.rotation.z = -.35 + open * .18;

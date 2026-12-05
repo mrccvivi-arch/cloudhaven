@@ -15,7 +15,7 @@ test("the floating habitat can be jumped onto, carries the player and can be lef
   assert.equal(availableSpot(player), undefined);
   assert.ok(jump(player));
   for (let i = 0; i < 103; i++) {
-    movePlayer(player, i < 51 ? .08 : 0, 0, .01, undefined, cloudFloat(i * .01));
+    movePlayer(player, i < 37 ? .08 : 0, 0, .01, undefined, cloudFloat(i * .01));
   }
   assert.ok(player.grounded && player.x > HABITAT.x - 2);
   for (let i = 0; i < 440; i++) {

@@ -1783,10 +1783,10 @@ export async function start() {
       if (player.layer === "ground") {
         dailyWorld.poll(time);
         world.updateDiaryStar(dailyWorld.unread, time);
-        world.updateForestPalette(night);
+        world.updateForestPalette(night, cloudTime);
         world.materials.update(time);
         world.piano.update(night, time);
-        world.habitat.update(night, cloudOffset, cloudTime);
+        world.habitat.update(night, cloudOffset);
         world.ginkgo.update(player, camera, elapsed, night);
         world.spring.update(player, camera, elapsed, night, time / 1000, springSeat.settled);
       }
@@ -2032,11 +2032,11 @@ export async function start() {
     });
     else if (player.layer === WINTER) world.winter.update(player, camera, 0, night);
     else {
-      world.updateForestPalette(night);
+      world.updateForestPalette(night, cloudTime);
       world.ginkgo.update(player, camera, 0, night);
       world.spring.update(player, camera, 0, night, performance.now() / 1000);
       world.piano.update(night, performance.now());
-      world.habitat.update(night, cloudOffset, cloudTime);
+      world.habitat.update(night, cloudOffset);
       world.lookout.update(0, night);
     }
     refreshInterface();

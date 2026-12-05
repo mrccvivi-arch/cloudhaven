@@ -21,7 +21,9 @@ import { trail } from "./summer-geometry.js";
 
 import { createEnergyAltar } from "./energy-altar.js";
 import { LEGACY_ALTAR } from "./energy-altar-layout.js";
-import { RETREAT_SEAM_X } from "./moon-retreat-layout.js";
+import { moonlightMask } from "./moonlight.js";
+import { retreatEffects } from "./moon-retreat-effects.js";
+import { RETREAT_SEAM_X, retreatPoint, RETREAT_TREES } from "./moon-retreat-layout.js";
 import { createRetreatTerrain } from "./moon-retreat-terrain.js";
 
 const wood = 0x916344;
@@ -82,6 +84,61 @@ function tree(parent, x, z, size, style, y = terrainHeight(x, z), forestMaterial
 function flower(parent, x, bloomY, z, color, scale = 1) {
   part(parent, "log", 0x608858, x, bloomY - .17 * scale, z, .035 * scale, .45 * scale, .035 * scale);
   return part(parent, "rock", color, x, bloomY, z, .125 * scale, .087 * scale, .126 * scale);
+}
+
+function retreatGarden(parent) {
+  const petals = new THREE.MeshLambertMaterial({
+    color: 0xfff5e4, emissive: 0xffe0b4, emissiveIntensity: 0, flatShading: true,
+  });
+  if (retreatEffects.moonFlowers) {
+    for (const [x, z, count] of [[-8.5, -1.25, 3], [-6.3, -4.8, 3], [16.1, -4.8, 4], [20.5, -.15, 3]]) {
+      for (let i = 0; i < count; i++) {
+        const angle = i * 2.399 + x;
+        const spread = .18 + i * .16;
+        const point = retreatPoint(x + Math.cos(angle) * spread, z + Math.sin(angle) * spread);
+        const scale = .75 + (i % 3) * .14;
+        const bloom = flower(parent, point.x, terrainHeight(point.x, point.z) + .24 * scale, point.z, 0xfff5e4, scale);
+        bloom.material = petals;
+      }
+    }
+  }
+
+  if (!retreatEffects.woodlandStars) return (night) => { petals.emissiveIntensity = night * .35; };
+  const sites = [0, 1, 3, 5, 7, 9, 10, 11, 12, 13].map((tree, i) => {
+    const { x, z } = RETREAT_TREES[tree];
+    const px = x + (i % 2 ? -.9 : 1.13), pz = z + (i % 2 ? -1.05 : .82);
+    return { x: px, y: terrainHeight(px, pz) + .62 + (i % 4) * .49, z: pz };
+  });
+  const map = new THREE.DataTexture(moonlightMask("glow"), 64, 64);
+  map.magFilter = map.minFilter = THREE.LinearFilter;
+  map.needsUpdate = true;
+  const positions = new THREE.Float32BufferAttribute(new Float32Array(sites.length * 3), 3).setUsage(THREE.DynamicDrawUsage);
+  const colors = new THREE.Float32BufferAttribute(new Float32Array(sites.length * 4), 4).setUsage(THREE.DynamicDrawUsage);
+  const geometry = new THREE.BufferGeometry().setAttribute("position", positions).setAttribute("color", colors);
+  const stars = new THREE.Points(geometry, new THREE.PointsMaterial({
+    map, size: .38, transparent: true, depthWrite: false, vertexColors: true, toneMapped: false,
+    blending: THREE.AdditiveBlending,
+  }));
+  stars.name = "Retreat woodland stars";
+  stars.frustumCulled = false;
+  stars.visible = false;
+  stars.raycast = () => {};
+  parent.add(stars);
+  const gold = new THREE.Color(0xffd994), cream = new THREE.Color(0xfff6e7);
+  return (night, seconds = 0) => {
+    petals.emissiveIntensity = night * .35;
+    const opacity = THREE.MathUtils.smoothstep(night, .28, .90);
+    stars.visible = opacity > .01;
+    if (!stars.visible) return;
+    for (const [i, { x, y, z }] of sites.entries()) {
+      const drift = seconds * (.28 + i * .016) + i * 2.399;
+      const fade = .16 + .84 * (.5 + .5 * Math.sin(seconds * (.51 + i * .03) + i * 1.72)) ** 2;
+      const color = i % 3 ? gold : cream;
+      positions.setXYZ(i, x + .32 * Math.sin(drift), y + .26 * Math.cos(drift * .87), z + .29 * Math.cos(drift));
+      colors.setXYZW(i, color.r, color.g, color.b, opacity * fade);
+    }
+    positions.needsUpdate = colors.needsUpdate = true;
+  };
 }
 
 function flowers(parent, x, y, z, palette = [0xf2b086, 0xffdc87, 0xf1e9bb]) {
@@ -314,7 +371,14 @@ function createGround(parent) {
     }
   }
   for (const { x, y, z, sx, sy, sz, yaw, color } of BORDER_ROCKS) {
-    part(parent, "rock", color, x, y, z, sx, sy, sz).rotation.y = yaw;
+    const rock = part(parent, "rock", color, x, y, z, sx, sy, sz);
+    rock.rotation.y = yaw;
+    if (retreatEffects.softenBackdrop && x > 0 && z >= 25) {
+      rock.material = rock.material.clone();
+      rock.material.color.lerp(new THREE.Color(0x899fab), .55);
+      rock.material.emissive.setHex(0x687c93);
+      rock.material.emissiveIntensity = .19;
+    }
   }
   ROUTE.slice(1).forEach(([x, z]) => {
     if (Math.abs(z - creekZ(x)) < 7) return;
@@ -364,9 +428,11 @@ function createGround(parent) {
       head.material = luminousPetals;
     }
   }
+  const updateRetreatGarden = retreatGarden(parent);
   batch(parent);
   let lastBlend = 0;
-  return (night) => {
+  return (night, seconds) => {
+    updateRetreatGarden(night, seconds);
     const blend = Math.round(night * 32) / 32;
     if (blend === lastBlend) return;
     lastBlend = blend;
