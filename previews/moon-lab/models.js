@@ -3,9 +3,9 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { createDynamicRig } from './dynamic-rig.js';
 import { addLocalMotion } from './local-motion.js';
 
-const files = { human: 'moon_optimized.glb', puff: 'mooncurl-puff.glb', v1: 'moon_v2_optimized.glb', v2: 'moon-cloud-spirit-v2.glb', dynamic: 'moon-cloud-spirit-v2-rigged.glb' };
+const files = { human: 'moon_optimized.glb', puff: 'mooncurl-puff.glb', v1: 'moon_v2_optimized.glb', v2: 'moon-cloud-spirit-v2.glb', dynamic: 'moon-cloud-spirit-v2-rigged.glb', parts: 'moon-cloud-spirit-v2-parts.glb' };
 
-export const isCloudSpirit = kind => kind === 'v1' || kind === 'v2' || kind === 'dynamic';
+export const isCloudSpirit = kind => kind === 'v1' || kind === 'v2' || kind === 'dynamic' || kind === 'parts';
 
 export async function loadModel(kind, onProgress) {
   const url = `${import.meta.env.BASE_URL}assets/moon-lab/${files[kind]}`;
@@ -91,5 +91,6 @@ export async function loadModel(kind, onProgress) {
     soft.color.setRGB(1.19, 1.32, 1.28).multiply(original.color);
     rig.push({ mesh, original, soft, weights: addLocalMotion(mesh) });
   });
-  return { body, triangles, rig, dynamic, size: size.multiplyScalar(normalization), byteLength: bytes.byteLength };
+  const crescent = kind === 'parts' ? model.getObjectByName('V2_Chest_Crescent') : undefined;
+  return { body, triangles, rig, dynamic, crescent, size: size.multiplyScalar(normalization), byteLength: bytes.byteLength };
 }

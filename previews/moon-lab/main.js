@@ -120,6 +120,14 @@ async function start() {
   let motionSpeed = 1;
   let motionPaused = false;
   let lastFrame = performance.now();
+  const partsControls = document.querySelector('#parts-controls');
+  const crescentToggle = document.querySelector('#toggle-crescent');
+  function displayCrescent(visible) {
+    current.crescent.visible = visible;
+    crescentToggle.setAttribute('aria-pressed', visible);
+  }
+  crescentToggle.addEventListener('click', () => displayCrescent(!current.crescent.visible));
+  document.querySelector('#restore-parts').addEventListener('click', () => displayCrescent(true));
   const dynamicControls = document.querySelector('#dynamic-controls');
 
   for (const field of ['binding', 'motion', 'speed']) {
@@ -214,6 +222,8 @@ async function start() {
       document.querySelector('#faces').textContent = current.triangles.toLocaleString('zh-CN');
       document.querySelector('#size').textContent = `${(current.byteLength / 1e6).toFixed(2)} MB`;
       document.querySelector('#materials').hidden = kind === 'human';
+      partsControls.hidden = !current.crescent;
+      if (current.crescent) displayCrescent(true);
       dynamicControls.hidden = !current.dynamic;
       document.querySelector('.actions').hidden = kind !== 'puff';
       document.querySelector('.hint').textContent = kind !== 'puff'
