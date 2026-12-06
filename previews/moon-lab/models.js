@@ -1,15 +1,16 @@
 import { Box3, FileLoader, Group, ShaderChunk, Vector3 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { createDynamicRig } from './dynamic-rig.js';
 import { addLocalMotion } from './local-motion.js';
 
-const files = { human: 'moon_optimized.glb', puff: 'mooncurl-puff.glb', v1: 'moon_v2_optimized.glb', v2: 'moon-cloud-spirit-v2.glb' };
+const files = { human: 'moon_optimized.glb', puff: 'mooncurl-puff.glb', v1: 'moon_v2_optimized.glb', v2: 'moon-cloud-spirit-v2.glb', dynamic: 'moon-cloud-spirit-v2-rigged.glb' };
 
-export const isCloudSpirit = kind => kind === 'v1' || kind === 'v2';
+export const isCloudSpirit = kind => kind === 'v1' || kind === 'v2' || kind === 'dynamic';
 
 export async function loadModel(kind, onProgress) {
   const url = `${import.meta.env.BASE_URL}assets/moon-lab/${files[kind]}`;
   const bytes = await new FileLoader().setResponseType('arraybuffer').loadAsync(url, onProgress);
-  const { scene: model } = await new GLTFLoader().parseAsync(bytes, '');
+  const { scene: model, animations } = await new GLTFLoader().parseAsync(bytes, '');
   const body = new Group();
   body.add(model);
   const bounds = new Box3().setFromObject(body, true);
@@ -22,8 +23,10 @@ export async function loadModel(kind, onProgress) {
 
   let triangles = 0;
   const rig = [];
+  let dynamic;
   model.traverse(mesh => {
     if (!mesh.isMesh) return;
+    if (kind === 'dynamic' && mesh.isSkinnedMesh) dynamic = createDynamicRig(mesh, animations);
     const { index, attributes } = mesh.geometry;
     triangles += (index?.count ?? attributes.position.count) / 3;
     if (isCloudSpirit(kind)) {
@@ -88,5 +91,5 @@ export async function loadModel(kind, onProgress) {
     soft.color.setRGB(1.19, 1.32, 1.28).multiply(original.color);
     rig.push({ mesh, original, soft, weights: addLocalMotion(mesh) });
   });
-  return { body, triangles, rig, size: size.multiplyScalar(normalization), byteLength: bytes.byteLength };
+  return { body, triangles, rig, dynamic, size: size.multiplyScalar(normalization), byteLength: bytes.byteLength };
 }

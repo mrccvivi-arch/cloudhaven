@@ -115,6 +115,36 @@ async function start() {
   let current;
   let angle = 0;
   let closeup = false;
+  let motion = 'static';
+  let motionTime = 0;
+  let motionSpeed = 1;
+  let motionPaused = false;
+  let lastFrame = performance.now();
+  const dynamicControls = document.querySelector('#dynamic-controls');
+
+  for (const field of ['binding', 'motion', 'speed']) {
+    const buttons = dynamicControls.querySelectorAll(`[data-${field}]`);
+    for (const button of buttons) {
+      button.addEventListener('click', () => {
+        const value = button.dataset[field];
+        buttons.forEach(item => item.setAttribute('aria-pressed', item === button));
+        if (field === 'binding') current.dynamic.setBinding(value);
+        if (field === 'speed') motionSpeed = Number(value);
+        if (field === 'motion') {
+          motion = value;
+          motionTime = 0;
+          current.dynamic.pose(motion, motionTime);
+        }
+      });
+    }
+  }
+  const pause = document.querySelector('#pause-motion');
+  pause.addEventListener('click', () => {
+    motionPaused = !motionPaused;
+    pause.setAttribute('aria-pressed', motionPaused);
+    pause.textContent = motionPaused ? '继续动画' : '暂停动画';
+  });
+
   let action = 'idle';
   let actionStart = performance.now();
   let glowStart = -Infinity;
@@ -184,6 +214,7 @@ async function start() {
       document.querySelector('#faces').textContent = current.triangles.toLocaleString('zh-CN');
       document.querySelector('#size').textContent = `${(current.byteLength / 1e6).toFixed(2)} MB`;
       document.querySelector('#materials').hidden = kind === 'human';
+      dynamicControls.hidden = !current.dynamic;
       document.querySelector('.actions').hidden = kind !== 'puff';
       document.querySelector('.hint').textContent = kind !== 'puff'
         ? '拖动旋转 · 双指或滚轮缩放'
@@ -291,6 +322,12 @@ async function start() {
     fps.textContent = '—';
   });
   renderer.setAnimationLoop(now => {
+    const delta = Math.min(0.1, Math.max(0, now - lastFrame) / 1000);
+    lastFrame = now;
+    if (current?.dynamic && !motionPaused && motion !== 'static') {
+      motionTime += delta * motionSpeed;
+      current.dynamic.pose(motion, motionTime);
+    }
     const t = Math.max(0, (now - actionStart) / 1000);
     let stretch = 0;
     let lift = 0;

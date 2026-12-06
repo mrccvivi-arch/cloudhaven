@@ -27,6 +27,21 @@
       <button type="button" data-model="human" aria-pressed="false">少女形态</button>
       <button type="button" data-model="v1" aria-pressed="false">云朵幼灵 V1</button>
       <button type="button" data-model="v2" aria-pressed="true">云朵幼灵 V2</button>
+      <button type="button" data-model="dynamic" aria-pressed="false">V2 动态测试</button>
+    </div>
+    <div id="dynamic-controls" hidden>
+      <div class="materials" role="group" aria-label="蒙皮绑定">
+        <button type="button" data-binding="original" aria-pressed="false">原始绑定</button>
+        <button type="button" data-binding="repaired" aria-pressed="true">修复绑定</button>
+      </div>
+      <div class="materials" role="group" aria-label="动态测试">
+        <button type="button" data-motion="static" aria-pressed="true">静态姿势</button>
+        <button type="button" data-motion="idle" aria-pressed="false">自然待机</button>
+        <button type="button" data-motion="walk" aria-pressed="false">普通行走</button>
+        <button type="button" id="pause-motion" aria-pressed="false">暂停动画</button>
+        <button type="button" data-speed="0.5" aria-pressed="false">0.5 倍速</button>
+        <button type="button" data-speed="1" aria-pressed="true">1 倍速</button>
+      </div>
     </div>
     <div class="materials" id="view-controls" role="group" aria-label="观察视角">
       <button type="button" data-view="front">正面</button>
