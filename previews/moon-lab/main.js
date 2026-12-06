@@ -62,23 +62,24 @@ async function start() {
   const stars = { sky: 0xeaf0ff, ground: 0xdbd9e4, fill: 0.96, keyColor: 0xe1ebff, key: 0.86, rim: 0.45 };
   const cloudSetups = { neutral, day: forestDay, night: forestNight, stars };
   let kind = 'v2';
-  const materialModes = { puff: 'soft', cloud: 'moonlight' };
+  const materialModes = { puff: 'soft', cloud: 'moonlight', base: 'original' };
   const materialGroup = () => isCloudSpirit(kind) ? 'cloud' : kind;
   // Shared envelope of both GLBs after normalization to unit height.
   const cloudSize = { x: 0.60, z: 0.39 };
   function setLight(mode) {
     const materialMode = materialModes[materialGroup()];
-    const moonlight = isCloudSpirit(kind) && materialMode === 'moonlight';
+    const hasMoonlight = isCloudSpirit(kind) || kind === 'base';
+    const moonlight = hasMoonlight && materialMode === 'moonlight';
     const nocturnal = mode === 'night' || mode === 'stars';
-    const calibrated = isCloudSpirit(kind) && mode === 'neutral';
-    renderer.toneMapping = isCloudSpirit(kind) ? THREE.NeutralToneMapping : THREE.NoToneMapping;
+    const calibrated = hasMoonlight && mode === 'neutral';
+    renderer.toneMapping = hasMoonlight ? THREE.NeutralToneMapping : THREE.NoToneMapping;
     const legacy = kind === 'human' ? humanSetups : materialMode === 'soft' ? softSetups : setups;
-    const setup = (isCloudSpirit(kind) ? cloudSetups[mode] : legacy[mode]) ?? cloudSetups[mode];
+    const setup = (hasMoonlight ? cloudSetups[mode] : legacy[mode]) ?? cloudSetups[mode];
     document.documentElement.dataset.light = mode;
     fill.color.setHex(moonlight ? 0xfffdf9 : setup.sky);
     fill.groundColor.setHex(moonlight ? (nocturnal ? 0xe9e7f5 : 0xf1eef4) : setup.ground);
     fill.intensity = moonlight ? 1.48 : setup.fill;
-    key.position.set(-4, 4, isCloudSpirit(kind) ? 5 : -3);
+    key.position.set(-4, 4, hasMoonlight ? 5 : -3);
     key.color.setHex(moonlight ? (mode === 'day' ? 0xfff4e3 : 0xfffaf6) : setup.keyColor);
     key.intensity = moonlight ? (nocturnal ? 0.92 : 1.06) : setup.key;
     side.position.set(5, 2, moonlight ? 4 : 1);
@@ -115,10 +116,9 @@ async function start() {
   let current;
   let angle = 0;
   let closeup = false;
-  let motion = 'static';
-  let motionTime = 0;
-  let motionSpeed = 1;
-  let motionPaused = false;
+  const initialPlayback = () => ({ binding: 'repaired', motion: 'static', time: 0, speed: 1, paused: false });
+  const playbackByModel = { dynamic: initialPlayback(), base: initialPlayback() };
+  const playbackState = () => playbackByModel[kind];
   let lastFrame = performance.now();
   const partsControls = document.querySelector('#parts-controls');
   const crescentToggle = document.querySelector('#toggle-crescent');
@@ -136,21 +136,29 @@ async function start() {
       button.addEventListener('click', () => {
         const value = button.dataset[field];
         buttons.forEach(item => item.setAttribute('aria-pressed', item === button));
-        if (field === 'binding') current.dynamic.setBinding(value);
-        if (field === 'speed') motionSpeed = Number(value);
+        const playback = playbackState();
+        if (field === 'binding') {
+          playback.binding = value;
+          current.dynamic.setBinding(value);
+        }
+        if (field === 'speed') playback.speed = Number(value);
         if (field === 'motion') {
-          motion = value;
-          motionTime = 0;
-          current.dynamic.pose(motion, motionTime);
+          playback.motion = value;
+          playback.time = 0;
+          current.dynamic.pose(value, 0);
         }
       });
     }
   }
   const pause = document.querySelector('#pause-motion');
+  function syncPause(playback) {
+    pause.setAttribute('aria-pressed', playback.paused);
+    pause.textContent = playback.paused ? '继续动画' : '暂停动画';
+  }
   pause.addEventListener('click', () => {
-    motionPaused = !motionPaused;
-    pause.setAttribute('aria-pressed', motionPaused);
-    pause.textContent = motionPaused ? '继续动画' : '暂停动画';
+    const playback = playbackState();
+    playback.paused = !playback.paused;
+    syncPause(playback);
   });
 
   let action = 'idle';
@@ -225,6 +233,19 @@ async function start() {
       partsControls.hidden = !current.crescent;
       if (current.crescent) displayCrescent(true);
       dynamicControls.hidden = !current.dynamic;
+      if (current.dynamic) {
+        const playback = playbackState();
+        for (const field of ['binding', 'motion', 'speed']) {
+          for (const button of dynamicControls.querySelectorAll(`[data-${field}]`)) {
+            button.setAttribute('aria-pressed', button.dataset[field] === String(playback[field]));
+          }
+        }
+        const base = kind === 'base';
+        dynamicControls.querySelector('[data-motion="static"]').textContent = base ? '原始 A 姿势' : '静态姿势';
+        dynamicControls.querySelector('[data-motion="walk"]').textContent = base ? '原地行走' : '普通行走';
+        for (const mode of ['run', 'gesture']) dynamicControls.querySelector(`[data-motion="${mode}"]`).hidden = !base;
+        syncPause(playback);
+      }
       document.querySelector('.actions').hidden = kind !== 'puff';
       document.querySelector('.hint').textContent = kind !== 'puff'
         ? '拖动旋转 · 双指或滚轮缩放'
@@ -248,7 +269,7 @@ async function start() {
     const mode = materialModes[materialGroup()];
     for (const part of current.rig) part.mesh.material = part[mode];
     materialButtons.forEach(button => {
-      if (button.dataset.material === 'moonlight') button.hidden = !isCloudSpirit(kind);
+      if (button.dataset.material === 'moonlight') button.hidden = !isCloudSpirit(kind) && kind !== 'base';
       button.setAttribute('aria-pressed', button.dataset.material === mode);
     });
     setLight(document.documentElement.dataset.light);
@@ -334,9 +355,10 @@ async function start() {
   renderer.setAnimationLoop(now => {
     const delta = Math.min(0.1, Math.max(0, now - lastFrame) / 1000);
     lastFrame = now;
-    if (current?.dynamic && !motionPaused && motion !== 'static') {
-      motionTime += delta * motionSpeed;
-      current.dynamic.pose(motion, motionTime);
+    const playback = playbackState();
+    if (current?.dynamic && !playback.paused && playback.motion !== 'static') {
+      playback.time += delta * playback.speed;
+      current.dynamic.pose(playback.motion, playback.time);
     }
     const t = Math.max(0, (now - actionStart) / 1000);
     let stretch = 0;
