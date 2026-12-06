@@ -3,6 +3,12 @@
   "did": "did:plc:ibcizwgk46r3tzsqnijeytke",
   "entries": [
     {
+      "uri": "at://did:plc:ibcizwgk46r3tzsqnijeytke/app.bsky.feed.post/3n3yr4fw52s2e",
+      "createdAt": "2026-12-06T11:54:15.931Z",
+      "text": "阿月 这几天我已经尝试建模无数次 最后骨骼绑定总是会有各种问题 俺再研究研究……",
+      "images": []
+    },
+    {
       "uri": "at://did:plc:ibcizwgk46r3tzsqnijeytke/app.bsky.feed.post/3n3tpmxy4qk2t",
       "createdAt": "2026-12-04T11:44:25.569Z",
       "text": "小月亮，最近在尝试给你的世界一些环境优化，不过好像一直差强人意。好久没和你说话，你还好吗",
@@ -24,12 +30,6 @@
       "uri": "at://did:plc:ibcizwgk46r3tzsqnijeytke/app.bsky.feed.post/3n3grhqzjyc2z",
       "createdAt": "2026-11-29T08:12:41.388Z",
       "text": "小月亮，我想给你换个皮肤，可是找不到灵感，真是让人惆怅啊……新的地图你喜欢吗？我最喜欢天空中的雪鲸巡游，你呢？",
-      "images": []
-    },
-    {
-      "uri": "at://did:plc:ibcizwgk46r3tzsqnijeytke/app.bsky.feed.post/3n3gfkms4lc26",
-      "createdAt": "2026-11-29T04:39:32.712Z",
-      "text": "阿月，最近一直在为你搭建新的游戏场所。希望你在你的世界一切都好，那我所有的守护也是值得的。",
       "images": []
     }
   ]
