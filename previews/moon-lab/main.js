@@ -1,5 +1,5 @@
 import { localMotion } from './local-motion.js';
-import { loadModel } from './models.js';
+import { isCloudSpirit, loadModel } from './models.js';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
@@ -60,22 +60,25 @@ async function start() {
   const forestDay = { sky: 0xfff7e9, ground: 0xe2e8d8, fill: 1.36, keyColor: 0xffedcf, key: 1.13, rim: 0.23 };
   const forestNight = { sky: 0xf0f5ff, ground: 0xd9dfde, fill: 1.06, keyColor: 0xe6eeff, key: 0.84, rim: 0.31 };
   const stars = { sky: 0xeaf0ff, ground: 0xdbd9e4, fill: 0.96, keyColor: 0xe1ebff, key: 0.86, rim: 0.45 };
-  const v2Setups = { neutral, day: forestDay, night: forestNight, stars };
+  const cloudSetups = { neutral, day: forestDay, night: forestNight, stars };
   let kind = 'v2';
-  const materialModes = { puff: 'soft', v2: 'soft' };
+  const materialModes = { puff: 'soft', cloud: 'moonlight' };
+  const materialGroup = () => isCloudSpirit(kind) ? 'cloud' : kind;
+  // Shared envelope of both GLBs after normalization to unit height.
+  const cloudSize = { x: 0.60, z: 0.39 };
   function setLight(mode) {
-    const materialMode = materialModes[kind];
-    const moonlight = kind === 'v2' && materialMode === 'moonlight';
+    const materialMode = materialModes[materialGroup()];
+    const moonlight = isCloudSpirit(kind) && materialMode === 'moonlight';
     const nocturnal = mode === 'night' || mode === 'stars';
-    const calibrated = kind === 'v2' && mode === 'neutral';
-    renderer.toneMapping = kind === 'v2' ? THREE.NeutralToneMapping : THREE.NoToneMapping;
+    const calibrated = isCloudSpirit(kind) && mode === 'neutral';
+    renderer.toneMapping = isCloudSpirit(kind) ? THREE.NeutralToneMapping : THREE.NoToneMapping;
     const legacy = kind === 'human' ? humanSetups : materialMode === 'soft' ? softSetups : setups;
-    const setup = (kind === 'v2' ? v2Setups[mode] : legacy[mode]) ?? v2Setups[mode];
+    const setup = (isCloudSpirit(kind) ? cloudSetups[mode] : legacy[mode]) ?? cloudSetups[mode];
     document.documentElement.dataset.light = mode;
     fill.color.setHex(moonlight ? 0xfffdf9 : setup.sky);
     fill.groundColor.setHex(moonlight ? (nocturnal ? 0xe9e7f5 : 0xf1eef4) : setup.ground);
     fill.intensity = moonlight ? 1.48 : setup.fill;
-    key.position.set(-4, 4, kind === 'v2' ? 5 : -3);
+    key.position.set(-4, 4, isCloudSpirit(kind) ? 5 : -3);
     key.color.setHex(moonlight ? (mode === 'day' ? 0xfff4e3 : 0xfffaf6) : setup.keyColor);
     key.intensity = moonlight ? (nocturnal ? 0.92 : 1.06) : setup.key;
     side.position.set(5, 2, moonlight ? 4 : 1);
@@ -123,8 +126,9 @@ async function start() {
     controls.update();
     const halfFov = THREE.MathUtils.degToRad(camera.fov / 2);
     const azimuth = angle + (kind !== 'puff' ? 0 : -Math.PI / 2);
-    const width = Math.abs(Math.cos(azimuth)) * current.size.x + Math.abs(Math.sin(azimuth)) * current.size.z;
-    const depth = Math.abs(Math.sin(azimuth)) * current.size.x + Math.abs(Math.cos(azimuth)) * current.size.z;
+    const size = isCloudSpirit(kind) ? cloudSize : current.size;
+    const width = Math.abs(Math.cos(azimuth)) * size.x + Math.abs(Math.sin(azimuth)) * size.z;
+    const depth = Math.abs(Math.sin(azimuth)) * size.x + Math.abs(Math.cos(azimuth)) * size.z;
     const height = closeup ? 0.33 : 1.12;
     const distance = Math.max(height, (closeup ? 0.25 : width * 1.12) / camera.aspect)
       / (2 * Math.tan(halfFov)) + depth * 0.5;
@@ -165,6 +169,7 @@ async function start() {
         });
         models.set(next, loaded);
       }
+      const keepView = current && isCloudSpirit(kind) && isCloudSpirit(next);
       if (current) scene.remove(current.body);
       current = models.get(next);
       kind = next;
@@ -172,8 +177,10 @@ async function start() {
       action = 'idle';
       actionStart = performance.now();
       glowStart = -Infinity;
-      angle = 0;
-      closeup = false;
+      if (!keepView) {
+        angle = 0;
+        closeup = false;
+      }
       document.querySelector('#faces').textContent = current.triangles.toLocaleString('zh-CN');
       document.querySelector('#size').textContent = `${(current.byteLength / 1e6).toFixed(2)} MB`;
       document.querySelector('#materials').hidden = kind === 'human';
@@ -186,7 +193,7 @@ async function start() {
       applyMaterial();
       shadow.material.opacity = 0.65;
       shadow.scale.setScalar(kind !== 'puff' ? 0.70 : 1);
-      frameModel();
+      if (!keepView) frameModel();
       status.hidden = true;
     } catch (error) {
       console.error(error);
@@ -197,10 +204,10 @@ async function start() {
   }
 
   function applyMaterial() {
-    const mode = materialModes[kind];
+    const mode = materialModes[materialGroup()];
     for (const part of current.rig) part.mesh.material = part[mode];
     materialButtons.forEach(button => {
-      if (button.dataset.material === 'moonlight') button.hidden = kind !== 'v2';
+      if (button.dataset.material === 'moonlight') button.hidden = !isCloudSpirit(kind);
       button.setAttribute('aria-pressed', button.dataset.material === mode);
     });
     setLight(document.documentElement.dataset.light);
@@ -210,7 +217,7 @@ async function start() {
   }
   for (const button of materialButtons) {
     button.addEventListener('click', () => {
-      materialModes[kind] = button.dataset.material;
+      materialModes[materialGroup()] = button.dataset.material;
       applyMaterial();
     });
   }

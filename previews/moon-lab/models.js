@@ -2,7 +2,9 @@ import { Box3, FileLoader, Group, ShaderChunk, Vector3 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { addLocalMotion } from './local-motion.js';
 
-const files = { human: 'moon_optimized.glb', puff: 'mooncurl-puff.glb', v2: 'moon_v2_optimized.glb' };
+const files = { human: 'moon_optimized.glb', puff: 'mooncurl-puff.glb', v1: 'moon_v2_optimized.glb', v2: 'moon-cloud-spirit-v2.glb' };
+
+export const isCloudSpirit = kind => kind === 'v1' || kind === 'v2';
 
 export async function loadModel(kind, onProgress) {
   const url = `${import.meta.env.BASE_URL}assets/moon-lab/${files[kind]}`;
@@ -24,11 +26,12 @@ export async function loadModel(kind, onProgress) {
     if (!mesh.isMesh) return;
     const { index, attributes } = mesh.geometry;
     triangles += (index?.count ?? attributes.position.count) / 3;
-    if (kind === 'v2') {
+    if (isCloudSpirit(kind)) {
       const original = mesh.material;
       const soft = original.clone();
       // Share the GLTFLoader textures with the original material.
       soft.metalness *= 0.30;
+      if (kind === 'v1') soft.defines.MOON_V1_EAR_MASK = 1;
       soft.onBeforeCompile = shader => {
         // The bends sit above the hair and to either side of the cowlick
         // in this asset's mesh coordinates. Feather the normal-map strength only.
@@ -43,13 +46,17 @@ export async function loadModel(kind, onProgress) {
           '#include <normal_fragment_maps>',
           ShaderChunk.normal_fragment_maps.replace(
             'mapN.xy *= normalScale;',
-            `float earBend = smoothstep(0.105, 0.155, abs(vMoonPosition.x))
+            `float earBend = 0.0;
+            #ifdef MOON_V1_EAR_MASK
+            earBend = smoothstep(0.105, 0.155, abs(vMoonPosition.x))
               * smoothstep(0.755, 0.835, vMoonPosition.y);
+            #endif
             mapN.xy *= normalScale * mix(0.65, 0.28, earBend);`,
           ),
         );
       };
       const moonlight = soft.clone();
+      Object.assign(moonlight.defines, soft.defines);
       moonlight.metalness *= 0.35;
       moonlight.normalScale.multiplyScalar(0.76);
       moonlight.onBeforeCompile = shader => {
