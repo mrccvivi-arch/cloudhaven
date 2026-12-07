@@ -260,6 +260,18 @@ button:active { filter: brightness(.94); }
   white-space: nowrap;
 }
 .feather-music-hud.visible button, button.feather-note.visible { pointer-events: auto; }
+#firework-music-hud {
+  z-index: 8;
+  top: 48%;
+  left: max(1rem, env(safe-area-inset-left));
+}
+#firework-music-hud button {
+  align-items: center;
+  padding: 0 .65rem;
+  border: 1px solid #fff0bb55;
+  border-radius: .75rem;
+  background: #262139d9;
+}
 .feather-music-hud [role="status"] {
   display: block;
   color: #fff6df;

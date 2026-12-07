@@ -1,141 +1,117 @@
 import { Vector3 } from "three";
 import { createMusicTrack } from "./music-track.js";
 
-const level = .60;
+// At the default master setting, -15.8 LUFS becomes about -27.9 LUFS,
+// matching the winter feather and the Forgotten Realm's background music.
+const level = .59;
 const url = `${import.meta.env.BASE_URL}assets/audio/summer-fireworks.mp3`;
 
-export function createFireworkMusic(template, settings, mixer) {
-  const note = template.cloneNode(true);
-  note.id = "firework-music-control";
-  template.after(note);
-
-  let active = false, mode = "idle", track, gain, request, stopTimer, volumeTimer, press;
+export function createFireworkMusic(panel, hud, settings, mixer) {
+  const note = panel.querySelector("button");
+  const button = hud.querySelector("button");
+  const track = createMusicTrack(url);
   const anchor = new Vector3(), right = new Vector3();
+  let active = false, request, gain, stopTimer, volumeTimer;
+  const mediaVolume = () => level * settings.volume * .65;
 
-  function show(next) {
-    mode = next;
-    note.classList.toggle("playing", next === "playing");
-    const label = next === "idle" || next === "fading" ? "播放烟花音乐" : "停止烟花音乐";
+  function show(state) {
+    const label = state === "idle" ? "听一下音乐" : "停止音乐";
+    panel.dataset.state = state;
     note.setAttribute("aria-label", label);
-    note.title = label;
+    button.textContent = label;
   }
 
-  function reset(release = !active) {
+  function reset() {
     request = undefined;
     clearTimeout(stopTimer);
     clearInterval(volumeTimer);
-    show("idle");
-    if (!track) return;
+    stopTimer = volumeTimer = undefined;
     track.pause();
-    if (release) {
-      gain?.disconnect();
-      gain = undefined;
-      track.removeAttribute("src");
-      track.load();
-      track = undefined;
-    } else if (track.currentTime !== 0) track.currentTime = 0;
-  }
-
-  function prepare() {
-    if (track) return;
-    const media = createMusicTrack(url);
-    track = media;
-    media.preload = "auto";
-    for (const event of ["ended", "error"]) {
-      media.addEventListener(event, () => {
-        if (track === media) reset(event === "error" || !active);
-      }, { once: event === "error" });
-    }
-  }
-
-  function fade(target, seconds) {
-    clearInterval(volumeTimer);
-    if (gain) {
-      gain.fade(target, seconds);
-      return;
-    }
-    const from = track.volume;
-    const start = performance.now();
-    volumeTimer = setInterval(() => {
-      const t = Math.min(1, (performance.now() - start) / (seconds * 1000));
-      track.volume = from + (target * settings.volume - from) * t;
-      if (t === 1) clearInterval(volumeTimer);
-    }, 30);
+    if (track.currentTime !== 0) track.currentTime = 0;
+    show("idle");
   }
 
   function stop(seconds) {
+    if (stopTimer) return;
+    if (track.paused || panel.dataset.state === "loading") {
+      reset();
+      return;
+    }
     request = undefined;
-    clearTimeout(stopTimer);
-    if (!track || track.paused || mode === "loading") { reset(); return; }
-    show("fading");
-    fade(0, seconds);
-    stopTimer = setTimeout(() => reset(), seconds * 1000);
+    if (gain) gain.fade(0, seconds);
+    else {
+      const from = track.volume;
+      const start = performance.now();
+      volumeTimer = setInterval(() => {
+        track.volume = from * Math.max(0, 1 - (performance.now() - start) / (seconds * 1000));
+      }, 30);
+    }
+    stopTimer = setTimeout(reset, seconds * 1000);
   }
 
   async function toggle() {
     if (!active || document.hidden || !settings.enabled || !settings.volume) return;
-    if (mode === "playing" || mode === "loading") { stop(1.5); return; }
+    if (request || !track.paused) {
+      stop(.30);
+      return;
+    }
 
-    prepare();
-    const restarting = mode === "fading";
-    clearTimeout(stopTimer);
     const attempt = {};
     request = attempt;
     show("loading");
     try {
-      const unlock = mixer.activate();
-      gain ??= mixer.connectMusic(track, 0);
-      if (!restarting && !gain) track.volume = 0;
+      if (track.error) track.load();
+      // Resume the shared mixer and start media inside the same user gesture.
+      const unlocking = mixer.activate();
+      gain ??= mixer.connectMusic(track, level);
+      if (gain) {
+        track.volume = 1;
+        gain.set(level);
+      } else track.volume = mediaVolume();
       const playing = track.play();
-      const [unlocked] = await Promise.all([unlock, playing]);
+      const [unlocked] = await Promise.all([unlocking, playing]);
       if (request !== attempt) return;
-      if (gain && !unlocked) { reset(true); return; }
-      fade(level, 2);
-      show("playing");
+      if (gain && !unlocked) reset();
+      else show("playing");
     } catch {
-      if (request === attempt) reset(true);
+      if (request === attempt) reset();
     }
   }
 
-  note.addEventListener("pointerdown", event => {
-    if (event.button !== 0) return;
-    press = { id: event.pointerId, x: event.clientX, y: event.clientY };
-    note.setPointerCapture(event.pointerId);
-  });
-  note.addEventListener("pointerup", event => {
-    if (press?.id !== event.pointerId) return;
-    const tapped = Math.hypot(event.clientX - press.x, event.clientY - press.y) < 12;
-    press = undefined;
-    if (tapped) void toggle();
-  });
-  note.addEventListener("lostpointercapture", () => { press = undefined; });
-  note.addEventListener("click", event => {
-    event.stopPropagation();
-    if (event.detail === 0) void toggle();
-  });
-  show("idle");
+  note.addEventListener("click", toggle);
+  button.addEventListener("click", toggle);
+  track.addEventListener("ended", reset);
+  track.addEventListener("error", reset);
 
   function setActive(next) {
     if (next === active) return;
     active = next;
-    if (active) prepare();
-    else {
-      press = undefined;
+    hud.classList.toggle("visible", active);
+    button.disabled = !active;
+    if (active) {
+      if (track.preload === "none") {
+        track.preload = "auto";
+        track.load();
+      }
+    } else {
       note.disabled = true;
-      note.classList.remove("visible");
-      stop(3);
+      panel.classList.remove("visible");
+      stop(.65);
     }
   }
 
   return {
     setActive,
-    interrupt() { setActive(false); reset(true); },
-    setVolume() { if (!settings.enabled || !settings.volume) reset(); },
+    interrupt() { setActive(false); reset(); },
+    setVolume() {
+      if (!settings.enabled || !settings.volume) reset();
+      else if (!gain && !volumeTimer) track.volume = mediaVolume();
+    },
     position(camera, avatar, speech) {
-      if (!active || press) return;
+      if (!active) return;
       camera.updateMatrixWorld();
       right.setFromMatrixColumn(camera.matrixWorld, 0);
-      const view = note.parentElement.getBoundingClientRect();
+      const view = panel.parentElement.getBoundingClientRect();
       const bubble = speech.hidden ? null : speech.getBoundingClientRect();
       let visible = false;
       for (const side of [1, -1]) {
@@ -144,17 +120,17 @@ export function createFireworkMusic(template, settings, mixer) {
         anchor.project(camera);
         const x = (anchor.x + 1) * view.width / 2;
         const y = (1 - anchor.y) * view.height / 2;
-        if (anchor.z < -1 || anchor.z > 1 || x < 24 || y < 24 ||
-            x > view.width - 24 || y > view.height - 24) continue;
-        if (bubble && x + view.left + 24 > bubble.left && x + view.left - 24 < bubble.right &&
-            y + view.top + 24 > bubble.top && y + view.top - 24 < bubble.bottom) continue;
-        note.style.left = `${x}px`;
-        note.style.top = `${y}px`;
+        if (anchor.z < -1 || anchor.z > 1 || x < 30 || y < 26 ||
+            x > view.width - 30 || y > view.height - 26) continue;
+        if (bubble && x + view.left + 30 > bubble.left && x + view.left - 30 < bubble.right &&
+            y + view.top + 26 > bubble.top && y + view.top - 26 < bubble.bottom) continue;
+        panel.style.setProperty("--seat-x", `${x}px`);
+        panel.style.setProperty("--seat-y", `${y}px`);
         visible = true;
         break;
       }
       note.disabled = !visible;
-      note.classList.toggle("visible", visible);
+      panel.classList.toggle("visible", visible);
     },
   };
 }

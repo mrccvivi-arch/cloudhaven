@@ -294,7 +294,11 @@ export async function start() {
   const summerSkyDialogue = createSummerSkyDialogue();
   const summerRun = createSummerRun();
   const fireworkView = createFireworkView();
-  const fireworkMusic = createFireworkMusic(featherControl, state.audio, audio);
+  const fireworkMusic = createFireworkMusic(
+    document.querySelector("#firework-music-control"),
+    document.querySelector("#firework-music-hud"),
+    state.audio, audio,
+  );
   const fireworkSpot = { id: "watch-fireworks", label: "一起看烟花吧" };
   const viewingCues = new Set(["summer-firework-ready", "summer-firework-joined", "summer-firework-watch-peak"]);
   let inviteSpoken = false, lookoutSpoken = false, inviteAt, previousFireworkTime, previousFireworkFrame;
@@ -2087,7 +2091,7 @@ export async function start() {
     if (!event.repeat && !event.metaKey && !event.ctrlKey && !event.altKey) void audio.activate();
   }, true);
   game.addEventListener("click", (event) => {
-    if (event.target.closest("button") && !event.target.closest("#forgotten-hud, #forgotten-portal-hint, .piano-note, #firework-music-control") && !event.target.closest("#jump, #energy-altar-story, .altar-prompt")) {
+    if (event.target.closest("button") && !event.target.closest("#forgotten-hud, #forgotten-portal-hint, .piano-note, #firework-music-control, #firework-music-hud") && !event.target.closest("#jump, #energy-altar-story, .altar-prompt")) {
       void audio.activate().then((running) => { if (running) audio.play("click"); });
     }
   }, true);
