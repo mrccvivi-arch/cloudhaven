@@ -276,6 +276,7 @@ export async function start() {
   const livingDialogue = createLivingDialogue({
     storage: () => localStorage,
     canSee: canSeeMoon,
+    canSeePriority: () => companionBubble.canSee(avatar.root, camera),
     priorityGroups: PRIORITY_DAILY_DIALOGUE,
     show: (line, time, source, duration = Math.min(5000, 3800 + line.length * 48)) =>
       companionBubble.show(line, time, duration, source) === true,
@@ -1966,7 +1967,8 @@ export async function start() {
           step: summerStep, dt: elapsed, night, paused: scenePaused,
           atSea: summerStep?.surface === "water" ||
             (summerStep?.surface === "sand" && coastDistance(summerStep.x, summerStep.z) > .88),
-          canSpeak: (welcoming) => (welcoming || !summerRunGuide.holdsSpeech) && canSpeak(welcoming),
+          canSpeak: (welcoming) => (welcoming || (!summerRunGuide.holdsSpeech && !livingDialogue.priorityPending)) &&
+            canSpeak(welcoming),
           onWelcome: (line) => summerRunGuide.welcomed(time, line),
           avoidLine: livingDialogue.isLast,
         });
@@ -1987,10 +1989,10 @@ export async function start() {
         !pendingUpgradeDialogue && !companionBubble.isActive(time);
       summerSkyDialogue(state.worldTime, summer, summer && coastDistance(player.x, player.z) > .84,
         (kind) => canSpeakAboutSky && livingDialogue.summerSituation(kind, time));
-      const dialogueBusy = companionBubble.isActive(time) ||
-        (summer && (summerRunGuide.holdsSpeech || time < summerDialogue.quietUntil));
+      const dialogueBusy = companionBubble.isActive(time) || (summer && time < summerDialogue.quietUntil);
       livingDialogue.update(time, {
-        blocked: dialogueBusy || winter || interacting || ginkgoInteraction.inside || firstMeeting.hasPriority(nearHome),
+        blocked: dialogueBusy || (summer && summerRunGuide.holdsSpeech) ||
+          winter || interacting || ginkgoInteraction.inside || firstMeeting.hasPriority(nearHome),
         priorityBlocked: dialogueBusy || sceneInteraction,
         idle: !interacting && !moving && !ginkgoInteraction.inside,
         interrupted: sceneInteraction,

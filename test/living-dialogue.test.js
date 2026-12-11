@@ -5,6 +5,7 @@ import { createAffection, readAffection, STAGE_LINES } from "../src/affection.js
 import { DIALOGUE, LIVING_DIALOGUE, PRIORITY_DAILY_DIALOGUE } from "../src/dialogue.js";
 import { MOON_LINES } from "../src/moon-lines.js";
 import { beijingDialogueTime, createLivingDialogue } from "../src/living-dialogue.js";
+import { SUMMER } from "../src/summer-layout.js";
 
 const beforeMidnight = Date.parse("2026-11-24T15:59:59.999Z");
 const midnight = beforeMidnight + 1;
@@ -152,6 +153,33 @@ test("priority daily groups play once per session after the welcome and share th
   refreshed.dialogue.update(0, winter);
   refreshed.dialogue.update(6000, winter);
   assert.equal(refreshed.lines[0].line, expected[2]);
+});
+
+test("summer ambient cues leave the first automatic slots to visible priority dialogue", () => {
+  let now = morning;
+  let visible = false;
+  const lines = [];
+  const storage = skipMeeting();
+  const dialogue = createLivingDialogue({
+    storage: () => storage, wallTime: () => now, random: () => 0,
+    canSee: () => false, canSeePriority: () => visible,
+    priorityGroups: [PRIORITY_DAILY_DIALOGUE[0]],
+    show: (line) => lines.push(line),
+  });
+  const summer = { ...available, scene: SUMMER, blocked: true, priorityBlocked: false };
+  const cue = (time) => dialogue.summerSituation("summer-running-glow", time);
+  assert.equal(cue(0), undefined);
+  dialogue.update(0, summer);
+  visible = true;
+  dialogue.update(250, summer);
+  dialogue.update(3250, { ...summer, priorityBlocked: true });
+  assert.deepEqual(lines, []);
+  dialogue.update(3500, summer);
+  assert.deepEqual(lines, PRIORITY_DAILY_DIALOGUE[0]);
+  assert.equal(dialogue.priorityPending, false);
+  assert.equal(cue(4000), undefined);
+  now += 45_000;
+  assert.equal(cue(48_500), true);
 });
 
 test("context dialogue consults the active scene, phase and actual nearby nature", () => {

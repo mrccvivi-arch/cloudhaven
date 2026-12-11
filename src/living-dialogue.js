@@ -39,7 +39,8 @@ const continuation = {
 };
 const WEEK = 7 * 86_400_000;
 
-export function createLivingDialogue({ storage, random = Math.random, wallTime = Date.now, show, canSee, priorityGroups = [] }) {
+export function createLivingDialogue({ storage, random = Math.random, wallTime = Date.now, show, canSee,
+  canSeePriority = canSee, priorityGroups = [] }) {
   const remainingPriority = priorityGroups.map((group) => group.join("\n"));
   let saved;
   try {
@@ -290,10 +291,11 @@ export function createLivingDialogue({ storage, random = Math.random, wallTime =
       sequence = pendingTouch = undefined;
     },
     automaticReady() { return automaticReady(wallTime()); },
+    get priorityPending() { return remainingPriority.length > 0; },
     summerSituation(feature, time, { explicit = false, avoid } = {}) {
       const now = wallTime();
       const situation = SUMMER_DIALOGUE[feature];
-      if (!situation || sequence || (!explicit && !automaticReady(now)) ||
+      if (!situation || sequence || (!explicit && (remainingPriority.length || !automaticReady(now))) ||
           (lastInteractionAt && now - lastInteractionAt < 8500) ||
           (!explicit && now - (featureAt[feature] ?? -Infinity) < situation.cooldown) ||
           time - (recentSituation[feature] ?? -Infinity) < 8000) return;
@@ -340,16 +342,19 @@ export function createLivingDialogue({ storage, random = Math.random, wallTime =
         else sequence.nextAt = time + 5300;
         return;
       }
-      if (!automaticReady(now) || !canSee()) return;
+      if (!automaticReady(now)) return;
+      const normalVisible = !blocked && canSee();
+      const priorityVisible = priorityReady && (normalVisible || canSeePriority());
+      if (!normalVisible && !priorityVisible) return;
       enterAt ??= time + 3000 + random() * 3000;
       if (time < enterAt) return;
 
-      const context = blocked ? undefined : {
+      const context = !normalVisible ? undefined : {
         night, scene, ginkgo, moving, ...(profile?.() ?? { level, met, daysKnown, lastTouchDate, lastTouchAt }),
         features: features(),
       };
       const greeting = context && chooseGreeting(now, context, date, period);
-      if (!greeting && priorityReady) {
+      if (!greeting && priorityVisible) {
         const index = Math.floor(random() * remainingPriority.length);
         const text = remainingPriority[index];
         const duration = 3800 + text.length * 100;
