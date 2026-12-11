@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { createAffection, readAffection, STAGE_LINES } from "../src/affection.js";
-import { DIALOGUE, LIVING_DIALOGUE } from "../src/dialogue.js";
+import { DIALOGUE, LIVING_DIALOGUE, PRIORITY_DAILY_DIALOGUE } from "../src/dialogue.js";
 import { MOON_LINES } from "../src/moon-lines.js";
 import { beijingDialogueTime, createLivingDialogue } from "../src/living-dialogue.js";
 
@@ -102,6 +102,56 @@ test("the daily welcome never repeats on refresh and a three-day difference can 
   assert.equal(entry(), text(2));
   now += 3 * 86_400_000;
   assert.equal(entry(), text(3));
+});
+
+test("priority daily groups play once per session after the welcome and share the automatic cooldown", () => {
+  let now = morning;
+  const storage = memoryStorage();
+  const expected = PRIORITY_DAILY_DIALOGUE.map((group) => group.join("\n"));
+  function entry(random = () => 0) {
+    const lines = [];
+    const dialogue = createLivingDialogue({
+      storage: () => storage, wallTime: () => now, random, canSee: () => true,
+      priorityGroups: PRIORITY_DAILY_DIALOGUE,
+      show: (line, time, source, duration) => lines.push({ line, duration }),
+    });
+    return { dialogue, lines };
+  }
+
+  const { dialogue, lines } = entry();
+  dialogue.update(0, available);
+  assert.equal(lines.length, 0);
+  dialogue.update(3000, available);
+  assert.equal(lines[0].line, text(1));
+
+  const winter = { blocked: true, priorityBlocked: false, scene: "winter", night: true, moving: true, level: 0 };
+  now += 44_999;
+  dialogue.update(48_000, winter);
+  assert.equal(lines.length, 1);
+  now++;
+  dialogue.update(48_250, { ...winter, priorityBlocked: true });
+  assert.equal(lines.length, 1);
+  dialogue.update(48_500, winter);
+  assert.equal(lines[1].line, expected[0]);
+  now += 45_000;
+  dialogue.resetIdle();
+  dialogue.update(93_500, winter);
+  dialogue.update(96_500, winter);
+  assert.equal(lines[2].line, expected[1]);
+  assert.ok(lines[2].duration > lines[1].duration);
+  now += 45_000;
+  dialogue.update(141_500, { ...winter, scene: "sky", night: false });
+  assert.equal(lines[3].line, expected[2]);
+  now += 45_000;
+  dialogue.update(186_500, available);
+  assert.equal(lines.length, 5);
+  assert.ok(!expected.includes(lines[4].line));
+
+  now += 45_000;
+  const refreshed = entry(() => .9);
+  refreshed.dialogue.update(0, winter);
+  refreshed.dialogue.update(6000, winter);
+  assert.equal(refreshed.lines[0].line, expected[2]);
 });
 
 test("context dialogue consults the active scene, phase and actual nearby nature", () => {

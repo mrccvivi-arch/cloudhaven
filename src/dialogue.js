@@ -57,6 +57,15 @@ export const LIVING_DIALOGUE = {
   beforeSkyVisit: "我今天还没去云岛。",
 };
 
+export const PRIORITY_DAILY_DIALOGUE = [
+  ["花会沿路盛开，你以后的路也是。"],
+  [
+    "世间美好之物往往易逝，譬若这天上云，水中月，春日之花，冬日之雪。",
+    "惟有记忆让它们变得鲜活。它们不为谁来，也不因谁走。",
+  ],
+  ["你看过天狼星吗，天空最亮的那一颗。第一次看到的雀跃，至今还记得。"],
+];
+
 export const GINKGO_DIALOGUE = [
   "这里的叶子，落得很慢。",
   "我想把这一刻留久一点。",

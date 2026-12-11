@@ -21,6 +21,7 @@ import { createCompanionBubble, renderAffection } from "./companion-ui.js";
 import { createCompanionEffects } from "./companion-effects.js";
 import { createFirstMeeting, FIRST_GREETING, FIRST_TOUCH, GREETING_DURATION } from "./first-meeting.js";
 import { createLivingDialogue } from "./living-dialogue.js";
+import { PRIORITY_DAILY_DIALOGUE } from "./dialogue.js";
 import { createDiary } from "./diary.js";
 import { RUNE_INTERVAL } from "./lookout.js";
 import { createAudio } from "./audio.js";
@@ -275,8 +276,9 @@ export async function start() {
   const livingDialogue = createLivingDialogue({
     storage: () => localStorage,
     canSee: canSeeMoon,
+    priorityGroups: PRIORITY_DAILY_DIALOGUE,
     show: (line, time, source, duration = Math.min(5000, 3800 + line.length * 48)) =>
-      companionBubble.show(line, time, duration, source),
+      companionBubble.show(line, time, duration, source) === true,
   });
   const rig = createCameraRig(camera, state.cameraYaw, state.cameraDistance);
   let cloudTime = 0;
@@ -1985,9 +1987,11 @@ export async function start() {
         !pendingUpgradeDialogue && !companionBubble.isActive(time);
       summerSkyDialogue(state.worldTime, summer, summer && coastDistance(player.x, player.z) > .84,
         (kind) => canSpeakAboutSky && livingDialogue.summerSituation(kind, time));
+      const dialogueBusy = companionBubble.isActive(time) ||
+        (summer && (summerRunGuide.holdsSpeech || time < summerDialogue.quietUntil));
       livingDialogue.update(time, {
-        blocked: winter || (summer && (summerRunGuide.holdsSpeech || time < summerDialogue.quietUntil)) || interacting || ginkgoInteraction.inside ||
-          companionBubble.isActive(time) || firstMeeting.hasPriority(nearHome),
+        blocked: dialogueBusy || winter || interacting || ginkgoInteraction.inside || firstMeeting.hasPriority(nearHome),
+        priorityBlocked: dialogueBusy || sceneInteraction,
         idle: !interacting && !moving && !ginkgoInteraction.inside,
         interrupted: sceneInteraction,
         moving: moving || time - lastMovedAt < 2500, profile: () => ({ ...relationshipContext(), openSky: !moving && hasMoonlight(player) }),

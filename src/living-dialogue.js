@@ -39,7 +39,8 @@ const continuation = {
 };
 const WEEK = 7 * 86_400_000;
 
-export function createLivingDialogue({ storage, random = Math.random, wallTime = Date.now, show, canSee }) {
+export function createLivingDialogue({ storage, random = Math.random, wallTime = Date.now, show, canSee, priorityGroups = [] }) {
+  const remainingPriority = priorityGroups.map((group) => group.join("\n"));
   let saved;
   try {
     saved = JSON.parse(storage()?.getItem(STORAGE_KEY));
@@ -162,24 +163,11 @@ export function createLivingDialogue({ storage, random = Math.random, wallTime =
   }
 
   function choose(now, context, idleFor) {
-    const { level, scene, ginkgo, lastTouchDate, lastTouchAt } = context;
+    const { level, scene, ginkgo } = context;
     const { date, period } = currentTime(now);
     const skipPhilosophy = lastAutomaticPhilosophy || !philosophyReady(now);
     const eligible = autoLines.filter((line) =>
       (!line.philosophical || !skipPhilosophy) && matches(line, context, now, date, period));
-    if (meetingDate !== date) {
-      meetingDate = date;
-      const reunion = eligible.find(({ trigger }) => trigger === "reunion");
-      const lastInteraction = Math.max(lastTouchAt ?? 0, lastInteractionAt);
-      const away = lastInteraction ? now - lastInteraction >= 3 * 86_400_000 : daysBetween(lastTouchDate, date) >= 3;
-      if (reunion && away && random() < reunion.weight &&
-          reunion.text !== lastLine()) return reunion;
-      if (random() < .42) {
-        const meeting = pick(eligible.filter(({ trigger }) => trigger === "meeting"), date);
-        if (meeting) return meeting;
-      }
-      persist();
-    }
     const environment = eligible.filter(({ trigger, text, philosophical }) =>
       (trigger === "ginkgo" || trigger === "environment") &&
       seen.get(text)?.date !== date && (!philosophical || random() < .28));
@@ -207,6 +195,22 @@ export function createLivingDialogue({ storage, random = Math.random, wallTime =
       if (stage) return stage;
     }
     return randomDaily(freshPool(daily, date));
+  }
+
+  function chooseGreeting(now, context, date, period) {
+    if (meetingDate === date) return;
+    meetingDate = date;
+    const greetings = autoLines.filter((line) => (line.trigger === "meeting" || line.trigger === "reunion") &&
+      matches(line, context, now, date, period));
+    const reunion = greetings.find(({ trigger }) => trigger === "reunion");
+    const lastInteraction = Math.max(context.lastTouchAt ?? 0, lastInteractionAt);
+    const away = lastInteraction ? now - lastInteraction >= 3 * 86_400_000 : daysBetween(context.lastTouchDate, date) >= 3;
+    if (reunion && away && random() < reunion.weight && reunion.text !== lastLine()) return reunion;
+    if (random() < .42) {
+      const meeting = pick(greetings.filter(({ trigger }) => trigger === "meeting"), date);
+      if (meeting) return meeting;
+    }
+    persist();
   }
 
   function philosophyReady(now) {
@@ -309,7 +313,7 @@ export function createLivingDialogue({ storage, random = Math.random, wallTime =
     },
     get continuing() { return Boolean(sequence); },
     update(time, {
-      blocked, interrupted, idle, night, scene = "forest", ginkgo = false, level = 1, met, moving, daysKnown,
+      blocked, priorityBlocked = blocked, interrupted, idle, night, scene = "forest", ginkgo = false, level = 1, met, moving, daysKnown,
       lastTouchDate, lastTouchAt, profile, features = () => ({}),
     }) {
       if (!idle) idleSince = undefined;
@@ -317,12 +321,13 @@ export function createLivingDialogue({ storage, random = Math.random, wallTime =
       if (interrupted || (activeScene && activeScene !== scene)) sequence = pendingTouch = undefined;
       activeScene = scene;
       if (sequence && (sequence.scene !== scene || time > sequence.nextAt + 3000)) sequence = undefined;
-      if (blocked || time < scanAt) return;
+      const priorityReady = !priorityBlocked && remainingPriority.length > 0;
+      if ((blocked && !priorityReady) || time < scanAt) return;
       scanAt = time + 250;
       const now = wallTime();
-      const { date } = currentTime(now);
+      const { date, period } = currentTime(now);
       if (sequence) {
-        if (time < sequence.nextAt || !canSee()) return;
+        if (blocked || time < sequence.nextAt || !canSee()) return;
         const line = sequence.lines[sequence.index++];
         const relationship = profile?.() ?? { level, met, daysKnown };
         if (!eligibleStageLine(line, relationship.level, { ...relationship, night, moving })) {
@@ -339,9 +344,23 @@ export function createLivingDialogue({ storage, random = Math.random, wallTime =
       enterAt ??= time + 3000 + random() * 3000;
       if (time < enterAt) return;
 
-      const relationship = profile?.() ?? { level, met, daysKnown, lastTouchDate, lastTouchAt };
-      const line = choose(now, { night, scene, ginkgo, moving, ...relationship, features: features() },
-        idleSince === undefined ? 0 : time - idleSince);
+      const context = blocked ? undefined : {
+        night, scene, ginkgo, moving, ...(profile?.() ?? { level, met, daysKnown, lastTouchDate, lastTouchAt }),
+        features: features(),
+      };
+      const greeting = context && chooseGreeting(now, context, date, period);
+      if (!greeting && priorityReady) {
+        const index = Math.floor(random() * remainingPriority.length);
+        const text = remainingPriority[index];
+        const duration = 3800 + text.length * 100;
+        if (show(text, time, "ambient", duration) !== false) {
+          remainingPriority.splice(index, 1);
+          recordAutomatic({ text }, now, date);
+        }
+        return;
+      }
+      if (!context) return;
+      const line = greeting ?? choose(now, context, idleSince === undefined ? 0 : time - idleSince);
       if (!line) return;
       if (line.trigger === "sequence") {
         sequenceAt[line.sequenceId] = now;
