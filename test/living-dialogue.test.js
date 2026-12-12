@@ -108,13 +108,17 @@ test("the daily welcome never repeats on refresh and a three-day difference can 
 test("priority daily groups play once per session after the welcome and share the automatic cooldown", () => {
   let now = morning;
   const storage = memoryStorage();
-  const expected = PRIORITY_DAILY_DIALOGUE.map((group) => group.join("\n"));
+  const expected = PRIORITY_DAILY_DIALOGUE;
   function entry(random = () => 0) {
     const lines = [];
     const dialogue = createLivingDialogue({
       storage: () => storage, wallTime: () => now, random, canSee: () => true,
       priorityGroups: PRIORITY_DAILY_DIALOGUE,
-      show: (line, time, source, duration) => lines.push({ line, duration }),
+      show: (line) => lines.push({ line }),
+      showPriority(pages, time, onEnd) {
+        lines.push({ group: pages.map(({ text }) => text), duration: pages[0].duration });
+        onEnd();
+      },
     });
     return { dialogue, lines };
   }
@@ -133,26 +137,26 @@ test("priority daily groups play once per session after the welcome and share th
   dialogue.update(48_250, { ...winter, priorityBlocked: true });
   assert.equal(lines.length, 1);
   dialogue.update(48_500, winter);
-  assert.equal(lines[1].line, expected[0]);
+  assert.deepEqual(lines[1].group, expected[0]);
   now += 45_000;
   dialogue.resetIdle();
   dialogue.update(93_500, winter);
   dialogue.update(96_500, winter);
-  assert.equal(lines[2].line, expected[1]);
+  assert.deepEqual(lines[2].group, expected[1]);
   assert.ok(lines[2].duration > lines[1].duration);
   now += 45_000;
   dialogue.update(141_500, { ...winter, scene: "sky", night: false });
-  assert.equal(lines[3].line, expected[2]);
+  assert.deepEqual(lines[3].group, expected[2]);
   now += 45_000;
   dialogue.update(186_500, available);
   assert.equal(lines.length, 5);
-  assert.ok(!expected.includes(lines[4].line));
+  assert.ok(!expected.flat().includes(lines[4].line));
 
   now += 45_000;
   const refreshed = entry(() => .9);
   refreshed.dialogue.update(0, winter);
   refreshed.dialogue.update(6000, winter);
-  assert.equal(refreshed.lines[0].line, expected[2]);
+  assert.deepEqual(refreshed.lines[0].group, expected[2]);
 });
 
 test("summer ambient cues leave the first automatic slots to visible priority dialogue", () => {
@@ -165,6 +169,10 @@ test("summer ambient cues leave the first automatic slots to visible priority di
     canSee: () => false, canSeePriority: () => visible,
     priorityGroups: [PRIORITY_DAILY_DIALOGUE[0]],
     show: (line) => lines.push(line),
+    showPriority([page], time, onEnd) {
+      lines.push(page.text);
+      onEnd();
+    },
   });
   const summer = { ...available, scene: SUMMER, blocked: true, priorityBlocked: false };
   const cue = (time) => dialogue.summerSituation("summer-running-glow", time);

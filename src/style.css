@@ -908,7 +908,6 @@ h2 { margin: 0; font-weight: 680; }
   box-shadow: var(--shadow);
   overflow-wrap: anywhere;
 }
-#companion-bubble span { white-space: pre-line; }
 .companion-bubble small { display: block; margin-top: .25rem; font-size: .73rem; font-weight: 400; opacity: .63; }
 .companion-bubble small[hidden] { display: none; }
 .companion-bubble.introducing { animation: moon-introduction 6s both; }

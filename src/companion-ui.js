@@ -18,6 +18,7 @@ export function createCompanionBubble(element) {
   const anchor = new Vector3();
   let expires = 0;
   let kind;
+  let remaining = [], onLastShown;
 
   function canSee(avatar, camera) {
     if (!avatar.visible) return false;
@@ -29,22 +30,34 @@ export function createCompanionBubble(element) {
   }
 
   function canPresent(time, source) {
+    if (remaining.length && source === kind) return false;
     const active = scenePriority[kind] ?? 0;
     const next = scenePriority[source] ?? 0;
-    return time >= expires || (source === "altar" && kind === source) || next > active || (next <= 1 && active === next);
+    return (time >= expires && !remaining.length) || (source === "altar" && kind === source) ||
+      next > active || (next <= 1 && active === next);
+  }
+
+  function show(text, time, duration = 3650, source = "touch") {
+    if (!canPresent(time, source)) return;
+    element.style.opacity = "";
+    speech.textContent = text;
+    hint.hidden = source !== "introduction";
+    element.classList.toggle("introducing", source === "introduction");
+    expires = time + duration;
+    kind = source;
+    remaining = [];
+    onLastShown = undefined;
+    return true;
   }
 
   return {
-    canSee, canPresent,
-    isActive(time, source) { return time < expires && (source === undefined || source === kind); },
-    show(text, time, duration = 3650, source = "touch") {
-      if (!canPresent(time, source)) return;
-      element.style.opacity = "";
-      speech.textContent = text;
-      hint.hidden = source !== "introduction";
-      element.classList.toggle("introducing", source === "introduction");
-      expires = time + duration;
-      kind = source;
+    canSee, canPresent, show,
+    isActive(time, source) { return (time < expires || remaining.length > 0) && (source === undefined || source === kind); },
+    showSequence([first, ...rest], time, source, onShown) {
+      if (!first || !show(first.text, time, first.duration, source)) return;
+      remaining = rest;
+      if (rest.length) onLastShown = onShown;
+      else onShown?.();
       return true;
     },
     dismiss(source) {
@@ -55,10 +68,12 @@ export function createCompanionBubble(element) {
       }
       expires = 0;
       kind = undefined;
+      remaining = [];
+      onLastShown = undefined;
       element.classList.remove("introducing");
     },
     update(avatar, camera, time, suppressed) {
-      if (time >= expires || suppressed) {
+      if (suppressed || (time >= expires && !remaining.length)) {
         element.hidden = true;
         return;
       }
@@ -66,6 +81,15 @@ export function createCompanionBubble(element) {
       const anchored = canSee(avatar, camera);
       element.hidden = !anchored && (!scenePriority[kind] || !avatar.visible);
       if (element.hidden) return;
+      if (time >= expires) {
+        const next = remaining.shift();
+        speech.textContent = next.text;
+        expires = time + next.duration;
+        if (!remaining.length) {
+          onLastShown?.();
+          onLastShown = undefined;
+        }
+      }
       if (!anchored) anchor.set(0, .32, 0);
       const x = Math.max(35, Math.min(65, (anchor.x + 1) * 50));
       element.style.left = x.toFixed(2) + "%";

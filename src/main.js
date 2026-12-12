@@ -278,6 +278,7 @@ export async function start() {
     canSee: canSeeMoon,
     canSeePriority: () => companionBubble.canSee(avatar.root, camera),
     priorityGroups: PRIORITY_DAILY_DIALOGUE,
+    showPriority: (pages, time, onLastShown) => companionBubble.showSequence(pages, time, "ambient", onLastShown) === true,
     show: (line, time, source, duration = Math.min(5000, 3800 + line.length * 48)) =>
       companionBubble.show(line, time, duration, source) === true,
   });

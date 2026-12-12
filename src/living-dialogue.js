@@ -40,8 +40,8 @@ const continuation = {
 const WEEK = 7 * 86_400_000;
 
 export function createLivingDialogue({ storage, random = Math.random, wallTime = Date.now, show, canSee,
-  canSeePriority = canSee, priorityGroups = [] }) {
-  const remainingPriority = priorityGroups.map((group) => group.join("\n"));
+  canSeePriority = canSee, priorityGroups = [], showPriority }) {
+  const remainingPriority = [...priorityGroups];
   let saved;
   try {
     saved = JSON.parse(storage()?.getItem(STORAGE_KEY));
@@ -356,11 +356,10 @@ export function createLivingDialogue({ storage, random = Math.random, wallTime =
       const greeting = context && chooseGreeting(now, context, date, period);
       if (!greeting && priorityVisible) {
         const index = Math.floor(random() * remainingPriority.length);
-        const text = remainingPriority[index];
-        const duration = 3800 + text.length * 100;
-        if (show(text, time, "ambient", duration) !== false) {
-          remainingPriority.splice(index, 1);
-          recordAutomatic({ text }, now, date);
+        const group = remainingPriority[index];
+        const pages = group.map((text) => ({ text, duration: 3800 + text.length * 100 }));
+        if (showPriority(pages, time, () => remainingPriority.splice(index, 1)) !== false) {
+          recordAutomatic({ text: group.join("\n") }, now, date);
         }
         return;
       }
