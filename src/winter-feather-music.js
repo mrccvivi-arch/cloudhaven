@@ -90,7 +90,7 @@ export function createFeatherMusic(prompt, remote, settings, mixer, cue) {
   }
 
   function showPlaying() {
-    if (!request?.unlocked || !request.mediaPlaying || track.paused || track.seeking || track.readyState < 3) return;
+    if (!request?.outputReady || !request.mediaPlaying || track.paused || track.seeking || track.readyState < 3) return;
     request.hasPlayed = true;
     if (!started) {
       started = true;
@@ -111,7 +111,7 @@ export function createFeatherMusic(prompt, remote, settings, mixer, cue) {
       return;
     }
 
-    const attempt = { unlocked: false, mediaPlaying: false };
+    const attempt = { outputReady: false, mediaPlaying: false };
     request = attempt;
     show("loading");
     try {
@@ -120,15 +120,17 @@ export function createFeatherMusic(prompt, remote, settings, mixer, cue) {
       if (track.error) track.load();
       // Both calls must run in this gesture before awaiting either promise.
       const unlocking = mixer.activate();
-      if (!gain) {
-        try { gain = mixer.connectMusic(track, level); } catch { /* The element can play without Web Audio. */ }
-      }
       setVolume();
       const playing = track.play();
       const [unlocked] = await Promise.all([unlocking, playing]);
       if (request !== attempt) return;
       if (gain && !unlocked) throw new Error(playbackError);
-      attempt.unlocked = true;
+      // Attaching the element to a suspended mixer silences its native output.
+      if (unlocked && !gain) {
+        try { gain = mixer.connectMusic(track, level); } catch { /* Keep native media playback. */ }
+        if (gain) track.volume = 1;
+      }
+      attempt.outputReady = true;
       showPlaying();
     } catch {
       if (request !== attempt) return;
