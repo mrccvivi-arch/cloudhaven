@@ -365,11 +365,10 @@ export function createLivingDialogue({ storage, random = Math.random, wallTime =
       };
       const greeting = context && chooseGreeting(now, context, date, period);
       if (!greeting && priorityVisible) {
-        const index = Math.floor(random() * remainingPriority.length);
-        const group = remainingPriority[index];
+        const group = remainingPriority.at(-1);
         const pages = group.map((text) => ({ text, duration: 3800 + text.length * 100 }));
         if (showPriority(pages, time, () => {
-          remainingPriority.splice(index, 1);
+          remainingPriority.pop();
           const text = group.join("\n");
           const finishedAt = wallTime();
           priorityAt[text] = finishedAt;

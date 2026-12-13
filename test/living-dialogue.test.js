@@ -105,7 +105,7 @@ test("the daily welcome never repeats on refresh and a three-day difference can 
   assert.equal(entry(), text(3));
 });
 
-test("priority daily groups keep their cooldown and skip groups heard in the last week across sessions", () => {
+test("priority daily groups play newest first, keep their cooldown and skip groups heard in the last week", () => {
   let now = morning;
   const storage = memoryStorage();
   const expected = PRIORITY_DAILY_DIALOGUE;
@@ -137,19 +137,19 @@ test("priority daily groups keep their cooldown and skip groups heard in the las
   dialogue.update(48_250, { ...winter, priorityBlocked: true });
   assert.equal(lines.length, 1);
   dialogue.update(48_500, winter);
-  assert.deepEqual(lines[1].group, expected[0]);
+  assert.deepEqual(lines[1].group, ["不想听你说再见，见不见得着我们都是朋友。"]);
   now += 45_000;
   dialogue.resetIdle();
   dialogue.update(93_500, winter);
   dialogue.update(96_500, winter);
-  assert.deepEqual(lines[2].group, expected[1]);
-  assert.ok(lines[2].duration > lines[1].duration);
+  assert.deepEqual(lines[2].group, expected[2]);
   now += 45_000;
   dialogue.update(141_500, { ...winter, scene: "sky", night: false });
-  assert.deepEqual(lines[3].group, expected[2]);
+  assert.deepEqual(lines[3].group, expected[1]);
   now += 45_000;
   dialogue.update(186_500, available);
-  assert.deepEqual(lines[4].group, ["不想听你说再见，见不见得着我们都是朋友。"]);
+  assert.deepEqual(lines[4].group, expected[0]);
+  assert.ok(lines[3].duration > lines[4].duration);
   now += 45_000;
   dialogue.update(231_500, available);
   assert.equal(lines.length, 6);

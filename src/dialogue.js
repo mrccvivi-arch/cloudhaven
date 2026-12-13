@@ -57,6 +57,7 @@ export const LIVING_DIALOGUE = {
   beforeSkyVisit: "我今天还没去云岛。",
 };
 
+// Append new groups at the end. The most recently added group plays first.
 export const PRIORITY_DAILY_DIALOGUE = [
   ["花会沿路盛开，你以后的路也是。"],
   [
