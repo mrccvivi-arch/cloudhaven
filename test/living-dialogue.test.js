@@ -105,7 +105,7 @@ test("the daily welcome never repeats on refresh and a three-day difference can 
   assert.equal(entry(), text(3));
 });
 
-test("priority daily groups play once per session after the welcome and share the automatic cooldown", () => {
+test("priority daily groups keep their cooldown and skip groups heard in the last week across sessions", () => {
   let now = morning;
   const storage = memoryStorage();
   const expected = PRIORITY_DAILY_DIALOGUE;
@@ -156,7 +156,30 @@ test("priority daily groups play once per session after the welcome and share th
   const refreshed = entry(() => .9);
   refreshed.dialogue.update(0, winter);
   refreshed.dialogue.update(6000, winter);
-  assert.deepEqual(refreshed.lines[0].group, expected[2]);
+  assert.equal(refreshed.dialogue.priorityPending, false);
+  assert.deepEqual(refreshed.lines, []);
+
+  now += 7 * 86_400_000;
+  const later = entry(() => .9);
+  later.dialogue.update(0, winter);
+  later.dialogue.update(6000, winter);
+  assert.deepEqual(later.lines[0].group, expected[2]);
+});
+
+test("existing dialogue history skips previously heard groups while keeping unheard groups available", () => {
+  const expected = PRIORITY_DAILY_DIALOGUE;
+  const storage = skipMeeting({
+    history: [{ line: expected[1].join("\n"), date, time: morning - 1000 }],
+  });
+  const shown = [];
+  const dialogue = createLivingDialogue({
+    storage: () => storage, wallTime: () => morning, random: () => .5,
+    canSee: () => true, priorityGroups: expected, show: () => {},
+    showPriority: (pages) => shown.push(pages.map(({ text }) => text)),
+  });
+  dialogue.update(0, available);
+  dialogue.update(6000, available);
+  assert.deepEqual(shown, [expected[2]]);
 });
 
 test("summer ambient cues leave the first automatic slots to visible priority dialogue", () => {

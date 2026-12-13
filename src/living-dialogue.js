@@ -41,7 +41,6 @@ const WEEK = 7 * 86_400_000;
 
 export function createLivingDialogue({ storage, random = Math.random, wallTime = Date.now, show, canSee,
   canSeePriority = canSee, priorityGroups = [], showPriority }) {
-  const remainingPriority = [...priorityGroups];
   let saved;
   try {
     saved = JSON.parse(storage()?.getItem(STORAGE_KEY));
@@ -59,6 +58,16 @@ export function createLivingDialogue({ storage, random = Math.random, wallTime =
       seen.set(line, { ...entry, line });
     }
   }
+  const priorityAt = Object.fromEntries(priorityGroups.flatMap((group) => {
+    const text = group.join("\n");
+    const time = saved?.priorityAt?.[text] ?? seen.get(text)?.time;
+    return Number.isFinite(time) ? [[text, time]] : [];
+  }));
+  const startedAt = wallTime();
+  const remainingPriority = priorityGroups.filter((group) => {
+    const previous = priorityAt[group.join("\n")];
+    return previous === undefined || startedAt < previous || startedAt - previous >= WEEK;
+  });
   let skyDate = saved?.skyDate;
   let meetingDate = saved?.meetingDate;
   let visitDate = saved?.visitDate;
@@ -86,7 +95,7 @@ export function createLivingDialogue({ storage, random = Math.random, wallTime =
     try {
       storage()?.setItem(STORAGE_KEY, JSON.stringify({
         seed, skyDate, meetingDate, visitDate, sequenceAt, ecologyDate, previousDate,
-        lastAuto, cooldown, lastAutomaticPhilosophy, lastPhilosophyAt, lastInteractionAt, featureAt, history: [...seen.values()],
+        lastAuto, cooldown, lastAutomaticPhilosophy, lastPhilosophyAt, lastInteractionAt, featureAt, priorityAt, history: [...seen.values()],
       }));
     } catch {
       // Keep the current history in memory.
@@ -229,10 +238,11 @@ export function createLivingDialogue({ storage, random = Math.random, wallTime =
     lastAutomaticPhilosophy = !!line.philosophical;
     if (line.trigger === "meeting" || line.trigger === "reunion") meetingDate = date;
     if (line.feature) featureAt[line.feature] = now;
-    remember(line.text, now, date);
+    if (line.text) remember(line.text, now, date);
+    else persist();
   }
 
-  currentTime(wallTime());
+  currentTime(startedAt);
   if (saved?.seed !== seed) persist();
 
   return {
@@ -358,8 +368,14 @@ export function createLivingDialogue({ storage, random = Math.random, wallTime =
         const index = Math.floor(random() * remainingPriority.length);
         const group = remainingPriority[index];
         const pages = group.map((text) => ({ text, duration: 3800 + text.length * 100 }));
-        if (showPriority(pages, time, () => remainingPriority.splice(index, 1)) !== false) {
-          recordAutomatic({ text: group.join("\n") }, now, date);
+        if (showPriority(pages, time, () => {
+          remainingPriority.splice(index, 1);
+          const text = group.join("\n");
+          const finishedAt = wallTime();
+          priorityAt[text] = finishedAt;
+          remember(text, finishedAt, currentTime(finishedAt).date);
+        }) !== false) {
+          recordAutomatic({}, now, date);
         }
         return;
       }
