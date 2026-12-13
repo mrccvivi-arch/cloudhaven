@@ -64,6 +64,7 @@ export const PRIORITY_DAILY_DIALOGUE = [
     "惟有记忆让它们变得鲜活。它们不为谁来，也不因谁走。",
   ],
   ["你看过天狼星吗，天空最亮的那一颗。第一次看到的雀跃，至今还记得。"],
+  ["不想听你说再见，见不见得着我们都是朋友。"],
 ];
 
 export const GINKGO_DIALOGUE = [

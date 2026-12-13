@@ -149,8 +149,11 @@ test("priority daily groups keep their cooldown and skip groups heard in the las
   assert.deepEqual(lines[3].group, expected[2]);
   now += 45_000;
   dialogue.update(186_500, available);
-  assert.equal(lines.length, 5);
-  assert.ok(!expected.flat().includes(lines[4].line));
+  assert.deepEqual(lines[4].group, ["不想听你说再见，见不见得着我们都是朋友。"]);
+  now += 45_000;
+  dialogue.update(231_500, available);
+  assert.equal(lines.length, 6);
+  assert.ok(!expected.flat().includes(lines[5].line));
 
   now += 45_000;
   const refreshed = entry(() => .9);
@@ -163,13 +166,13 @@ test("priority daily groups keep their cooldown and skip groups heard in the las
   const later = entry(() => .9);
   later.dialogue.update(0, winter);
   later.dialogue.update(6000, winter);
-  assert.deepEqual(later.lines[0].group, expected[2]);
+  assert.deepEqual(later.lines[0].group, expected.at(-1));
 });
 
 test("existing dialogue history skips previously heard groups while keeping unheard groups available", () => {
   const expected = PRIORITY_DAILY_DIALOGUE;
   const storage = skipMeeting({
-    history: [{ line: expected[1].join("\n"), date, time: morning - 1000 }],
+    history: expected.slice(0, -1).map((group) => ({ line: group.join("\n"), date, time: morning - 1000 })),
   });
   const shown = [];
   const dialogue = createLivingDialogue({
@@ -179,7 +182,7 @@ test("existing dialogue history skips previously heard groups while keeping unhe
   });
   dialogue.update(0, available);
   dialogue.update(6000, available);
-  assert.deepEqual(shown, [expected[2]]);
+  assert.deepEqual(shown, [expected.at(-1)]);
 });
 
 test("summer ambient cues leave the first automatic slots to visible priority dialogue", () => {
