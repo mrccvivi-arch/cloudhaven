@@ -137,23 +137,25 @@ test("priority daily groups play newest first, keep their cooldown and skip grou
   dialogue.update(48_250, { ...winter, priorityBlocked: true });
   assert.equal(lines.length, 1);
   dialogue.update(48_500, winter);
-  assert.deepEqual(lines[1].group, ["不想听你说再见，见不见得着我们都是朋友。"]);
+  assert.deepEqual(lines[1].group, expected.at(-1));
   now += 45_000;
   dialogue.resetIdle();
   dialogue.update(93_500, winter);
   dialogue.update(96_500, winter);
-  assert.deepEqual(lines[2].group, expected[2]);
   now += 45_000;
   dialogue.update(141_500, { ...winter, scene: "sky", night: false });
-  assert.deepEqual(lines[3].group, expected[1]);
+  let time = 141_500;
+  for (let index = 3; index < expected.length; index++) {
+    now += 45_000;
+    time += 45_000;
+    dialogue.update(time, available);
+  }
+  assert.deepEqual(lines.slice(1).map(({ group }) => group), [...expected].reverse());
+  assert.ok(lines.at(-2).duration > lines.at(-1).duration);
   now += 45_000;
-  dialogue.update(186_500, available);
-  assert.deepEqual(lines[4].group, expected[0]);
-  assert.ok(lines[3].duration > lines[4].duration);
-  now += 45_000;
-  dialogue.update(231_500, available);
-  assert.equal(lines.length, 6);
-  assert.ok(!expected.flat().includes(lines[5].line));
+  dialogue.update(time + 45_000, available);
+  assert.equal(lines.length, expected.length + 2);
+  assert.ok(!expected.flat().includes(lines.at(-1).line));
 
   now += 45_000;
   const refreshed = entry(() => .9);
