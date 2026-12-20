@@ -66,7 +66,6 @@ export const PRIORITY_DAILY_DIALOGUE = [
   ],
   ["你看过天狼星吗，天空最亮的那一颗。第一次看到的雀跃，至今还记得。"],
   ["不想听你说再见，见不见得着我们都是朋友。"],
-  ["习惯之后，想不出没有你的世界", "所以还是离开吧"],
 ];
 
 export const GINKGO_DIALOGUE = [
